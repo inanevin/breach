@@ -36,6 +36,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/memory/memory.hpp"
 #include "core/runtime/resources/font.hpp"
 #include "core/runtime/resources/resource_manager.hpp"
+#include "core/runtime/resources/skeleton.hpp"
 #include "core/runtime/resources/texture.hpp"
 #include "core/runtime/ui/vg/vg_canvas.hpp"
 
@@ -744,8 +745,9 @@ namespace brc
 		}
 
 		{
-			const auto& bindings = world.get_component_table<component_system_skinned_mesh_renderer_t>();
-			const auto& poses	 = world.get_component_table<component_system_skeleton_t>();
+			const auto& bindings  = world.get_component_table<component_system_skinned_mesh_renderer_t>();
+			const auto& poses	  = world.get_component_table<component_system_skeleton_t>();
+			const auto& skeletons = world.get_component_table<component_skeleton_t>();
 
 			const ecs_component_table_ref_t table_refs[] = {
 				alive_table.ref(),
@@ -760,8 +762,22 @@ namespace brc
 				const component_skinned_mesh_renderer_t& skinned_mesh_renderer = row.get<component_skinned_mesh_renderer_t>(2);
 				const bool								 missing_mesh		   = resource_manager.find_entry(skinned_mesh_renderer.mesh) == nullptr;
 				const auto*								 binding			   = bindings.find_as_const<component_system_skinned_mesh_renderer_t>(row.id);
-				const bool								 missing_skeleton	   = binding == nullptr || binding->skeleton_entity == NULL_ENTITY_ID || !poses.has(binding->skeleton_entity);
+				bool									 missing_skeleton	   = binding == nullptr || binding->skeleton_entity == NULL_ENTITY_ID || !poses.has(binding->skeleton_entity);
 				bool									 missing_material	   = skinned_mesh_renderer.materials.empty();
+
+				if (missing_skeleton)
+				{
+					for (entity_id_t owner = row.id; owner != NULL_ENTITY_ID; owner = world.get_entity_parent(owner))
+					{
+						const auto* skeleton = skeletons.find_as_const<component_skeleton_t>(owner);
+
+						if (skeleton == nullptr)
+							continue;
+
+						missing_skeleton = resource_manager.find_runtime<skeleton_runtime_t>(skeleton->skeleton) == nullptr;
+						break;
+					}
+				}
 
 				for (const resource_handle_t material : skinned_mesh_renderer.materials)
 				{

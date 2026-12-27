@@ -16,9 +16,7 @@ Breach is a hand-crafted 3D game engine that works in the unique combination bet
 
 [Features](#fun-part-features) · [Building](#building--minimum-requirements) · [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/inanevin/breach/issues/new?template=bug_report.yml) · [Licensing](#licensing)
 
-![A car and character in the city scene from Saunastein 3, with the world viewport, hierarchy and inspector visible](docs/imgs/ss6.png)
-
-*The screenshots here are from the [Stakeforge](https://github.com/inanevin/stakeforge) editor, including [Saunastein 3: Beneath the Seat](https://kauheaa.itch.io/saunastein-3).*
+![Sunlight falling across a toy shop in the Breach editor viewport](docs/imgs/toy_scene.png)
 
 ## Why is it made?
 
@@ -48,6 +46,8 @@ Breach is structured in clear boundaries. You can use [breach_core](breach_core)
 - Core includes platform, filesystem, io, serialization and memory utilities, along with custom data structures and pool, frame, chunk allocators. Moreover, there are helpers for hashing, packing, input, reflection and serialization.
 - If you want a bit more, core also offers runtime structures like world, physics, stock rendering, resource management, animation, particles, audio and many more features.
 - The [editor](breach_editor) is built with a completely custom vector graphics and widget backend, which is the shared backend with gameplay UI. It works on top of core, with core having no tooling dependencies. Similarly, a [game host](breach_game) is built on top of the core, which is what runs when you package your game.
+
+![Breach editor with the world viewport, sequencer, animation preview and asset browser open side by side](docs/imgs/editor.png)
 
 Regardless of whether you are picking parts or using Breach as a whole, here is some of the important feature sets:
 ### Game plugins and customization
@@ -86,9 +86,11 @@ Breach Editor supports variety of assets, which are raw resources you edit that 
 - Breach has layered animation state machines with cross-fades, 1D and 2D blend spaces, joint masks, animation events and slot attachments. Gameplay or physics can use blend poses and override individual bones.
 - Jolt allows rigid bodies, collision layers, physical materials, raycasts, characters, ragdolls and constraints.
 
+![Animation editor previewing a character mid-kick above the keyframe timeline](docs/imgs/animation_editor.png)
+
 <p align="center">
-  <img src="docs/imgs/ss5.png" width="49%" alt="Animation state graph and character preview">
-  <img src="docs/imgs/ss3.png" width="49%" alt="Skeleton viewer with an arm selected in the joint mask">
+  <a href="docs/imgs/skeleton_editor.png"><img src="docs/imgs/skeleton_editor.png" width="49%" alt="Skeleton editor showing a character in a T-pose with the joint hierarchy selected"></a>
+  <a href="docs/imgs/ragdoll_editor.png"><img src="docs/imgs/ragdoll_editor.png" width="49%" alt="Ragdoll editor showing a simulated character on the floor with collision shapes overlaid"></a>
 </p>
 
 ### Editor utilities
@@ -102,8 +104,8 @@ Breach Editor supports variety of assets, which are raw resources you edit that 
 - **[MCP tool](breach_mcp)** — If you use AI in your development, Breach allows your agent to work directly in the running editor. It can create entities, edit components, place prefabs, block out levels, edit assets, widgets and sequences etc.
 
 <p align="center">
-  <img src="docs/imgs/ss2.png" width="49%" alt="World viewport with a car, asset thumbnails and component inspector">
-  <img src="docs/imgs/ss4.png" width="49%" alt="Animation preview and timeline beside the material inspector">
+  <a href="docs/imgs/blockout.png"><img src="docs/imgs/blockout.png" width="49%" alt="Level blockout tools with stairs, an arch and a custom brush in the viewport"></a>
+  <a href="docs/imgs/sequencer.png"><img src="docs/imgs/sequencer.png" width="49%" alt="Sequencer tracks and keyframes below a camera preview of an armored character"></a>
 </p>
 
 ## Contributing & Future

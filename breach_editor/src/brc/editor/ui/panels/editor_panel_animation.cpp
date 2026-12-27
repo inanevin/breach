@@ -177,6 +177,7 @@ namespace brc
 			.user_data = this,
 			.direction = editor_split_border_direction_e::vertical,
 		};
+
 		_left_pane_split_border.init(ui, _left_pane, left_pane_split_config);
 
 		ui::layout_in_t& left_pane_border_in = tree.in(_left_pane_split_border.get_root());
@@ -336,6 +337,7 @@ namespace brc
 			.user_data = this,
 			.direction = editor_split_border_direction_e::horizontal,
 		};
+
 		_left_pane_bottom_split_border.init(ui, _left_pane_bottom, left_pane_bottom_split_config);
 
 		ui::layout_in_t& bottom_split_border_in = tree.in(_left_pane_bottom_split_border.get_root());
@@ -431,20 +433,13 @@ namespace brc
 		ui::listener_bundle_t timeline_listener = {};
 		timeline_listener.user_data				= this;
 		timeline_listener.on_press				= on_timeline_press;
-		timeline_listener.on_drag_begin			= on_timeline_drag;
 		timeline_listener.on_drag				= on_timeline_drag;
 		timeline_listener.on_wheel				= on_timeline_wheel;
 		timeline_listener.on_key				= on_timeline_key;
 		ui.get_input().set_listener(_left_pane_bottom_right_body, timeline_listener);
 
-		ui::listener_bundle_t timeline_toolbar_listener = {};
-		timeline_toolbar_listener.user_data				= this;
-		timeline_toolbar_listener.on_press				= on_timeline_press;
-		timeline_toolbar_listener.on_drag_begin			= on_timeline_drag;
-		timeline_toolbar_listener.on_drag				= on_timeline_drag;
-		timeline_toolbar_listener.on_key				= on_timeline_key;
-		timeline_toolbar_listener.on_wheel				= on_timeline_wheel;
-		ui.get_input().set_listener(_left_pane_bottom_right_toolbar, timeline_toolbar_listener);
+		timeline_listener.on_release = on_timeline_release;
+		ui.get_input().set_listener(_left_pane_bottom_right_toolbar, timeline_listener);
 
 		_scrub_seconds_frame = ui.allocate_widget();
 		ui.set_widget_debug_name(_scrub_seconds_frame, "animation_scrub_time_tooltip");
@@ -485,6 +480,7 @@ namespace brc
 		scrub_label_in.anchor_y	   = ui::anchor_e::center;
 
 		ui.set_widget_text(_scrub_seconds_label, "0.00 (s)");
+
 		paint.set_text(_scrub_seconds_label,
 					   ui.widget_text(_scrub_seconds_label),
 					   ui.widget_text_len(_scrub_seconds_label),
@@ -502,6 +498,7 @@ namespace brc
 			.user_data = this,
 			.direction = editor_split_border_direction_e::horizontal,
 		};
+
 		_pane_split_border.init(ui, _root, pane_split_config);
 
 		ui::layout_in_t& pane_border_in = tree.in(_pane_split_border.get_root());
@@ -539,6 +536,7 @@ namespace brc
 		tree.in(_animation_fold.get_body()).child_spacing = 0.0f;
 
 		void* data_object = &_data;
+
 		_data_reflection.init(ui,
 							  _animation_fold.get_body(),
 							  {
@@ -673,6 +671,7 @@ namespace brc
 		_events.resize(0);
 		_animation			 = {};
 		_scrubbing			 = false;
+		_dragging_event		 = false;
 		_scrub_label_opacity = 0.0f;
 		_joint_expanded.resize(0);
 		_selected_event		   = UINT32_MAX;
@@ -1084,12 +1083,8 @@ namespace brc
 		_timeline_labels.resize(0);
 		_timeline_keyframes.resize(0);
 
-		const f32 duration = animation == nullptr ? 0.0f : animation->duration;
-
-		_duration = duration;
-		update_timecode_label();
-
-		_timeline_frame_count	= math::max(1u, static_cast<u32>(math::ceil(duration * ANIMATION_VIEWER_TIMELINE_FRAME_RATE)) + 1u);
+		_duration				= animation == nullptr ? 0.0f : animation->duration;
+		_timeline_frame_count	= math::max(1u, static_cast<u32>(math::ceil(_duration * ANIMATION_VIEWER_TIMELINE_FRAME_RATE)) + 1u);
 		_timeline_content_width = ANIMATION_VIEWER_TIMELINE_PADDING * 2.0f + static_cast<f32>(_timeline_frame_count - 1u) * ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME;
 
 		const u32 label_count = (_timeline_frame_count + ANIMATION_VIEWER_TIMELINE_LABEL_INTERVAL - 1u) / ANIMATION_VIEWER_TIMELINE_LABEL_INTERVAL + 1u;
@@ -1134,11 +1129,8 @@ namespace brc
 		ui::layout_tree_t& tree							= _ui->get_tree();
 		tree.in(_timeline_toolbar_content).size_value.x = _timeline_content_width;
 		tree.in(_timeline_body_content).size_value.x	= _timeline_content_width;
-		const f32 cursor_time							= math::min(_cursor_time, _duration);
 
-		set_timeline_cursor_frame(math::min(_timeline_cursor_frame, last_frame));
-		_cursor_time = cursor_time;
-		update_animation_player();
+		set_timeline_cursor_time(_cursor_time);
 	}
 
 	void editor_panel_animation_t::append_joint_keyframes(const animation_def_t& animation, u32 joint_index, joint_row_t& row)
@@ -1202,15 +1194,16 @@ namespace brc
 		const f32				 content_x = (position.x - out.pos.x) / scale - in.scroll_offset.x - ANIMATION_VIEWER_TIMELINE_PADDING;
 		const f32				 frame	   = math::round(content_x / ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME);
 
-		set_timeline_cursor_frame(static_cast<u32>(math::clamp(frame, 0.0f, static_cast<f32>(_timeline_frame_count - 1u))));
+		set_timeline_cursor_time(frame / ANIMATION_VIEWER_TIMELINE_FRAME_RATE);
 	}
 
-	void editor_panel_animation_t::set_timeline_cursor_frame(u32 frame)
+	void editor_panel_animation_t::set_timeline_cursor_time(f32 time)
 	{
-		_timeline_cursor_frame = frame;
-		_cursor_time		   = math::min(static_cast<f32>(frame) / ANIMATION_VIEWER_TIMELINE_FRAME_RATE, _duration);
+		const f32 frame		   = math::round(time * ANIMATION_VIEWER_TIMELINE_FRAME_RATE);
+		_timeline_cursor_frame = static_cast<u32>(math::clamp(frame, 0.0f, static_cast<f32>(_timeline_frame_count - 1u)));
+		_cursor_time		   = math::clamp(time, 0.0f, _duration);
 
-		const int written			  = std::snprintf(_timeline_cursor_label, sizeof(_timeline_cursor_label), "%u", frame);
+		const int written			  = std::snprintf(_timeline_cursor_label, sizeof(_timeline_cursor_label), "%u", _timeline_cursor_frame);
 		_timeline_cursor_label_length = written > 0 ? static_cast<u8>(written) : 0;
 
 		update_timecode_label();
@@ -1736,6 +1729,9 @@ namespace brc
 
 		const ui::widget_id_t pressed = ui.get_input().is_pressed(ui::mouse_button_e::left);
 
+		if (panel._dragging_event && pressed != panel._left_pane_bottom_right_toolbar)
+			panel.finish_event_edit();
+
 		panel._scrubbing		   = panel._scrubbing && (pressed == panel._left_pane_bottom_right_toolbar || pressed == panel._left_pane_bottom_right_body);
 		panel._scrub_label_opacity = math::lerp(panel._scrub_label_opacity, panel._scrubbing ? 1.0f : 0.0f, 1.0f - std::exp(-14.0f * dt_seconds));
 
@@ -1775,11 +1771,7 @@ namespace brc
 		if (system_animation_player == nullptr || animation == nullptr || animation->duration <= 0.0f)
 			return;
 
-		const f32 frame = math::round(system_animation_player->sample_time * ANIMATION_VIEWER_TIMELINE_FRAME_RATE);
-
-		panel.set_timeline_cursor_frame(static_cast<u32>(math::clamp(frame, 0.0f, static_cast<f32>(panel._timeline_frame_count - 1u))));
-		panel._cursor_time = system_animation_player->sample_time;
-		panel.update_timecode_label();
+		panel.set_timeline_cursor_time(system_animation_player->sample_time);
 	}
 
 	void editor_panel_animation_t::on_play_pressed(bool toggled, void* user_data)
@@ -1814,12 +1806,24 @@ namespace brc
 
 		if (event != UINT32_MAX)
 		{
-			panel.set_timeline_cursor_frame(static_cast<u32>(math::round(panel._events[event].time * ANIMATION_VIEWER_TIMELINE_FRAME_RATE)));
-			panel._cursor_time = panel._events[event].time;
-			panel.update_animation_player();
+			panel._dragging_event		 = true;
+			panel._event_drag_start_x	 = pos.x;
+			panel._event_drag_start_time = panel._events[event].time;
+			panel.set_timeline_cursor_time(panel._event_drag_start_time);
 		}
 		else
 			panel.set_timeline_cursor_from_position(pos);
+	}
+
+	void editor_panel_animation_t::on_timeline_release(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data)
+	{
+		editor_panel_animation_t& panel = *static_cast<editor_panel_animation_t*>(user_data);
+
+		if (btn != ui::mouse_button_e::left || !panel._dragging_event)
+			return;
+
+		panel.update_event_drag(pos.x);
+		panel.finish_event_edit();
 	}
 
 	void editor_panel_animation_t::on_timeline_drag(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, const vec2f_t& delta, void* user_data)
@@ -1828,9 +1832,41 @@ namespace brc
 			return;
 
 		editor_panel_animation_t& panel = *static_cast<editor_panel_animation_t*>(user_data);
-		panel._scrubbing				= true;
+
+		if (panel._dragging_event)
+		{
+			panel.update_event_drag(pos.x);
+			return;
+		}
+
+		panel._scrubbing = true;
 		panel.set_playing(false);
 		panel.set_timeline_cursor_from_position(pos);
+	}
+
+	void editor_panel_animation_t::update_event_drag(f32 x)
+	{
+		const f32 scale = ui::get_valid_scale(_ui->get_ui_scale());
+		const f32 frames = math::round((x - _event_drag_start_x) / (ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME * scale));
+		const f32 time = math::clamp(_event_drag_start_time + frames / ANIMATION_VIEWER_TIMELINE_FRAME_RATE, 0.0f, _duration);
+
+		if (time == _events[_selected_event].time)
+			return;
+
+		if (!is_event_time_available(time, _selected_event))
+			return;
+
+		if (!_edit_previous_stream)
+		{
+			const bool started = editor_command_animation_events_edit_t::begin(*this);
+
+			if (!started)
+				return;
+		}
+
+		_events[_selected_event].time = time;
+		_scrubbing = true;
+		set_timeline_cursor_time(time);
 	}
 
 	void editor_panel_animation_t::on_timeline_wheel(ui::input_router_t& router, ui::widget_id_t id, f32 delta, void* user_data)
@@ -1841,6 +1877,12 @@ namespace brc
 
 	void editor_panel_animation_t::apply_events(vector_t<animation_event_def_t>&& events, u32 selected_event, resource_handle_t preview_skeleton)
 	{
+		if (_dragging_event)
+		{
+			_dragging_event = false;
+			editor_command_animation_events_edit_t::cancel(*this);
+		}
+
 		if (_event_menu_open)
 			editor_action_menu_controller_t::find(*_ui)->close_action_menu();
 
@@ -2018,8 +2060,7 @@ namespace brc
 		if (time < 0.0f)
 			return;
 
-		panel.set_timeline_cursor_frame(static_cast<u32>(math::round(time * ANIMATION_VIEWER_TIMELINE_FRAME_RATE)));
-		panel._cursor_time = time;
+		panel.set_timeline_cursor_time(time);
 		panel.add_event();
 	}
 
@@ -2182,10 +2223,16 @@ namespace brc
 
 	void editor_panel_animation_t::finish_event_edit()
 	{
+		const bool dragged = _dragging_event;
+		_dragging_event = false;
+
 		if (!_edit_previous_stream)
 			return;
 
-		editor_command_animation_events_edit_t::submit(*this, "Edit Animation Event", false);
+		if (dragged)
+			_refresh_event_fields = true;
+
+		editor_command_animation_events_edit_t::submit(*this, dragged ? "Move Animation Event" : "Edit Animation Event", false);
 	}
 
 	void editor_panel_animation_t::open_event_menu(const vec2f_t& position, bool on_event)
@@ -2283,7 +2330,7 @@ namespace brc
 		editor_panel_animation_t& panel = *static_cast<editor_panel_animation_t*>(user_data);
 
 		panel.set_playing(false);
-		panel.set_timeline_cursor_frame(0);
+		panel.set_timeline_cursor_time(0.0f);
 
 		if (panel._display_entity != NULL_ENTITY_ID)
 		{

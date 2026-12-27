@@ -103,6 +103,7 @@ namespace brc
 		void create_preview_world();
 		void refresh_scene();
 		bool start_simulation();
+		void stop_simulation();
 		void reset_simulation();
 		void refresh_actions();
 		void set_status_text(const char* text, const vec4f_t& color);

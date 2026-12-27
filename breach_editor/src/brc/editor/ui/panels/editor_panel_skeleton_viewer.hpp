@@ -106,7 +106,6 @@ namespace brc
 			u32				depth		   = 0;
 			bool			expanded	   = true;
 			bool			visible		   = true;
-			bool			is_alt		   = false;
 		};
 
 		struct mask_item_t;
@@ -126,7 +125,7 @@ namespace brc
 		void update_slot_entity_transforms(world_t& world);
 		void init_slot_fields();
 		void refresh_slot_fields();
-		void select_row(u32 row_index, bool additive = false);
+		void select_row(u32 row_index, bool extend_range, bool toggle);
 		void refresh_mask_button();
 		void refresh_joint_selection();
 		void apply_mask(u32 index);
@@ -148,7 +147,6 @@ namespace brc
 		void init_joint_hierarchy();
 		void refresh_joint_hierarchy();
 		void create_joint_row(u32 joint_index);
-		void update_joint_row_background(u32 joint_index);
 		void refresh_joint_backgrounds();
 		void toggle_joint_fold(u32 joint_index);
 
@@ -185,8 +183,6 @@ namespace brc
 		static void on_slot_fields_edit_begin(void* user_data);
 		static void on_joint_row_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data);
 		static void on_joint_row_double_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data);
-		static void on_joint_row_focus_gain(ui::input_router_t& router, ui::widget_id_t id, bool from_nav, void* user_data);
-		static void on_joint_row_focus_lose(ui::input_router_t& router, ui::widget_id_t id, bool from_nav, void* user_data);
 		static void on_assets_action(editor_asset_manager_t& asset_manager, editor_asset_action_e action, span_t<const sid_t> asset_ids, void* user_data);
 		static void on_preview_mesh_edited(void* user_data);
 		static void on_world_tick(world_t& world, f32 delta_time, void* user_data);
@@ -244,6 +240,7 @@ namespace brc
 		u32									  _edit_previous_joint	   = SKELETON_JOINT_NO_PARENT;
 		u32									  _edit_previous_slot	   = UINT32_MAX;
 		u32									  _selected_joint_index	   = SKELETON_JOINT_NO_PARENT;
+		u32									  _joint_selection_anchor  = SKELETON_JOINT_NO_PARENT;
 		ui::widget_id_t						  _joint_list_area		   = NULL_WIDGET;
 		ui::widget_id_t						  _left_pane			   = NULL_WIDGET;
 		ui::widget_id_t						  _right_pane			   = NULL_WIDGET;
@@ -259,6 +256,5 @@ namespace brc
 		bool								  _slot_fields_edit_active = false;
 		bool								  _slot_gizmo_active	   = false;
 		bool								  _row_menu_open		   = false;
-		bool								  _hierarchy_focused	   = false;
 	};
 }

@@ -159,6 +159,7 @@ namespace brc
 		void refresh_event_fields();
 		void clear_event_items();
 		void refresh_event_selection();
+		void update_event_drag(f32 x);
 		void finish_event_edit();
 		f32	 get_available_event_time(f32 time) const;
 		bool is_event_time_available(f32 time, u32 ignored_event = UINT32_MAX) const;
@@ -171,7 +172,7 @@ namespace brc
 		void rebuild_timeline(const animation_def_t* animation);
 		void append_joint_keyframes(const animation_def_t& animation, u32 joint_index, joint_row_t& row);
 		void set_timeline_cursor_from_position(const vec2f_t& position);
-		void set_timeline_cursor_frame(u32 frame);
+		void set_timeline_cursor_time(f32 time);
 		void set_playing(bool is_playing);
 		void update_animation_player();
 		void refresh_data_reflection();
@@ -199,6 +200,7 @@ namespace brc
 		static void on_event_menu_action(u16 action, void* user_data);
 		static void on_timeline_key(ui::input_router_t& router, ui::widget_id_t id, const ui::key_event_t& ev, void* user_data);
 		static void on_timeline_press(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data);
+		static void on_timeline_release(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data);
 		static void on_timeline_drag(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, const vec2f_t& delta, void* user_data);
 		static void on_timeline_wheel(ui::input_router_t& router, ui::widget_id_t id, f32 delta, void* user_data);
 		static void draw_timeline_toolbar(ui::paint_layer_t& paint, ui::widget_id_t id, ui::vg_canvas_t& canvas, void* user_data);
@@ -258,6 +260,8 @@ namespace brc
 		f32									  _duration						  = 0.0f;
 		f32									  _cursor_time					  = 0.0f;
 		f32									  _scrub_label_opacity			  = 0.0f;
+		f32									  _event_drag_start_x			  = 0.0f;
+		f32									  _event_drag_start_time		  = 0.0f;
 		u32									  _edit_previous_event			  = UINT32_MAX;
 		u32									  _selected_event				  = UINT32_MAX;
 		u32									  _selected_joint				  = SKELETON_JOINT_NO_PARENT;
@@ -271,6 +275,7 @@ namespace brc
 		u8									  _timeline_cursor_label_length	  = 1;
 		bool								  _event_menu_open				  = false;
 		bool								  _refresh_event_fields			  = false;
+		bool								  _dragging_event				  = false;
 		bool								  _scrubbing					  = false;
 		bool								  _is_playing					  = false;
 		bool								  _joints_focused				  = false;

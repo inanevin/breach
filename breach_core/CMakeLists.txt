@@ -78,7 +78,8 @@ endfunction()
 brc_add_meshoptimizer()
 
 if(MSVC)
-    target_compile_options(Jolt PRIVATE /wd4865 /wd5045)
+    # Jolt uses signed zero for quaternion conjugation, which /fp:fast can discard.
+    target_compile_options(Jolt PRIVATE /wd4865 /wd5045 /fp:precise)
 endif()
 
 # ------------- SOURCES -------------

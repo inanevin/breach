@@ -524,14 +524,12 @@ namespace brc
 		panel._drag_plane_normal = vec3f_t::zero;
 	}
 
-	void editor_panel_ragdoll_viewer_t::reset_simulation()
+	void editor_panel_ragdoll_viewer_t::stop_simulation()
 	{
-		if (_display_entity == NULL_ENTITY_ID)
-			return;
+		editor_world_t& editor_world = *editor_world_controller_t::get().get_editor_world(_world);
+		editor_world.get_input_controller().cancel_pointer_drag();
 
-		editor_world_controller_t::get().get_editor_world(_world)->get_input_controller().cancel_pointer_drag();
-
-		world_t&			   world	= editor_world_controller_t::get().get_editor_world(_world)->get_world();
+		world_t&			   world	= editor_world.get_world();
 		ecs_component_table_t& ragdolls = world.get_component_table<component_ragdoll_t>();
 
 		if (world.get_component_table<component_system_ragdoll_t>().has(_display_entity))
@@ -546,9 +544,19 @@ namespace brc
 			_simulation_material = NULL_RESOURCE_HANDLE;
 		}
 
+		_simulating = false;
+	}
+
+	void editor_panel_ragdoll_viewer_t::reset_simulation()
+	{
+		if (_display_entity == NULL_ENTITY_ID)
+			return;
+
+		stop_simulation();
+
+		world_t& world = editor_world_controller_t::get().get_editor_world(_world)->get_world();
 		world.set_entity_pos_local(_display_entity, vec3f_t::zero);
 		world.set_entity_rot_local(_display_entity, quat_t::identity);
-		_simulating = false;
 		set_status_text("Reference Pose", editor_theme_t::get().color_text2);
 		refresh_actions();
 	}
@@ -814,7 +822,7 @@ namespace brc
 			return;
 
 		if (_simulating)
-			reset_simulation();
+			stop_simulation();
 
 		editor_world_controller_t::get().destroy_world(_world);
 
@@ -822,7 +830,6 @@ namespace brc
 		_display_entity	   = NULL_ENTITY_ID;
 		_drag_plane_point  = vec3f_t::zero;
 		_drag_plane_normal = vec3f_t::zero;
-		_simulating		   = false;
 	}
 
 	void editor_panel_ragdoll_viewer_t::reload_skeleton()

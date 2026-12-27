@@ -370,7 +370,7 @@ namespace brc
 		_selected_joint_index = SKELETON_JOINT_NO_PARENT;
 		_selected_slot_index  = UINT32_MAX;
 		_joint_list_area	  = NULL_WIDGET;
-		_hierarchy_focused	  = false;
+		_joint_selection_anchor = SKELETON_JOINT_NO_PARENT;
 		_skeleton			  = {};
 
 		editor_panel_t::uninit();
@@ -508,7 +508,7 @@ namespace brc
 
 		editor_world_controller_t& controller = editor_world_controller_t::get();
 
-		_world = controller.create_world(init_config, editor_world_camera_type_e::fly, editor_world_edit_type_e::view_with_debug, on_world_tick, this);
+		_world = controller.create_world(init_config, editor_world_camera_type_e::orbit, editor_world_edit_type_e::view_with_debug, on_world_tick, this);
 
 		editor_world_t* const editor_world = controller.get_editor_world(_world);
 
@@ -1157,6 +1157,7 @@ namespace brc
 		viewer._selected_mask		 = item.index;
 		viewer._selected_joints		 = viewer._skeleton.masks[item.index].joint_indices;
 		viewer._selected_joint_index = viewer._selected_joints.empty() ? SKELETON_JOINT_NO_PARENT : viewer._selected_joints.back();
+		viewer._joint_selection_anchor = viewer._selected_joint_index;
 		viewer._selected_slot_index	 = UINT32_MAX;
 		++viewer._slot_generation;
 		viewer.refresh_joint_selection();
@@ -1397,7 +1398,7 @@ namespace brc
 		on_mask_pressed(viewer._mask_items.back());
 	}
 
-	void editor_panel_skeleton_viewer_t::select_row(u32 row_index, bool additive)
+	void editor_panel_skeleton_viewer_t::select_row(u32 row_index, bool extend_range, bool toggle)
 	{
 		editor_world_controller_t::get().get_editor_world(_world)->cancel_gizmo_action();
 
@@ -1407,17 +1408,41 @@ namespace brc
 
 		_ui->get_input().set_focus(row.root, false);
 
-		if (!additive || row.slot_index != UINT32_MAX)
+		if (row.slot_index != UINT32_MAX)
+		{
+			_selected_joints.resize(0);
+			_joint_selection_anchor = SKELETON_JOINT_NO_PARENT;
+		}
+		else if (extend_range && _joint_selection_anchor != SKELETON_JOINT_NO_PARENT && _joint_rows[_joint_selection_anchor].visible)
+		{
+			const auto anchor = std::find(_joint_visual_order.begin(), _joint_visual_order.end(), _joint_selection_anchor);
+			const auto target = std::find(_joint_visual_order.begin(), _joint_visual_order.end(), row_index);
+			const i32 step = anchor < target ? 1 : -1;
 			_selected_joints.resize(0);
 
-		if (row.slot_index == UINT32_MAX)
+			for (auto it = anchor; it != target; it += step)
+			{
+				const joint_row_t& joint = _joint_rows[*it];
+
+				if (joint.visible && joint.slot_index == UINT32_MAX)
+					_selected_joints.push_back(joint.joint_index);
+			}
+
+			_selected_joints.push_back(row.joint_index);
+		}
+		else
 		{
+			if (!toggle || extend_range)
+				_selected_joints.resize(0);
+
 			const auto selected = std::find(_selected_joints.begin(), _selected_joints.end(), row.joint_index);
 
 			if (selected == _selected_joints.end())
 				_selected_joints.push_back(row.joint_index);
 			else
 				_selected_joints.erase(selected);
+
+			_joint_selection_anchor = row.joint_index;
 		}
 
 		_selected_joint_index = _selected_joints.empty() ? SKELETON_JOINT_NO_PARENT : _selected_joints.back();
@@ -1645,18 +1670,7 @@ namespace brc
 			_ui->get_tree().set_visible(row.root, row.visible);
 		}
 
-		u32 visible_index = 0;
-
-		for (const u32 row_index : _joint_visual_order)
-		{
-			joint_row_t& row = _joint_rows[row_index];
-
-			if (!row.visible)
-				continue;
-
-			row.is_alt = (visible_index++ & 1u) != 0;
-			update_joint_row_background(row_index);
-		}
+		refresh_joint_backgrounds();
 	}
 
 	bool editor_panel_skeleton_viewer_t::get_joint_world_transform(u32 joint_index, mat4x3_t& transform) const
@@ -1862,6 +1876,7 @@ namespace brc
 		else if (_selected_joint_index != SKELETON_JOINT_NO_PARENT && _selected_joints.empty())
 			_selected_joints.push_back(_selected_joint_index);
 
+		_joint_selection_anchor = _selected_joint_index;
 		refresh_mask_button();
 		refresh_slot_entities();
 
@@ -1967,13 +1982,10 @@ namespace brc
 		const ui::listener_bundle_t row_listener{
 			.on_click		 = on_joint_row_clicked,
 			.on_double_click = on_joint_row_double_clicked,
-			.on_focus_gain	 = on_joint_row_focus_gain,
-			.on_focus_lose	 = on_joint_row_focus_lose,
 			.user_data		 = this,
 		};
 
 		_ui->get_input().set_listener(row.root, row_listener);
-		update_joint_row_background(joint_index);
 
 		row.fold_icon = _ui->allocate_widget();
 		_ui->set_widget_debug_name(row.fold_icon, "skeleton_joint_fold");
@@ -2048,23 +2060,31 @@ namespace brc
 					   });
 	}
 
-	void editor_panel_skeleton_viewer_t::update_joint_row_background(u32 joint_index)
-	{
-		const joint_row_t& row		= _joint_rows[joint_index];
-		const bool		   selected = row.slot_index == UINT32_MAX ? std::find(_selected_joints.begin(), _selected_joints.end(), row.joint_index) != _selected_joints.end() : row.slot_index == _selected_slot_index;
-
-		editor_tree_row_style_e style = row.is_alt ? editor_tree_row_style_e::odd : editor_tree_row_style_e::even;
-
-		if (selected)
-			style = _hierarchy_focused ? editor_tree_row_style_e::selected_focused : editor_tree_row_style_e::selected_unfocused;
-
-		editor_misc_widgets_t::set_tree_row_background(*_ui, row.root, style);
-	}
-
 	void editor_panel_skeleton_viewer_t::refresh_joint_backgrounds()
 	{
-		for (u32 i = 0; i < _joint_rows.size(); ++i)
-			update_joint_row_background(i);
+		frame_vector_t<u8> selected = {};
+		selected.resize(_skeleton.joints.size(), 0);
+
+		for (const u32 joint : _selected_joints)
+			selected[joint] = 1;
+
+		u32 visible_index = 0;
+
+		for (const u32 row_index : _joint_visual_order)
+		{
+			const joint_row_t& row = _joint_rows[row_index];
+
+			if (!row.visible)
+				continue;
+
+			const bool is_selected = row.slot_index == UINT32_MAX ? selected[row.joint_index] != 0 : row.slot_index == _selected_slot_index;
+			editor_tree_row_style_e style = (visible_index++ & 1u) != 0 ? editor_tree_row_style_e::odd : editor_tree_row_style_e::even;
+
+			if (is_selected)
+				style = editor_tree_row_style_e::selected_focused;
+
+			editor_misc_widgets_t::set_tree_row_background(*_ui, row.root, style);
+		}
 	}
 
 	void editor_panel_skeleton_viewer_t::toggle_joint_fold(u32 joint_index)
@@ -2101,9 +2121,11 @@ namespace brc
 			return;
 		}
 
-		const bool ctrl = button == ui::mouse_button_e::left && (process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl));
+		const bool left = button == ui::mouse_button_e::left;
+		const bool shift = left && (process_t::is_key_down(input_code_e::key_lshift) || process_t::is_key_down(input_code_e::key_rshift));
+		const bool ctrl = left && (process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl));
 
-		viewer.select_row(static_cast<u32>(row - viewer._joint_rows.begin()), ctrl);
+		viewer.select_row(static_cast<u32>(row - viewer._joint_rows.begin()), shift, ctrl);
 
 		if (button == ui::mouse_button_e::right)
 			viewer.open_row_menu(pos);
@@ -2120,22 +2142,6 @@ namespace brc
 		BRC_ASSERT(row != viewer._joint_rows.end());
 
 		viewer.toggle_joint_fold(static_cast<u32>(row - viewer._joint_rows.begin()));
-	}
-
-	void editor_panel_skeleton_viewer_t::on_joint_row_focus_gain(ui::input_router_t& router, ui::widget_id_t id, bool from_nav, void* user_data)
-	{
-		editor_panel_skeleton_viewer_t& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(user_data);
-
-		viewer._hierarchy_focused = true;
-		viewer.refresh_joint_backgrounds();
-	}
-
-	void editor_panel_skeleton_viewer_t::on_joint_row_focus_lose(ui::input_router_t& router, ui::widget_id_t id, bool from_nav, void* user_data)
-	{
-		editor_panel_skeleton_viewer_t& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(user_data);
-
-		viewer._hierarchy_focused = false;
-		viewer.refresh_joint_backgrounds();
 	}
 
 	void editor_panel_skeleton_viewer_t::apply_pane_split()

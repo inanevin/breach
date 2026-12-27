@@ -316,9 +316,7 @@ namespace brc
 		ui::layout_tree_t&	  tree	= ui.get_tree();
 		ui::widget_id_t		  row	= NULL_WIDGET;
 
-		const vec4f_t outer_color = _spinner_outer.w > 0.0f ? _spinner_outer : theme.color_accent1;
-		const vec4f_t inner_color = _spinner_inner.w > 0.0f ? _spinner_inner : theme.color_accent0;
-		const f32	  height_mult = _show_progress_bar ? CARD_PROGRESS_HEIGHT_MULTIPLIER : CARD_HEIGHT_MULTIPLIER;
+		const f32 height_mult = _show_progress_bar ? CARD_PROGRESS_HEIGHT_MULTIPLIER : CARD_HEIGHT_MULTIPLIER;
 
 		_root = make_card_root(ui, parent, "notification_work_card", row, height_mult);
 
@@ -341,21 +339,25 @@ namespace brc
 			header_in.flow			   = ui::flow_e::row;
 			header_in.child_spacing	   = theme.item_spacing;
 		}
+		else
+		{
+			const ui::widget_id_t spinner_wrapper = ui.allocate_widget();
+			ui.set_widget_debug_name(spinner_wrapper, "notification_work_spinner_wrapper");
+			tree.attach(header_row, spinner_wrapper);
 
-		const ui::widget_id_t spinner_wrapper = ui.allocate_widget();
-		ui.set_widget_debug_name(spinner_wrapper, "notification_work_spinner_wrapper");
-		tree.attach(header_row, spinner_wrapper);
+			ui::layout_in_t& spinner_wrapper_in = tree.in(spinner_wrapper);
+			spinner_wrapper_in.pos_mode_y		= ui::pos_mode_e::relative_in_parent;
+			spinner_wrapper_in.pos_value.y		= 0.5f;
+			spinner_wrapper_in.anchor_y			= ui::anchor_e::center;
+			spinner_wrapper_in.size_mode_x		= ui::axis_mode_e::fixed;
+			spinner_wrapper_in.size_mode_y		= ui::axis_mode_e::fixed;
+			spinner_wrapper_in.size_value		= {theme.item_height, theme.item_height};
 
-		ui::layout_in_t& spinner_wrapper_in = tree.in(spinner_wrapper);
-		spinner_wrapper_in.pos_mode_y		= ui::pos_mode_e::relative_in_parent;
-		spinner_wrapper_in.pos_value.y		= 0.5f;
-		spinner_wrapper_in.anchor_y			= ui::anchor_e::center;
-		spinner_wrapper_in.size_mode_x		= ui::axis_mode_e::fixed;
-		spinner_wrapper_in.size_mode_y		= ui::axis_mode_e::fixed;
-		spinner_wrapper_in.size_value		= {theme.item_height, theme.item_height};
-
-		_spinner.init(ui, spinner_wrapper, {.outer_color = outer_color, .inner_color = inner_color});
-		_spinner_initialized = true;
+			const vec4f_t outer_color = _spinner_outer.w > 0.0f ? _spinner_outer : theme.color_accent1;
+			const vec4f_t inner_color = _spinner_inner.w > 0.0f ? _spinner_inner : theme.color_accent0;
+			_spinner.init(ui, spinner_wrapper, {.outer_color = outer_color, .inner_color = inner_color});
+			_spinner_initialized = true;
+		}
 
 		_label = make_card_label(ui, header_row, "notification_work_label", _title.c_str());
 
@@ -376,6 +378,7 @@ namespace brc
 				.progress_amount = _progress,
 				.frame_height	 = theme.item_height * 0.85f,
 			};
+
 			_progress_bar.init(ui, row, progress_config);
 			_progress_bar_initialized = true;
 		}
