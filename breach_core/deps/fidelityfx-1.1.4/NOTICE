@@ -1,0 +1,13 @@
+AMD FidelityFX SDK 1.1.4
+https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/v1.1.4
+
+This directory contains the Brixelizer and Brixelizer GI components, their
+DX12 backend and shader sources, and the LPM header from the SDK's sdk/
+directory. The 1 spp blue noise sampler comes from samples/thirdparty/samplercpp/.
+
+LICENSE.txt covers the AMD SDK code. LICENSE-MIT.txt copies the Microsoft
+notice from include/FidelityFX/host/backends/dx12/license.txt for packaging.
+
+The Windows shader compiler and its DXC libraries in tools/binary_store/
+are build tools from the same SDK release. Their third-party licenses are
+under tools/ffx_shader_compiler/libs/.

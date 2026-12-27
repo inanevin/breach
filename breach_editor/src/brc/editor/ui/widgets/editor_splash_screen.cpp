@@ -46,7 +46,8 @@ in GAME-LINKING-EXCEPTION.md.
 #define BRC_EDITOR_SPLASH_STRINGIFY(x)		BRC_EDITOR_SPLASH_STRINGIFY_IMPL(x)
 #define BRC_EDITOR_SPLASH_VERSION_TEXT		"v." BRC_EDITOR_SPLASH_STRINGIFY(BRC_MAJOR) "." BRC_EDITOR_SPLASH_STRINGIFY(BRC_MINOR) "." BRC_EDITOR_SPLASH_STRINGIFY(BRC_PATCH)
 #define BRC_EDITOR_SPLASH_BUILD_TEXT		"b." BRC_BUILD
-#define BRC_EDITOR_SPLASH_BG_TEXTURE		"editor/resources/textures/splash.jpg"_hs
+#define BRC_EDITOR_SPLASH_BG_TEXTURE  "editor/resources/textures/splash.jpg"_hs
+#define BRC_EDITOR_SPLASH_CREDIT_TEXT "Made w/ Breach/Stakeforge in Assembly Game Jam 26"
 
 namespace brc
 {
@@ -165,13 +166,45 @@ namespace brc
 					   ui.widget_text_len(_project_name),
 					   {.font = theme.font_default, .color = theme.color_text1, .point_size = theme.text_default_px_size, .spacing = 0, .raster_mode = editor_text_rasterization_t::get_rasterization_type()});
 
-		_progress.init(ui, _column, {.progress_text = "Loading", .progress_amount = 0.0f, .frame_height = theme.item_height});
+		_bottom = ui.allocate_widget();
+		ui.set_widget_debug_name(_bottom, "splash_bottom");
+		tree.attach(_column, _bottom);
+		tree.draw_order(_bottom) = tree.draw_order(_column);
+
+		ui::layout_in_t& bottom_in = tree.in(_bottom);
+		bottom_in.pos_mode_y	   = ui::pos_mode_e::relative_in_parent;
+		bottom_in.pos_value.y	   = 1.0f;
+		bottom_in.anchor_y		   = ui::anchor_e::end;
+		bottom_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
+		bottom_in.size_mode_y	   = ui::axis_mode_e::max_children;
+		bottom_in.size_value.x	   = 1.0f;
+
+		_progress.init(ui, _bottom, {.progress_text = "Loading", .progress_amount = 0.0f, .frame_height = theme.item_height});
 
 		ui::layout_in_t& progress_in		  = tree.in(_progress.get_root());
-		progress_in.pos_mode_y				  = ui::pos_mode_e::relative_in_parent;
-		progress_in.pos_value.y				  = 1.0f;
-		progress_in.anchor_y				  = ui::anchor_e::end;
-		tree.draw_order(_progress.get_root()) = tree.draw_order(_column);
+		progress_in.pos_mode_x				  = ui::pos_mode_e::offset_in_parent;
+		progress_in.pos_mode_y				  = ui::pos_mode_e::offset_in_parent;
+		progress_in.pos_value				  = vec2f_t::zero;
+		tree.draw_order(_progress.get_root()) = tree.draw_order(_bottom);
+
+		_credit = ui.allocate_widget();
+		ui.set_widget_debug_name(_credit, "splash_credit");
+		tree.attach(_bottom, _credit);
+		tree.draw_order(_credit) = tree.draw_order(_bottom);
+		tree.set_visible(_credit, true);
+
+		ui::layout_in_t& credit_in = tree.in(_credit);
+		credit_in.pos_mode_x	   = ui::pos_mode_e::relative_in_parent;
+		credit_in.pos_mode_y	   = ui::pos_mode_e::offset_in_parent;
+		credit_in.pos_value		   = {1.0f, 0.0f};
+		credit_in.anchor_x		   = ui::anchor_e::end;
+
+		ui.set_widget_text(_credit, BRC_EDITOR_SPLASH_CREDIT_TEXT);
+
+		paint.set_text(_credit,
+					   ui.widget_text(_credit),
+					   ui.widget_text_len(_credit),
+					   {.font = theme.font_title, .color = theme.color_text1, .point_size = theme.text_default_px_size, .spacing = 0, .raster_mode = editor_text_rasterization_t::get_rasterization_type()});
 	}
 
 	void editor_splash_screen_t::uninit()
@@ -187,6 +220,8 @@ namespace brc
 		_build		  = NULL_WIDGET;
 		_project_path = NULL_WIDGET;
 		_project_name = NULL_WIDGET;
+		_bottom		  = NULL_WIDGET;
+		_credit		  = NULL_WIDGET;
 	}
 
 	void editor_splash_screen_t::update_progress(f32 progress)

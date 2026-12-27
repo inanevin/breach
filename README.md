@@ -1,150 +1,168 @@
-<div align="center">
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/imgs/breach_lockup_dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/imgs/breach_lockup_light.png">
+    <img alt="Breach" src="docs/imgs/breach_lockup_dark.png" width="600">
+  </picture>
+</h1>
 
-# stakeforge
+<p align="center">
+  <a href="#licensing"><img src="https://img.shields.io/badge/License-GPLv3%20%2B%20game%20exception-orange.svg" alt="License: GPLv3 + game exception"></a>
+  <a href="https://github.com/inanevin/breach/issues"><img src="https://img.shields.io/github/issues/inanevin/breach.svg" alt="Open GitHub issues"></a>
+  <img src="https://img.shields.io/github/repo-size/inanevin/breach.svg" alt="GitHub repository size">
+</p>
 
-[![License](https://img.shields.io/badge/License-GPLv3%20%2B%20game%20exception-orange.svg)](#licensing--attribution)
-![GitHub issues](https://img.shields.io/github/issues/inanevin/stakeforge.svg)
-![GitHub repo size](https://img.shields.io/github/repo-size/inanevin/stakeforge.svg)
+Breach is a hand-crafted 3D game engine that works in the unique combination between a framework and an engine with a toolset. It is aimed for highly performant 3D desktop games, although its architecture allows for customizing it for any use.
 
-</div>
+[Features](#fun-part-features) · [Building](#building--minimum-requirements) · [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/inanevin/breach/issues/new?template=bug_report.yml) · [Licensing](#licensing)
 
-Stakeforge is my on-going engine project, successor to [Lina Engine](https://github.com/inanevin/LinaEngine). This is a project I develop & maintain in my personal time. PRs, discussions & contributions are always welcome. A stable release is planned for the last quarter of 2026.
+![A car and character in the city scene from Saunastein 3, with the world viewport, hierarchy and inspector visible](docs/imgs/ss6.png)
 
-This is new architecture of Stakeforge. Still a performance oriented C++ engine, now extended with a proper editor, asset workflows and C++ game plugins to make building games with it a little more comfortable :)
+*The screenshots here are from the [Stakeforge](https://github.com/inanevin/stakeforge) editor, including [Saunastein 3: Beneath the Seat](https://kauheaa.itch.io/saunastein-3).*
 
-> [original compact engine Stakeforge 1 is preserved here](https://github.com/inanevin/stakeforge/releases/tag/v1.0.0), with its simpler, code-first approach to making games.
+## Why is it made?
 
-<div align="center">
+Breach is the final form of my personal custom engine work (so far). Starting with [Lina Engine](https://github.com/inanevin/LinaEngine), further continuing with [Stakeforge](https://github.com/inanevin/stakeforge), I’ve been developing open-source engines and frameworks for personal development purposes since 2019. As I kept getting better, and also started working in the industry as an engine programmer, I’ve pushed forward into making one proper engine, fixing my mistakes and completing my future-set from previous works.
 
-![Saunastein 3 open in the Stakeforge editor, with the world viewport and component inspector](docs/imgs/ss6.png)
+## Why would you use?
 
-[Saunastein 3: Beneath the Seat](https://kauheaa.itch.io/saunastein-3), made with Stakeforge v2 for Assembly Game Jam 2026. sauna car, drifting & gollums, go give it a try!
+Any of the simple reasons:
 
-</div>
+- You don’t want a bloated codebase.
+- You want a targeted codebase, aiming for 3D desktop games, with predictable/deterministic memory usage and performance.
+- In the means of performance, you want to pay only for what you use.
+- You want the benefits of an engine toolset, proper 3D editor and asset support, production ready renderer, engine components, viewport toolset etc. while still having the freedom of customization.
 
-## the idea
+If you use AI in your development, either partially or fully without caring about any of the above points, Breach also provides you with; majorly text based asset formats, clean & modular architecture, [MCP tool for editor](breach_mcp) as well as [well-defined ruleset for agents](assets/packaging/templates/project/AGENTS.md) to work with Breach.
 
-The original Stakeforge had a pretty clear goal: a compact engine, minimal abstractions, very little editor, just get in there and make a game. I still like that version and wanted to keep it around as its own thing.
+## AI Usage
 
-v2 grows that architecture with the tools I need while making games. The editor gives me a place to build worlds, inspect assets, set up animations and iterate on gameplay. Underneath it, the focus is still on data layout, cache utilization, predictable runtime behavior and keeping the engine fast.
+Breach comes from my codebase I’ve created for [Lina Engine](https://github.com/inanevin/LinaEngine), later evolved to [Stakeforge](https://github.com/inanevin/stakeforge), in around 2019. The core of the engine, architecture, bulk of the code and runtime is fully hand-crafted. AI usage was introduced very slowly around mid 2026, being limited to being a glorified refactor engine. Later on, I’ve started using LLMs more for editor widgets and overall verbose editor code, as majority of it is extremely repetitive, copy-paste and redundant widget code. AI was not used to make architectural decisions, designs or in any means of vibe coding. 
 
-- **performance**: data-oriented systems, contiguous storage, handles, pools and frame allocators. keeping runtime allocations and unnecessary copies down is still a core goal.
-- focused platform support: Windows & DX12 for now, less time spent maintaining backends and more time spent on the engine and games.
-- practical workflows: importing assets, cooking resources, hot-reloading and editing things while seeing what they actually look like.
-- build what the games need. there is still plenty to do, but I want actual games to keep giving this project its direction.
+## Features and Technicalities
 
-## At the moment we have:
+### Core, runtime and editor
 
-ok first of all a lot of stuff is still under development, couple compromises here and there that will be fixed, but;
+Breach is structured in clear boundaries. You can use [breach_core](breach_core) as a dynamic library and write your own game on top.
 
-### engine/runtime
+- Core includes platform, filesystem, io, serialization and memory utilities, along with custom data structures and pool, frame, chunk allocators. Moreover, there are helpers for hashing, packing, input, reflection and serialization.
+- If you want a bit more, core also offers runtime structures like world, physics, stock rendering, resource management, animation, particles, audio and many more features.
+- The [editor](breach_editor) is built with a completely custom vector graphics and widget backend, which is the shared backend with gameplay UI. It works on top of core, with core having no tooling dependencies. Similarly, a [game host](breach_game) is built on top of the core, which is what runs when you package your game.
 
-- DoD entity & component storage, world hierarchies, prefabs and reflected component data.
-- resource management with asset cooking, dependency tracking and hot-reloading.
-- Jolt physics integration, rigid bodies, collision layers, queries and ragdolls.
-- miniaudio based audio, including spatial audio.
-- animation libraries and an animation processor with 1D/2D blending, joint masks and animation events.
-- particle simulation and rendering, plus canvas/UI support for games.
-- separate runtime and rendering work, fixed-step simulation with interpolation, frame-time tracking and memory tracking.
-- Tracy integration for profiling, debug drawing, and a bunch of platform, input, math, serialization and memory utilities.
+Regardless of whether you are picking parts or using Breach as a whole, here is some of the important feature sets:
+### Game plugins and customization
 
-### rendering
+- **[C++ game plugins](assets/packaging/templates/plugin):** Breach allows you to manage a c++ plugin per project that you can use to write gameplay, register components that are auto-exposed to reflection systems as well as write custom dockable editor panels.
+- **[Custom renderer](breach_core/src/brc/core/runtime/world_renderer/world_renderer.hpp):** Breach asks your game plugin to give a renderer instance, which by default is the stock PBR renderer, which you can extend/modify. Or if you prefer, you can write a completely custom renderer. Breach asks you to implement certain functionalities for editor compatibility, like editor selection outlines or viewport debug modes, which are up to you to fulfill.
+- **[Custom assets](breach_editor/src/brc/editor/assets/editor_asset_descriptions.hpp):** Similarly, even though the Breach asset system provides shaders, materials, data tables, meshes, collisions, animations, skeletons, ragdolls and more, you can also register custom asset descriptors for parsing your own data for your project.
 
-pretty cute PBR renderer running on DX12 on Windows;
+### Stock Features
 
-- deferred rendering with a depth prepass, bindless resources and clustered lighting.
-- glTF metallic/roughness materials, normal maps, emissive materials and skinned meshes.
-- directional, point, spot and area lights.
-- directional cascaded shadows, point/spot shadows and PCF filtering.
-- reflection probes with filtered specular reflections and diffuse irradiance from spherical harmonics.
-- screen-space ambient occlusion, compute bloom, fog and skyboxes.
-- tone mapping, bloom, exposure, saturation, FXAA and game-plugin render hooks.
-- particles, debug views and game UI rendering.
+#### Simulation, memory and profiling
 
-### editor
+- Breach is multi-threaded by default, where main thread handles UI, input and simulation, and render thread is separate, communicating through snapshots via triple-buffered mailbox pattern.
+- Gameplay simulation world is based on an ultra-fast bitset [ECS](breach_core/src/brc/core/runtime/world/ecs.hpp) world via POD component types. ECS allows queries and inner-joins with optional or excluded tables. Worlds include hierarchies, tags, prefabs, cameras, audio sources, particles, sprites, decals, line renderers and more. Physics is handled by [Jolt](https://github.com/jrouwe/JoltPhysics), with components exposed for constraints, character movers and ragdolls.
+- Majority of the allocations by these sub-systems are fixed allocations, meaning they do not grow and are predictable across the lifetime of your game. Breach asks the game plugin to supply the memory limits, so you can set pool capacities and memory page sizes for your game.
+- Breach includes [Tracy](https://github.com/wolfpld/tracy) profiling brackets, you can profile both the engine core as well as your game easily.
 
-- custom docking & widget system, world viewports, entity hierarchy and component inspectors.
-- transform gizmos, multi-selection, undo/redo and prefab workflows.
-- asset browser with thumbnails, material editing and resource inspection.
-- mesh and skeleton viewers, joint hierarchy, joint masks and attachment slots.
-- animation previews, event timelines and animation library editing.
-- project settings, collision layer editing, play controls and project cooking.
-- C++ game plugin compilation and reloading, with explicitly registered component fields exposed in the inspector.
+#### Rendering
 
-<div align="center">
+[Stock renderer](breach_core/src/brc/core/runtime/stock_world_renderer) includes:
 
-<img src="docs/imgs/ss1.png" width="49%" alt="Stakeforge world editor, particle sprite browser and project settings" />
-<img src="docs/imgs/ss4.png" width="49%" alt="Animation preview and event timeline alongside the material inspector" />
+- Physically based materials, bindless resources using Shader Model 6.6 descriptor heap indexing, depth prepass, deferred and forward passes, clustered lighting, skinned meshes, sprites, debug drawing, particles.
+- Directional, point, spot and rectangular area lights with dynamic shadows, cascaded directional shadows, light cookies and reflection probes with filtered specular maps and diffuse spherical harmonics.
+- [AMD Fidelity FX](breach_core/deps/fidelityfx-1.1.4) integration, including Brixelizer Global Illumination and LPM Tonemapper.
+- HBAO+ based screen-space ambient occlusion, fog, gradient and cubemap skies, physically correct bloom, automatic exposure, tone mapping, color grading and 1x SMAA.
 
-world editing, assets, materials & animation previews.
+#### Assets and cooking
 
-<img src="docs/imgs/ss3.png" width="49%" alt="Skeleton viewer with a selected arm joint hierarchy and joint mask controls" />
+Breach Editor supports variety of assets, which are raw resources you edit that gets cooked into binary format for runtime [resource manager](breach_core/src/brc/core/runtime/resources/resource_manager.hpp) to load. This includes:
 
-skeletons & joint masks.
+- Importing GLTF scenes, meshes, skeletons, materials, animations and textures, with mesh compression and block compressed texture options.
+- Import HDR cubemaps, create shaders, materials, fonts, audio, curves, data tables, prefabs, widgets and sequences.
 
-</div>
+#### Animation and physics
 
-## Misc
+- Breach has layered animation state machines with cross-fades, 1D and 2D blend spaces, joint masks, animation events and slot attachments. Gameplay or physics can use blend poses and override individual bones.
+- Jolt allows rigid bodies, collision layers, physical materials, raycasts, characters, ragdolls and constraints.
 
-stuff is constantly under development, I am seeing what's needed on the way. [Saunastein 3](https://kauheaa.itch.io/saunastein-3) is already a game made with v2, and the idea is to keep making games alongside the engine. Please do hit up the discussions and issues! the foundation is still changing, but getting there gracefully :)
+<p align="center">
+  <img src="docs/imgs/ss5.png" width="49%" alt="Animation state graph and character preview">
+  <img src="docs/imgs/ss3.png" width="49%" alt="Skeleton viewer with an arm selected in the joint mask">
+</p>
 
-### building/project
+### Editor utilities
 
-CMake based build system, using C++23. Currently Windows/MSVC only, with DX12 and Shader Model 6.6 or newer required for rendering.
+- **World editor** — Breach allows you to block out your level, drag and drop assets into the viewport, edit multiple entities at once, create prefabs, undo/redo your changes etc.
+- **Asset previewers** — You can preview meshes, textures, animations and audio directly in the editor. The skeleton viewer also allows you to edit joint masks and attachment slots. Similarly, you can edit and simulate your ragdolls in the ragdoll viewer.
+- **Materials and particles** — There are utilities for packing multiple textures into the channels of a single texture, creating materials using your own shaders and editing particle emitters.
+- **[Sequencer](breach_editor/src/brc/editor/ui/widgets/sequencer)** — You can bind entities in your world to a sequence, keyframe component properties, add animation and audio clips, camera cuts and events. You can scrub through the timeline and preview the whole thing in the viewport.
+- **[Widget editor](breach_editor/src/brc/editor/ui/panels/widget_editor)** — You can create the UI for your game, arrange widgets in a hierarchy, edit their layout and preview your changes as you go.
+- **C++ game plugins** — You can compile and reload your game plugin from the editor, including your own [dockable editor panels](assets/packaging/templates/plugin/editor).
+- **[MCP tool](breach_mcp)** — If you use AI in your development, Breach allows your agent to work directly in the running editor. It can create entities, edit components, place prefabs, block out levels, edit assets, widgets and sequences etc.
 
-You'll need a recent Visual Studio C++ toolchain with the Windows SDK and **CMake 4.0+**.
+<p align="center">
+  <img src="docs/imgs/ss2.png" width="49%" alt="World viewport with a car, asset thumbnails and component inspector">
+  <img src="docs/imgs/ss4.png" width="49%" alt="Animation preview and timeline beside the material inspector">
+</p>
 
-From the repository root:
+## Contributing & Future
 
-```sh
-cmake -S . -B _build
-cmake --build _build --config Release
+Check [contributing guidelines](CONTRIBUTING.md) for extending Breach! All contributions and discussions in line with the guidelines are welcome.
+
+I would like Breach to take off, and become a solid alternative in the existing market. Because I do believe, even in the middle of AI age where everyone is posting an engine, Breach is visibly and feelingly different, and fills a spot in the market: a high quality template toolset for extremely performant desktop games.
+
+[Read the coding guidelines](docs/coding-guidelines/index.md) · [Report a bug](https://github.com/inanevin/breach/issues/new?template=bug_report.yml)
+
+## Building & minimum requirements
+
+### Platform and hardware
+
+- Windows x64. The default [Jolt build](breach_core/deps/JoltPhysics-5.4.0/Build/CMakeLists.txt) enables AVX2, FMA, F16C, LZCNT and TZCNT.
+- A DirectX 12 GPU and driver with Shader Model 6.6 or newer and Resource Binding Tier 3.
+
+### Build tools
+
+- Visual Studio with the **Desktop development with C++** workload, an MSVC toolchain with C++23 support and the Windows SDK.
+- [CMake 4.0+](https://cmake.org/download/) and [Python 3.10+](https://www.python.org/downloads/windows/). CMake uses Python for build metadata and packaging.
+
+### Build and run
+
+Run these commands in PowerShell from the repository root with a Visual Studio generator.
+
+```powershell
+cmake -S . -B _build -A x64
+cmake --build _build --config Release --target breach_editor_launcher --parallel 4
+Push-Location .\_build\bin\Release
+.\breach_editor_launcher.exe
+Pop-Location
 ```
 
-The editor launcher is built to `_build/bin/Release/stakeforge_editor_launcher.exe`, with the editor library in `stakeforge_editor.dll`. Debug and Profile configurations are available too.
+The launcher target builds the core, editor, game and MCP server, then packages the assets and plugin SDK. Run the launcher from its output directory so the editor finds `assets/assets_manifest.brc_asset` in its working directory. For a debug or profiling build, replace `Release` in the build command and directory path with `Debug` or `Profile`.
 
-### vendor
+## Vendor
 
-- [fmt](https://github.com/fmtlib/fmt)
-- [lz4](https://github.com/lz4/lz4)
-- [phmap](https://github.com/greg7mdp/parallel-hashmap)
-- [Jolt Physics](https://github.com/jrouwe/JoltPhysics)
-- [stb](https://github.com/nothings/stb)
-- [moodycamel](https://github.com/cameron314/concurrentqueue)
-- [miniaudio](https://github.com/mackron/miniaudio)
-- [json](https://github.com/nlohmann/json)
-- [tinygltf](https://github.com/syoyo/tinygltf)
-- [FreeType](https://freetype.org/)
-- [KTX-Software](https://github.com/KhronosGroup/KTX-Software)
-- [Tracy](https://github.com/wolfpld/tracy)
-- [DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler)
-- [PIX](https://devblogs.microsoft.com/pix/)
-
-Bundled libraries keep their own licenses and notices.
-
-## licensing & attribution
-
-Stakeforge's first-party code is licensed under **GNU GPL version 3, with the Stakeforge Game Linking Exception**. Make games, sell them, keep your game and your engine changes private. If you distribute a derived engine or a general-purpose game-making tool, that work needs to stay open under GPLv3.
-
-| What you ship | What source you need to share |
+| Area | Projects |
 | --- | --- |
-| A game made with the downloaded editor | None |
-| A game made with an editor you compiled yourself | None |
-| A game using your modified engine | None, including your engine changes |
-| A derived engine, SDK, general-purpose editor or game-making tool | The corresponding source required by GPLv3 |
+| Containers and data | [Parallel Hashmap](https://github.com/greg7mdp/parallel-hashmap), [ConcurrentQueue](https://github.com/cameron314/concurrentqueue), [ReaderWriterQueue](https://github.com/cameron314/readerwriterqueue), [JSON for Modern C++](https://github.com/nlohmann/json), [LZ4](https://github.com/lz4/lz4), [umHalf](breach_core/src/brc/core/vendor/um/umHalf.h) |
+| Meshes and animation | [TinyGLTF](https://github.com/syoyo/tinygltf), [meshoptimizer](https://github.com/zeux/meshoptimizer), [delaunator-cpp](https://github.com/delfrrr/delaunator-cpp) |
+| Images and text | [stb](https://github.com/nothings/stb), [Compressonator](https://github.com/GPUOpen-Tools/compressonator), [FreeType](https://freetype.org/) |
+| Physics and audio | [Jolt Physics](https://github.com/jrouwe/JoltPhysics), [miniaudio](https://github.com/mackron/miniaudio) |
+| DirectX 12 | [DirectX Headers](https://github.com/microsoft/DirectX-Headers), [DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler), [D3D12 Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator), [D3DX12 Residency](breach_core/src/brc/core/gfx/backend/dx12/sdk/Residency/d3dx12Residency.h) |
+| Lighting and post-processing | [FidelityFX SDK 1.1.4](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v1.1.4) ([bundled subset](breach_core/deps/fidelityfx-1.1.4)), [NVIDIA HBAO+](https://github.com/NVIDIAGameWorks/HBAOPlus), [SMAA](https://github.com/iryoku/smaa) |
+| Profiling | [Tracy](https://github.com/wolfpld/tracy), [PIX](https://devblogs.microsoft.com/pix/) |
+| Typefaces | [IBM Plex](https://github.com/IBM/plex), [Orbitron](https://fonts.google.com/specimen/Orbitron), [Play](https://fonts.google.com/specimen/Play) |
 
-So basically, if you distribute a derived engine or general-purpose development tool, you must make its corresponding source available to recipients as GPLv3 requires and retain the Stakeforge attribution and required notices. 
+## Licensing
 
-For a game, you don't need to bundle engine source, host it, offer it on request, or provide anything for rebuilding or relinking. Your independently authored game code and assets can stay proprietary. This covers static and dynamic linking, prebuilt runtimes, modified runtimes, and ordinary use of public API headers. You don't need to ship the editor either.
+Copyright © 2026–present Inan Evin.
 
-That permission covers the engine binaries shipped with the game and its qualifying modding tools. If you choose to distribute Stakeforge source, keep its required licenses and notices. Third-party libraries may still require their own notices, even in games; this exception doesn't waive those.
+Breach is licensed under the [GNU General Public License, version 3](LICENSE), with the [Breach Game Linking Exception, version 1.0](GAME-LINKING-EXCEPTION.md). Breach comes without warranty.
 
+| What you distribute | What the exception allows or requires |
+| --- | --- |
+| A game, including a commercial game | Your independently authored game code and assets can stay proprietary. You can ship the runtime in binary form, including your engine modifications, without releasing its source or providing relinking files. Breach credit is optional. |
+| A level editor or modding tool for that game | The same permission applies when the tool is specific to that game and cannot be used to create or export independent games or applications. |
+| Breach source, a standalone engine, SDK, framework or general-purpose development tool | GPLv3 applies, including its applicable source and notice requirements. Preserve the attribution specified in [section 6](GAME-LINKING-EXCEPTION.md#6-notices-and-attribution). |
 
-### the license
-
-Copyright (c) 2025-2026 Inan Evin.
-
-Stakeforge is licensed under the GNU General Public License, version 3, with the additional permissions in GAME-LINKING-EXCEPTION.md. It comes without a warranty.
-
-- [GNU General Public License, version 3](LICENSE) — the full, unmodified license.
-- [Stakeforge Game Linking Exception, version 1.0](GAME-LINKING-EXCEPTION.md) — the additional permission for shipping games.
+The game permission covers static and dynamic linking, whether you use a prebuilt editor or build it yourself. Third-party code and assets retain their own licenses and notice requirements. See the [full exception](GAME-LINKING-EXCEPTION.md) for the definitions, scope and terms for downstream modifications.

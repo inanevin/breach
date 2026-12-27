@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a reproducible problem with Breach or its tools.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please [search existing issues](https://github.com/inanevin/breach/issues?q=is%3Aissue) first. If you find the same bug, add any new reproduction steps there.
+  - type: input
+    id: version
+    attributes:
+      label: Breach version or commit
+      description: Include the build configuration (Debug, Profile or Release) if known. For a source build, run `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start with a new project if possible. Mention any required assets, settings or plugin changes and how often the bug occurs.
+      placeholder: |
+        1. Create a new project.
+        2. Open ...
+        3. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the exact error or assertion, if any.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: System and tools
+      description: Include your Windows version and CPU. For rendering issues, add the GPU and driver version. For build issues, include the build command, MSVC, CMake, Python and FidelityFX SDK versions.
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Supporting files
+      description: Attach relevant logs, a call stack, screenshots or a minimal project you can share publicly. Remove secrets and private data first.

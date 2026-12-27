@@ -83,6 +83,8 @@ namespace brc
 		ui::widget_id_t				 _build		   = NULL_WIDGET;
 		ui::widget_id_t				 _project_path = NULL_WIDGET;
 		ui::widget_id_t				 _project_name = NULL_WIDGET;
+		ui::widget_id_t				 _bottom	   = NULL_WIDGET;
+		ui::widget_id_t				 _credit	   = NULL_WIDGET;
 		editor_widget_progress_bar_t _progress	   = {};
 	};
 }

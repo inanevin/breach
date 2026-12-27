@@ -1,4 +1,4 @@
 AMD FidelityFX SDK 1.1.4 GPU headers for LPM.
 Copied from sdk/include/FidelityFX/gpu; original AMD MIT notices are retained.
-The CPU setup uses the same SDK already required by breach_core/cmake/fidelityfx.cmake.
+The CPU setup uses the SDK headers in breach_core/deps/fidelityfx-1.1.4.
 https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK

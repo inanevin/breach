@@ -19,7 +19,8 @@ Library
 #Project Files
 [Gg]enerated_project_files
 _build
-docs
+/docs/internal/
+/docs/documentation/
 [Oo]bj
 *.DS_Store
 _breach_cache
