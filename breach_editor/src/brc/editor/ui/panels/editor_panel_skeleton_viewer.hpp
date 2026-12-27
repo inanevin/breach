@@ -33,6 +33,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/ui/widgets/editor_widget_button.hpp"
 #include "editor/ui/widgets/editor_widget_checkbox.hpp"
 #include "editor/ui/widgets/editor_widget_fold.hpp"
+#include "editor/ui/widgets/editor_widget_slider.hpp"
 #include "editor/ui/widgets/editor_widgets_dropdown.hpp"
 #include "editor/ui/widgets/editor_widgets_icon_button.hpp"
 #include "editor/world/editor_world_handle.hpp"
@@ -93,8 +94,21 @@ namespace brc
 	private:
 		friend class editor_command_skeleton_edit_t;
 
+		enum class mask_action_e : u16
+		{
+			create,
+			rename,
+			duplicate,
+			remove,
+			none,
+			invert,
+			toggle,
+		};
+
 		struct joint_row_t
 		{
+			ui::widget_id_t mask_box = NULL_WIDGET;
+			ui::widget_id_t mask_mark = NULL_WIDGET;
 			ui::widget_id_t root		   = NULL_WIDGET;
 			ui::widget_id_t fold_icon	   = NULL_WIDGET;
 			ui::widget_id_t fold_icon_text = NULL_WIDGET;
@@ -106,9 +120,18 @@ namespace brc
 			u32				depth		   = 0;
 			bool			expanded	   = true;
 			bool			visible		   = true;
+			bool included = false;
+			bool mixed = false;
 		};
 
-		struct mask_item_t;
+		struct mask_item_t
+		{
+			ui::widget_id_t root = NULL_WIDGET;
+			ui::widget_id_t count = NULL_WIDGET;
+			ui::widget_id_t menu = NULL_WIDGET;
+			ui::widget_id_t remove = NULL_WIDGET;
+			bool duplicate_name = false;
+		};
 
 		struct slot_preview_t
 		{
@@ -128,8 +151,11 @@ namespace brc
 		void select_row(u32 row_index, bool extend_range, bool toggle);
 		void refresh_mask_button();
 		void refresh_joint_selection();
-		void apply_mask(u32 index);
-		void refresh_mask_backgrounds();
+		void edit_mask(u32 index);
+		void change_mask(mask_action_e action, u32 joint = SKELETON_JOINT_NO_PARENT);
+		void refresh_mask_state();
+		void request_mask_name(mask_action_e action);
+		void pick_mask_joint(const vec2f_t& pos);
 		void refresh_mask_items();
 		void clear_mask_items();
 		void add_slot();
@@ -166,14 +192,11 @@ namespace brc
 		static void on_preview_animation_edited(void* user_data);
 		static void on_animation_play_pressed(bool toggled, void* user_data);
 		static void on_animation_reset_pressed(bool toggled, void* user_data);
-		static void on_mask_pressed(void* user_data);
-		static void on_mask_fold_changed(bool folded, void* user_data);
-		static void on_mask_apply_pressed(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data);
-		static void on_mask_remove_pressed(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data);
-		static void on_clear_masks_pressed(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data);
-		static void on_mask_name_edit_begin(void* user_data);
-		static void on_mask_name_edit_submitted(void* user_data);
-		static void on_make_mask_pressed(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data);
+		static void on_mask_control(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data);
+		static void on_mask_row(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data);
+		static void on_mask_menu_action(u16 action, void* user_data);
+		static void on_mask_name_submitted(const char* value, void* user_data);
+		static void on_mask_joint_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data);
 		static void on_hierarchy_key(ui::input_router_t& router, ui::widget_id_t id, const ui::key_event_t& ev, void* user_data);
 		static void on_slot_rename_submitted(const char* value, void* user_data);
 		static void on_row_menu_action(u16 action, void* user_data);
@@ -200,8 +223,10 @@ namespace brc
 		editor_icon_button_t	   _animation_play_button		= {};
 		editor_icon_button_t	   _animation_reset_button		= {};
 		editor_widget_button_t	   _make_mask_button			= {};
-		editor_widget_button_t	   _clear_masks_button			= {};
-		vector_t<mask_item_t*>	   _mask_items					= {};
+		editor_widget_button_t _mask_controls[3] = {};
+		editor_dropdown_t _preview_mask_dropdown = {};
+		editor_slider_t _preview_slider = {};
+		vector_t<mask_item_t> _mask_items = {};
 		vector_t<u32>			   _selected_joints				= {};
 		editor_vec3_field_t		   _slot_position_field			= {};
 		editor_vec3_field_t		   _slot_preview_scale_field	= {};
@@ -211,7 +236,6 @@ namespace brc
 		editor_widget_reference_t  _preview_mesh_reference		= {};
 		editor_split_border_t	   _split_border				= {};
 		skeleton_def_t			   _skeleton					= {};
-		vector_t<u8>			   _mask_expanded				= {};
 		vector_t<u32>			   _joint_visual_order			= {};
 		vector_t<joint_row_t>	   _joint_rows					= {};
 		vector_t<slot_preview_t>   _slot_previews				= {};
@@ -247,7 +271,15 @@ namespace brc
 		ui::widget_id_t						  _right_content		   = NULL_WIDGET;
 		ui::widget_id_t						  _mask_list			   = NULL_WIDGET;
 		u32									  _selected_mask		   = UINT32_MAX;
-		bool								  _mask_name_edit_active   = false;
+		u32 _preview_mask = UINT32_MAX;
+		u32 _menu_mask = UINT32_MAX;
+		ui::widget_id_t _mask_toolbar = NULL_WIDGET;
+		ui::widget_id_t _mask_hint = NULL_WIDGET;
+		ui::widget_id_t _preview_time = NULL_WIDGET;
+		f32 _preview_ratio = 0.0f;
+		f32* _preview_ratio_field = &_preview_ratio;
+		mask_action_e _mask_name_action = mask_action_e::create;
+		bool _mask_name_edit_active = false;
 		ui::widget_id_t						  _joint_count_value	   = NULL_WIDGET;
 		ui::widget_id_t						  _root_joint_value		   = NULL_WIDGET;
 		f32									  _pane_split			   = 0.72f;

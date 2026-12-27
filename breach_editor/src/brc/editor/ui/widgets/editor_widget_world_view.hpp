@@ -54,7 +54,9 @@ namespace brc
 		editor_widget_world_view_t(const editor_widget_world_view_t&)			 = delete;
 		editor_widget_world_view_t& operator=(const editor_widget_world_view_t&) = delete;
 
-		void		init(ui::ui_context_t& ui, ui::widget_id_t parent);
+		using view_click_fn = void (*)(const vec2f_t& pos, void* user_data);
+
+		void		init(ui::ui_context_t& ui, ui::widget_id_t parent, view_click_fn on_click = nullptr, void* user_data = nullptr);
 		void		uninit();
 		void		set_edit_world(editor_world_handle_t world);
 		void		show_toast(const char* text, f32 hold_seconds = 1.4f);
@@ -116,6 +118,8 @@ namespace brc
 		editor_widget_world_view_toolbars_t _toolbars;
 		editor_widget_blockout_rail_t		_blockout_rail;
 		string_t							_toast_text				= {};
+		view_click_fn						_on_click				= nullptr;
+		void*								_click_user_data		= nullptr;
 		ui::ui_context_t*					_ui						= nullptr;
 		editor_world_handle_t				_edit_world				= {};
 		u32									_last_blockout_gen		= UINT32_MAX;

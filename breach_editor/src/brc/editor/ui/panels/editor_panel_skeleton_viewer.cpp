@@ -48,6 +48,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/math/math.hpp>
 #include <brc/core/math/rectf.hpp>
 #include <brc/core/reflection/reflection_registry.hpp>
+#include <brc/core/runtime/resources/animation.hpp>
 #include <brc/core/runtime/resources/mesh.hpp>
 #include <brc/core/runtime/resources/mesh_def.hpp>
 #include <brc/core/runtime/resources/resource_manager.hpp>
@@ -71,15 +72,6 @@ namespace brc
 #define SKELETON_VIEWER_PANE_SPLIT_MIN				0.45f
 #define SKELETON_VIEWER_PANE_SPLIT_MAX				0.85f
 #define SKELETON_VIEWER_SPLIT_BORDER_THICKNESS_MULT 2.0f
-
-	struct editor_panel_skeleton_viewer_t::mask_item_t
-	{
-		editor_input_field_t			name_field	 = {};
-		editor_widget_button_t			apply_button = {};
-		editor_widget_fold_t			fold		 = {};
-		editor_panel_skeleton_viewer_t* owner		 = nullptr;
-		u32								index		 = 0;
-	};
 
 	editor_panel_skeleton_viewer_t::editor_panel_skeleton_viewer_t()
 	{
@@ -136,7 +128,7 @@ namespace brc
 		left_rect.fill_color_b		  = theme.color_frame;
 		paint.set_rect(_left_pane, left_rect);
 
-		_world_view.init(ui, _left_pane);
+		_world_view.init(ui, _left_pane, [](const vec2f_t& pos, void* data) { static_cast<editor_panel_skeleton_viewer_t*>(data)->pick_mask_joint(pos); }, this);
 
 		editor_split_border_t::config_t split_config = {};
 		split_config.direction						 = editor_split_border_direction_e::horizontal;
@@ -251,36 +243,35 @@ namespace brc
 		preview_animation_in.pos_value.y	  = 0.5f;
 		preview_animation_in.anchor_y		  = ui::anchor_e::center;
 
+		const editor_property_row_t mask_row = editor_misc_widgets_t::make_property_row_with_label(ui, skeleton_body, "Preview Mask");
+		const editor_dropdown_item_t no_mask{.text = "None (all joints)", .value = UINT16_MAX};
+
+		_preview_mask_dropdown.init(ui, mask_row.right, {
+			.items = &no_mask,
+			.selected = [](void* data) { return static_cast<u16>(static_cast<editor_panel_skeleton_viewer_t*>(data)->_preview_mask); },
+			.pressed = [](u16 value, void* data) {
+				auto& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(data);
+				viewer._preview_mask = value == UINT16_MAX ? UINT32_MAX : value;
+				viewer.update_animation_player(false);
+			},
+			.user_data = this,
+			.item_count = 1,
+			.width = editor_dropdown_width_e::parent_relative,
+			.pos_y = editor_dropdown_pos_y_e::center,
+			.clip_title = true,
+		});
+
 		init_animation_controls();
 		editor_misc_widgets_t::apply_alternating_row_backgrounds(ui, skeleton_body);
 
-		_masks_fold.init(ui, _right_content, {.label = "Masks", .badge = "0", .folded = false, .badge_pill = false});
+		_masks_fold.init(ui, _right_content, {.label = "Animation Masks", .badge = "0", .folded = false, .badge_pill = false});
 		const ui::widget_id_t masks_body	= _masks_fold.get_body();
 		ui::layout_in_t&	  masks_body_in = tree.in(masks_body);
 		masks_body_in.child_spacing			= theme.item_spacing;
 		masks_body_in.child_margins			= {theme.margin_vertical, theme.margin_horizontal, theme.margin_vertical, theme.margin_horizontal};
 
-		const ui::widget_id_t mask_controls = ui.allocate_widget();
-		ui.set_widget_debug_name(mask_controls, "skeleton_mask_controls");
-		tree.attach(masks_body, mask_controls);
-
-		ui::layout_in_t& mask_controls_in = tree.in(mask_controls);
-		mask_controls_in.size_mode_x	  = ui::axis_mode_e::parent_relative;
-		mask_controls_in.size_mode_y	  = ui::axis_mode_e::fixed;
-		mask_controls_in.size_value		  = {1.0f, theme.action_button_height};
-		mask_controls_in.flow			  = ui::flow_e::row;
-		mask_controls_in.child_spacing	  = theme.item_spacing;
-
-		_make_mask_button.init(ui, mask_controls, {.text = "Add New", .height = theme.action_button_height, .style = editor_widget_button_style_e::accent_subtle});
-		tree.in(_make_mask_button.get_root()).size_mode_x = ui::axis_mode_e::fill;
-		tree.in(_make_mask_button.get_root()).flags |= ui::wf_disabled;
-		ui.get_input().set_listener(_make_mask_button.get_root(), {.on_click = on_make_mask_pressed, .user_data = this});
-		editor_tooltip_controller_t::find(ui)->set_tooltip(_make_mask_button.get_root(), {.text = "Create a mask from the selected joints and all their descendants."});
-
-		_clear_masks_button.init(ui, mask_controls, {.text = "Clear All", .height = theme.action_button_height, .style = editor_widget_button_style_e::normal});
-		tree.in(_clear_masks_button.get_root()).size_mode_x = ui::axis_mode_e::fill;
-		tree.in(_clear_masks_button.get_root()).flags |= ui::wf_disabled;
-		ui.get_input().set_listener(_clear_masks_button.get_root(), {.on_click = on_clear_masks_pressed, .user_data = this});
+		_make_mask_button.init(ui, masks_body, {.text = "+ New Mask", .style = editor_widget_button_style_e::accent_subtle});
+		ui.get_input().set_listener(_make_mask_button.get_root(), {.on_click = on_mask_control, .user_data = this});
 
 		_mask_list = ui.allocate_widget();
 		ui.set_widget_debug_name(_mask_list, "skeleton_masks");
@@ -291,7 +282,7 @@ namespace brc
 		masks_in.size_mode_y	  = ui::axis_mode_e::sum_children;
 		masks_in.size_value		  = {1.0f, 1.0f};
 		masks_in.flow			  = ui::flow_e::column;
-		masks_in.child_spacing	  = theme.item_spacing;
+		masks_in.child_spacing	  = 0.0f;
 		masks_in.child_margins	  = {0.0f, 0.0f, 0.0f, 0.0f};
 
 		_slot_fold.init(ui, _right_content, {.label = "Selected Slot", .folded = false});
@@ -299,7 +290,37 @@ namespace brc
 		init_slot_fields();
 
 		_hierarchy_fold.init(ui, _right_content, {.label = "Hierarchy", .folded = false});
-		tree.in(_hierarchy_fold.get_body()).child_spacing = 0.0f;
+		tree.in(_hierarchy_fold.get_body()).child_spacing = theme.item_spacing;
+		_mask_toolbar = ui.allocate_widget();
+		tree.attach(_hierarchy_fold.get_body(), _mask_toolbar);
+
+		ui::layout_in_t& toolbar = tree.in(_mask_toolbar);
+		toolbar.flow = ui::flow_e::row;
+		toolbar.size_mode_x = ui::axis_mode_e::parent_relative;
+		toolbar.size_mode_y = ui::axis_mode_e::fixed;
+		toolbar.size_value = {1.0f, theme.item_spacing + theme.action_button_height};
+		toolbar.child_spacing = theme.item_spacing;
+		toolbar.child_margins = {theme.item_spacing, theme.margin_horizontal, 0.0f, theme.margin_horizontal};
+
+		const char* labels[] = {"Clear", "Invert", "Done"};
+
+		for (u32 i = 0; i < std::size(_mask_controls); ++i)
+		{
+			_mask_controls[i].init(ui, _mask_toolbar, {
+				.text = labels[i],
+				.height = theme.action_button_height,
+				.style = i == 2 ? editor_widget_button_style_e::accent_subtle : editor_widget_button_style_e::normal,
+			});
+
+			tree.in(_mask_controls[i].get_root()).size_mode_x = ui::axis_mode_e::fill;
+			ui.get_input().set_listener(_mask_controls[i].get_root(), {.on_click = on_mask_control, .user_data = this});
+		}
+
+		_mask_hint = editor_misc_widgets_t::make_notice_box(ui, _hierarchy_fold.get_body(), "Checked = included. Alt-click for one joint.", editor_notice_severity_e::info).root;
+		tree.in(_mask_hint).flags |= ui::wf_input;
+		editor_tooltip_controller_t::find(ui)->set_tooltip(_mask_hint, {.text = "Checked joints receive animation. A dash means some joints in the branch are included. Click a bone in the viewport to toggle it."});
+		tree.set_visible(_mask_toolbar, false);
+		tree.set_visible(_mask_hint, false);
 		init_joint_hierarchy();
 
 		create_preview_world();
@@ -318,10 +339,11 @@ namespace brc
 
 	void editor_panel_skeleton_viewer_t::uninit()
 	{
-		if (_rename_slot_index != UINT32_MAX)
+		if (_rename_slot_index != UINT32_MAX || _mask_name_edit_active)
 		{
 			editor_popup_controller_t::find(*_ui)->close_popup();
 			_rename_slot_index = UINT32_MAX;
+			_mask_name_edit_active = false;
 		}
 
 		if (_row_menu_open)
@@ -331,7 +353,6 @@ namespace brc
 		editor_command_skeleton_edit_t::cancel(*this);
 		editor_command_system_t::get().clear_user_data(this);
 		_slot_fields_edit_active = false;
-		_mask_name_edit_active	 = false;
 		_selected_mask			 = UINT32_MAX;
 
 		_slot_preview_mesh_reference.uninit();
@@ -349,11 +370,15 @@ namespace brc
 		_preview_animation_reference.uninit();
 		_animation_play_button.uninit();
 		_animation_reset_button.uninit();
-		editor_tooltip_controller_t::find(*_ui)->clear_tooltip(_make_mask_button.get_root());
+		editor_tooltip_controller_t::find(*_ui)->clear_tooltip(_mask_hint);
+		_preview_mask_dropdown.uninit();
+		_preview_slider.uninit();
 		_make_mask_button.uninit();
-		_clear_masks_button.uninit();
+
+		for (editor_widget_button_t& button : _mask_controls)
+			button.uninit();
+
 		clear_mask_items();
-		_mask_expanded.resize(0);
 		_selected_joints.resize(0);
 		_hierarchy_fold.uninit();
 		_slot_fold.uninit();
@@ -381,17 +406,18 @@ namespace brc
 		if (!_world.is_null())
 			editor_world_controller_t::get().get_editor_world(_world)->cancel_gizmo_action();
 
-		if (_rename_slot_index != UINT32_MAX)
+		if (_rename_slot_index != UINT32_MAX || _mask_name_edit_active)
 		{
 			editor_popup_controller_t::find(*_ui)->close_popup();
 			_rename_slot_index = UINT32_MAX;
+			_mask_name_edit_active = false;
 		}
 
 		if (_row_menu_open)
 			editor_action_menu_controller_t::find(*_ui)->close_action_menu();
 
 		clear_mask_items();
-		_mask_expanded.resize(0);
+		_preview_mask = UINT32_MAX;
 		_selected_joints.resize(0);
 
 		_selected_joint_index = SKELETON_JOINT_NO_PARENT;
@@ -401,7 +427,6 @@ namespace brc
 		editor_command_skeleton_edit_t::cancel(*this);
 		editor_command_system_t::get().clear_user_data(this);
 		_slot_fields_edit_active = false;
-		_mask_name_edit_active	 = false;
 		_selected_mask			 = UINT32_MAX;
 
 		_skeleton_guid = skeleton_guid;
@@ -440,10 +465,11 @@ namespace brc
 
 	void editor_panel_skeleton_viewer_t::apply_edits(vector_t<skeleton_slot_def_t>&& slots, vector_t<skeleton_mask_def_t>&& masks, u32 selected_joint, u32 selected_slot, u32 motion_joint, resource_handle_t preview_mesh, resource_handle_t preview_animation)
 	{
-		if (_rename_slot_index != UINT32_MAX)
+		if (_rename_slot_index != UINT32_MAX || _mask_name_edit_active)
 		{
 			editor_popup_controller_t::find(*_ui)->close_popup();
 			_rename_slot_index = UINT32_MAX;
+			_mask_name_edit_active = false;
 		}
 
 		if (_row_menu_open)
@@ -456,8 +482,22 @@ namespace brc
 		++_slot_generation;
 
 		clear_mask_items();
-		_selected_mask		   = UINT32_MAX;
-		_mask_name_edit_active = false;
+
+		if (_skeleton.masks.size() != masks.size())
+		{
+			const auto restored_index = [&](u32 index) {
+				if (index == UINT32_MAX)
+					return UINT32_MAX;
+
+				const char* name = _skeleton.masks[index].name;
+				const auto it = std::find_if(masks.begin(), masks.end(), [name](const skeleton_mask_def_t& mask) { return std::strcmp(mask.name, name) == 0; });
+
+				return it == masks.end() ? UINT32_MAX : static_cast<u32>(it - masks.begin());
+			};
+
+			_selected_mask = restored_index(_selected_mask);
+			_preview_mask = restored_index(_preview_mask);
+		}
 
 		const bool preview_mesh_changed		 = _skeleton.preview_mesh != preview_mesh;
 		const bool preview_animation_changed = _skeleton.preview_animation != preview_animation;
@@ -492,10 +532,9 @@ namespace brc
 		}
 
 		_motion_joint.refresh_title();
-		refresh_mask_items();
-
 		refresh_info();
 		refresh_joint_hierarchy();
+		refresh_mask_items();
 	}
 
 	void editor_panel_skeleton_viewer_t::create_preview_world()
@@ -599,11 +638,11 @@ namespace brc
 
 		selected.resize(skeleton->joint_count, 0);
 
-		const vector_t<u32>& highlighted_joints = _selected_mask == UINT32_MAX ? _selected_joints : _skeleton.masks[_selected_mask].joint_indices;
+		const bool editing = _selected_mask != UINT32_MAX;
 		const vec4f_t&		 accent				= editor_theme_t::get().color_accent1;
 		const color_t		 selected_color{accent.x, accent.y, accent.z, accent.w};
 
-		for (const u32 joint_index : highlighted_joints)
+		for (const u32 joint_index : _selected_joints)
 			selected[joint_index] = 1;
 
 		for (u32 joint_index = 0; joint_index < skeleton->joint_count; ++joint_index)
@@ -616,7 +655,17 @@ namespace brc
 			const vec3f_t position		  = mesh_transform * (bones.data[joint_index] * bind[joint_index].get_translation());
 			const vec3f_t parent_position = mesh_transform * (bones.data[parent] * bind[parent].get_translation());
 
-			debug_draw.draw_line(parent_position, position, selected[joint_index] != 0 ? selected_color : color_t::white, 2.0f, debug_draw_depth_e::always_visible);
+			color_t color = selected[joint_index] != 0 ? selected_color : color_t::white;
+
+			if (editing)
+			{
+				color = _joint_rows[joint_index].included ? selected_color : color_t::gray;
+
+				if (selected[joint_index] != 0)
+					color = color_t::yellow;
+			}
+
+			debug_draw.draw_line(parent_position, position, color, 2.0f, debug_draw_depth_e::always_visible);
 		}
 
 		if (_selected_joint_index != SKELETON_JOINT_NO_PARENT)
@@ -626,6 +675,57 @@ namespace brc
 
 			editor_world_util_t::draw_transform_axes(debug_draw, transform, length, 2.0f, debug_draw_depth_e::always_visible);
 		}
+	}
+
+	void editor_panel_skeleton_viewer_t::pick_mask_joint(const vec2f_t& pos)
+	{
+		if (_selected_mask == UINT32_MAX)
+			return;
+
+		world_t& world = editor_world_controller_t::get().get_editor_world(_world)->get_world();
+		const auto* pose = world.get_component_table<component_system_skeleton_t>().find_as_const<component_system_skeleton_t>(_display_entity);
+
+		if (pose == nullptr)
+			return;
+
+		resource_manager_t& resources = resource_manager_t::get();
+		const auto* skeleton = resources.find_runtime<skeleton_runtime_t>(pose->skeleton);
+
+		if (skeleton == nullptr)
+			return;
+
+		const auto* bind = resources.get_memory().get<mat4x3_t>(skeleton->bind_global_pose);
+		const auto bones = world.get_animation_processor().get_skinning_matrices(pose->skinning_matrices);
+		const mat4x3_t mesh = world.calculate_entity_abs_matrix(_display_entity);
+		const f32 radius = 7.0f * ui::get_valid_scale(_ui->get_ui_scale());
+		f32 best = radius * radius;
+		u32 picked = SKELETON_JOINT_NO_PARENT;
+		vec2f_t points[MAX_SKELETON_BONES] = {};
+		bool visible[MAX_SKELETON_BONES] = {};
+
+		for (u32 joint : _skeleton.evaluation_order)
+		{
+			const vec3f_t position = mesh * (bones.data[joint] * bind[joint].get_translation());
+			visible[joint] = world.get_screen().world_to_screen(position, points[joint]);
+			const u32 parent = _skeleton.joints[joint].parent_index;
+
+			if (!visible[joint] || parent == SKELETON_JOINT_NO_PARENT || !visible[parent])
+				continue;
+
+			const vec2f_t segment = points[parent] - points[joint];
+			const vec2f_t offset = pos - points[joint];
+			const f32 t = math::clamp(vec2f_t::dot(offset, segment) / math::max(segment.magnitude_sqr(), MATH_EPS), 0.0f, 1.0f);
+			const f32 distance = (offset - segment * t).magnitude_sqr();
+
+			if (distance < best)
+			{
+				best = distance;
+				picked = joint;
+			}
+		}
+
+		if (picked != SKELETON_JOINT_NO_PARENT)
+			change_mask(mask_action_e::toggle, picked);
 	}
 
 	void editor_panel_skeleton_viewer_t::init_animation_controls()
@@ -651,7 +751,9 @@ namespace brc
 		ui::layout_in_t& in = tree.in(controls);
 		in.flow				= ui::flow_e::row;
 		in.child_spacing	= theme.item_spacing;
-		in.size_mode_x		= ui::axis_mode_e::sum_children;
+		in.size_mode_x = ui::axis_mode_e::parent_relative;
+		in.size_value.x = 1.0f;
+		in.child_margins = {0.0f, theme.margin_horizontal, 0.0f, theme.margin_horizontal};
 		in.size_mode_y		= ui::axis_mode_e::fixed;
 		in.size_value.y		= theme.item_area_height;
 		in.pos_mode_x		= ui::pos_mode_e::relative_in_parent;
@@ -684,6 +786,11 @@ namespace brc
 										 .style		 = editor_icon_button_style_e::toolbar,
 									 });
 
+		_preview_slider.init(*_ui, controls, {.field = {.fields = {.data = &_preview_ratio_field, .size = 1}}, .display_label = false});
+		_preview_time = editor_misc_widgets_t::make_property_value_label(*_ui, controls);
+		tree.in(_preview_time).size_mode_x = ui::axis_mode_e::fixed;
+		tree.in(_preview_time).size_value.x = theme.text_default_px_size * 4.5f;
+		_ui->set_widget_text(_preview_time, "0.00 s");
 		refresh_animation_controls();
 	}
 
@@ -738,6 +845,8 @@ namespace brc
 		_animation_play_button.set_toggled(_is_animation_playing);
 		_animation_play_button.set_disabled(disabled);
 		_animation_reset_button.set_disabled(disabled);
+		_ui->get_tree().set_visible(_preview_slider.get_root(), !disabled);
+		_ui->get_tree().set_visible(_preview_time, !disabled);
 	}
 
 	void editor_panel_skeleton_viewer_t::update_animation_player(bool reset)
@@ -761,19 +870,18 @@ namespace brc
 			component_animation_player_t& player = players.add_or_get_as<component_animation_player_t>(_display_entity);
 
 			player.animation		= _preview_animation;
-			player.mask				= NULL_SID;
-			player.speed_multiplier = _is_animation_playing ? 1.0f : 0.0f;
-			player.is_looping		= true;
-			player.is_scrub			= false;
-			player.in_place			= _in_place;
+			player.mask = _preview_mask == UINT32_MAX ? NULL_SID : TO_SID(static_cast<const char*>(_skeleton.masks[_preview_mask].name));
+			player.is_looping = true;
+			player.is_scrub = true;
+			player.in_place = _in_place;
 
 			if (reset)
 			{
-				component_system_animation_player_t* system_player = world.get_component_table(type_id_t<component_system_animation_player_t>::value).find_as<component_system_animation_player_t>(_display_entity);
-
-				if (system_player != nullptr)
-					system_player->sample_time = 0.0f;
+				_preview_slider.set_value(0.0f);
+				_ui->set_widget_text(_preview_time, "0.00 s");
 			}
+
+			player.scrub_ratio = _preview_ratio;
 		}
 
 		refresh_animation_controls();
@@ -1108,156 +1216,10 @@ namespace brc
 		refresh_mask_button();
 	}
 
-	void editor_panel_skeleton_viewer_t::refresh_mask_backgrounds()
-	{
-		for (u32 index = 0; index < _mask_items.size(); ++index)
-			_mask_items[index]->fold.set_card_selected(index == _selected_mask);
-	}
-
-	void editor_panel_skeleton_viewer_t::apply_mask(u32 index)
-	{
-		if (!editor_command_skeleton_edit_t::begin(*this))
-			return;
-
-		_skeleton.masks[index].joint_indices = _selected_joints;
-		std::sort(_skeleton.masks[index].joint_indices.begin(), _skeleton.masks[index].joint_indices.end());
-		_selected_mask = index;
-		editor_command_skeleton_edit_t::submit(*this, "Skeleton Apply Mask Joints", false);
-
-		char badge_text[32] = {};
-		std::snprintf(badge_text, sizeof(badge_text), "%zu %s", _skeleton.masks[index].joint_indices.size(), _skeleton.masks[index].joint_indices.size() == 1 ? "joint" : "joints");
-		_mask_items[index]->fold.set_badge_text(badge_text);
-
-		refresh_mask_backgrounds();
-	}
-
-	void editor_panel_skeleton_viewer_t::on_mask_apply_pressed(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data)
-	{
-		if (button != ui::mouse_button_e::left)
-			return;
-
-		const mask_item_t&				item   = *static_cast<mask_item_t*>(user_data);
-		editor_panel_skeleton_viewer_t& viewer = *item.owner;
-
-		router.set_focus(id, false);
-		on_slot_fields_edit_submitted(&viewer);
-		viewer.apply_mask(item.index);
-	}
-
-	void editor_panel_skeleton_viewer_t::on_mask_pressed(void* user_data)
-	{
-		const mask_item_t&				item   = *static_cast<mask_item_t*>(user_data);
-		editor_panel_skeleton_viewer_t& viewer = *item.owner;
-
-		if (viewer._selected_mask == item.index)
-			return;
-
-		editor_world_controller_t::get().get_editor_world(viewer._world)->cancel_gizmo_action();
-		on_slot_fields_edit_submitted(&viewer);
-		viewer._selected_mask		 = item.index;
-		viewer._selected_joints		 = viewer._skeleton.masks[item.index].joint_indices;
-		viewer._selected_joint_index = viewer._selected_joints.empty() ? SKELETON_JOINT_NO_PARENT : viewer._selected_joints.back();
-		viewer._joint_selection_anchor = viewer._selected_joint_index;
-		viewer._selected_slot_index	 = UINT32_MAX;
-		++viewer._slot_generation;
-		viewer.refresh_joint_selection();
-		viewer.refresh_mask_backgrounds();
-	}
-
-	void editor_panel_skeleton_viewer_t::on_mask_fold_changed(bool folded, void* user_data)
-	{
-		const mask_item_t& item = *static_cast<mask_item_t*>(user_data);
-
-		item.owner->_mask_expanded[item.index] = !folded;
-	}
-
-	void editor_panel_skeleton_viewer_t::on_mask_remove_pressed(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data)
-	{
-		if (button != ui::mouse_button_e::left)
-			return;
-
-		editor_panel_skeleton_viewer_t& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(user_data);
-		const auto						item   = std::find_if(viewer._mask_items.begin(), viewer._mask_items.end(), [id](const mask_item_t* value) { return value->fold.get_remove_button() == id; });
-
-		BRC_ASSERT(item != viewer._mask_items.end());
-
-		const u32 index = static_cast<u32>(item - viewer._mask_items.begin());
-
-		router.set_focus(viewer._right_content, false);
-		on_slot_fields_edit_submitted(&viewer);
-
-		if (!editor_command_skeleton_edit_t::begin(viewer))
-			return;
-
-		viewer.clear_mask_items();
-		viewer._skeleton.masks.erase(viewer._skeleton.masks.begin() + index);
-		viewer._mask_expanded.erase(viewer._mask_expanded.begin() + index);
-
-		if (viewer._selected_mask == index)
-			viewer._selected_mask = UINT32_MAX;
-		else if (viewer._selected_mask != UINT32_MAX && viewer._selected_mask > index)
-			--viewer._selected_mask;
-
-		editor_command_skeleton_edit_t::submit(viewer, "Skeleton Remove Mask", false);
-		viewer.refresh_mask_items();
-	}
-
-	void editor_panel_skeleton_viewer_t::on_clear_masks_pressed(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data)
-	{
-		if (button != ui::mouse_button_e::left)
-			return;
-
-		editor_panel_skeleton_viewer_t& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(user_data);
-
-		router.set_focus(viewer._right_content, false);
-		on_slot_fields_edit_submitted(&viewer);
-
-		if (!editor_command_skeleton_edit_t::begin(viewer))
-			return;
-
-		viewer.clear_mask_items();
-		viewer._skeleton.masks.resize(0);
-		viewer._mask_expanded.resize(0);
-		viewer._selected_mask = UINT32_MAX;
-		editor_command_skeleton_edit_t::submit(viewer, "Skeleton Clear Masks", false);
-		viewer.refresh_mask_items();
-	}
-
-	void editor_panel_skeleton_viewer_t::on_mask_name_edit_begin(void* user_data)
-	{
-		editor_panel_skeleton_viewer_t& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(user_data);
-
-		viewer._mask_name_edit_active = editor_command_skeleton_edit_t::begin(viewer);
-	}
-
-	void editor_panel_skeleton_viewer_t::on_mask_name_edit_submitted(void* user_data)
-	{
-		editor_panel_skeleton_viewer_t& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(user_data);
-
-		if (!viewer._mask_name_edit_active)
-			return;
-
-		viewer._mask_name_edit_active = false;
-		editor_command_skeleton_edit_t::submit(viewer, "Skeleton Rename Mask", false);
-
-		for (mask_item_t* item : viewer._mask_items)
-		{
-			const skeleton_mask_def_t& mask		 = viewer._skeleton.masks[item->index];
-			const char*				   mask_name = mask.name[0] != '\0' ? mask.name : "Mask";
-			item->fold.set_text(mask_name);
-		}
-	}
-
 	void editor_panel_skeleton_viewer_t::clear_mask_items()
 	{
-		for (mask_item_t* item : _mask_items)
-		{
-			item->name_field.uninit();
-			item->apply_button.uninit();
-			item->fold.uninit();
-
-			delete item;
-		}
+		for (const mask_item_t& item : _mask_items)
+			_ui->deallocate_widget(item.root);
 
 		_mask_items.resize(0);
 	}
@@ -1265,137 +1227,400 @@ namespace brc
 	void editor_panel_skeleton_viewer_t::refresh_mask_items()
 	{
 		clear_mask_items();
-		_mask_expanded.resize(_skeleton.masks.size(), false);
-		_mask_items.reserve(_skeleton.masks.size());
 
-		ui::layout_tree_t& tree			  = _ui->get_tree();
-		char			   count_text[16] = {};
+		ui::layout_tree_t& tree = _ui->get_tree();
+		const editor_theme_t& theme = editor_theme_t::get();
+		frame_vector_t<editor_dropdown_item_t> choices = {};
+		choices.reserve(_skeleton.masks.size() + 1);
+		choices.push_back({.text = "None (all joints)", .value = UINT16_MAX});
+		_mask_items.resize(_skeleton.masks.size());
 
-		std::snprintf(count_text, sizeof(count_text), "%zu", _skeleton.masks.size());
-		_masks_fold.set_badge_text(count_text);
-
-		for (u32 index = 0; index < _skeleton.masks.size(); ++index)
+		for (u32 i = 0; i < _mask_items.size(); ++i)
 		{
-			skeleton_mask_def_t& mask			= _skeleton.masks[index];
-			mask_item_t*		 item			= new mask_item_t{};
-			char				 badge_text[32] = {};
+			const skeleton_mask_def_t& mask = _skeleton.masks[i];
+			mask_item_t& item = _mask_items[i];
+			const auto same_name = [&mask](const skeleton_mask_def_t& other) { return &mask != &other && std::strcmp(other.name, mask.name) == 0; };
+			item.duplicate_name = std::any_of(_skeleton.masks.begin(), _skeleton.masks.end(), same_name);
+			choices.push_back({.text = mask.name, .value = i});
+			item.root = _ui->allocate_widget();
+			tree.attach(_mask_list, item.root);
+			_ui->set_widget_debug_name(item.root, "skeleton_mask");
 
-			item->owner = this;
-			item->index = index;
+			ui::layout_in_t& row = tree.in(item.root);
+			row.flags |= ui::wf_input | ui::wf_focusable | ui::wf_key_click;
+			row.size_mode_x = ui::axis_mode_e::parent_relative;
+			row.size_mode_y = ui::axis_mode_e::fixed;
+			row.size_value = {1.0f, theme.item_height};
+			row.flow = ui::flow_e::row;
+			row.child_spacing = theme.item_spacing;
+			row.child_margins = {0.0f, 0.0f, 0.0f, theme.margin_horizontal};
+			_ui->get_input().set_listener(item.root, {.on_click = on_mask_row, .user_data = this});
 
-			const char* mask_name = mask.name[0] != '\0' ? mask.name : "Mask";
+			const ui::widget_id_t name_frame = _ui->allocate_widget();
+			tree.attach(item.root, name_frame);
+			tree.in(name_frame).size_mode_x = ui::axis_mode_e::fill;
+			tree.in(name_frame).size_mode_y = ui::axis_mode_e::parent_relative;
+			tree.in(name_frame).size_value.y = 1.0f;
+			tree.in(name_frame).child_clip_mode = ui::clip_mode_e::scissor_rect;
 
-			std::snprintf(badge_text, sizeof(badge_text), "%zu %s", mask.joint_indices.size(), mask.joint_indices.size() == 1 ? "joint" : "joints");
+			const ui::widget_id_t label = editor_misc_widgets_t::make_property_value_label(*_ui, name_frame);
+			_ui->set_widget_text(label, mask.name);
 
-			item->fold.init(*_ui,
-							_mask_list,
-							{
-								.label				 = mask_name,
-								.badge				 = badge_text,
-								.on_pressed			 = on_mask_pressed,
-								.on_fold_changed	 = on_mask_fold_changed,
-								.user_data			 = item,
-								.folded				 = !_mask_expanded[index],
-								.remove_button		 = true,
-								.card_style			 = true,
-								.card_selected		 = index == _selected_mask,
-								.card_accent_diamond = true,
-								.card_accent_rail	 = false,
-								.badge_pill			 = false,
-							});
-			_ui->set_widget_debug_name(item->fold.get_root(), "skeleton_mask");
-			_ui->get_input().set_listener(item->fold.get_remove_button(), {.on_click = on_mask_remove_pressed, .user_data = this});
+			if (item.duplicate_name)
+				_ui->get_paint().def(label).text.color = theme.color_accent_warn;
 
-			const ui::widget_id_t body	  = item->fold.get_body();
-			ui::layout_in_t&	  body_in = tree.in(body);
+			item.count = editor_misc_widgets_t::make_property_value_label(*_ui, item.root);
+			tree.in(item.count).size_mode_x = ui::axis_mode_e::fixed;
+			tree.in(item.count).size_value.x = theme.text_default_px_size * 5.0f;
+			_ui->get_paint().def(item.count).text.color = theme.color_text_label;
 
-			body_in.child_spacing = 0.0f;
-			body_in.child_margins = {0.0f, 0.0f, 0.0f, 0.0f};
+			item.menu = editor_misc_widgets_t::make_property_value_label(*_ui, item.root);
+			_ui->set_widget_text(item.menu, "...");
+			ui::layout_in_t& menu = tree.in(item.menu);
+			menu.flags |= ui::wf_input | ui::wf_focusable | ui::wf_key_click;
+			menu.size_mode_x = ui::axis_mode_e::fixed;
+			menu.size_value = {theme.item_height, theme.item_height};
+			_ui->get_paint().set_hover_color(item.menu, theme.color_accent1);
+			_ui->get_input().set_listener(item.menu, {.on_click = on_mask_row, .user_data = this});
 
-			const editor_property_row_t name_row = editor_misc_widgets_t::make_property_row_with_label(*_ui, body, "Name");
-			u8*							name	 = reinterpret_cast<u8*>(mask.name);
-
-			tree.in(name_row.label).flags &= ~ui::wf_input;
-			item->name_field.init(*_ui,
-								  name_row.right,
-								  {
-									  .field	 = {.fields = {.data = &name, .size = 1}, .field_size = sizeof(mask.name), .type = editor_input_field_field_type_e::char_array},
-									  .callbacks = {.edit_begin = on_mask_name_edit_begin, .edit_submitted = on_mask_name_edit_submitted, .user_data = this},
-								  });
-
-			const editor_property_row_t apply_row = editor_misc_widgets_t::make_property_row(*_ui, body);
-
-			item->apply_button.init(*_ui, apply_row.right, {.text = "Apply", .elevate_draw_order = true});
-			_ui->get_input().set_listener(item->apply_button.get_root(), {.on_click = on_mask_apply_pressed, .user_data = item});
-
-			for (const ui::widget_id_t control : {item->name_field.get_root(), item->apply_button.get_root()})
-			{
-				ui::layout_in_t& control_in = tree.in(control);
-
-				control_in.size_mode_x = ui::axis_mode_e::fill;
-				control_in.pos_mode_y  = ui::pos_mode_e::relative_in_parent;
-				control_in.pos_value.y = 0.5f;
-				control_in.anchor_y	   = ui::anchor_e::center;
-			}
-
-			editor_misc_widgets_t::apply_alternating_row_backgrounds(*_ui, body);
-			_mask_items.push_back(item);
+			item.remove = editor_icon_widgets_t::add_toolbar_icon_button(*_ui, item.root, ICON_TRASH, theme.item_height - 2.0f, theme.text_small_px_size);
+			_ui->get_input().set_listener(item.remove, {.on_click = on_mask_row, .user_data = this});
 		}
 
-		refresh_mask_backgrounds();
-
-		if (_skeleton.masks.empty())
-			tree.in(_clear_masks_button.get_root()).flags |= ui::wf_disabled;
-		else
-			tree.in(_clear_masks_button.get_root()).flags &= ~ui::wf_disabled;
+		char count[16] = {};
+		std::snprintf(count, sizeof(count), "%zu", _mask_items.size());
+		_masks_fold.set_badge_text(count);
+		tree.set_visible(_mask_list, !_mask_items.empty());
+		_preview_mask_dropdown.set_items(choices.data(), static_cast<u16>(choices.size()));
+		refresh_mask_state();
+		update_animation_player(false);
 	}
 
-	void editor_panel_skeleton_viewer_t::on_make_mask_pressed(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data)
+	void editor_panel_skeleton_viewer_t::edit_mask(u32 index)
+	{
+		editor_world_controller_t::get().get_editor_world(_world)->cancel_gizmo_action();
+		on_slot_fields_edit_submitted(this);
+		_selected_mask = index;
+		_preview_mask = index;
+
+		if (index != UINT32_MAX)
+		{
+			_hierarchy_fold.set_fold(false);
+
+			if (_mask_items[index].duplicate_name)
+				_world_view.show_toast("Duplicate mask name. Rename it before previewing or assigning it.", 4.0f);
+		}
+
+		_preview_mask_dropdown.refresh_title();
+		refresh_mask_state();
+		update_animation_player(false);
+	}
+
+	void editor_panel_skeleton_viewer_t::refresh_mask_state()
+	{
+		const bool editing = _selected_mask != UINT32_MAX;
+		ui::layout_tree_t& tree = _ui->get_tree();
+		const editor_theme_t& theme = editor_theme_t::get();
+		tree.set_visible(_slot_fold.get_root(), !editing);
+		tree.set_visible(_mask_toolbar, editing);
+		tree.set_visible(_mask_hint, editing);
+
+		char title[288] = {};
+
+		if (editing)
+			std::snprintf(title, sizeof(title), "Editing %s", _skeleton.masks[_selected_mask].name);
+
+		_hierarchy_fold.set_text(editing ? title : "Hierarchy");
+
+		for (u32 i = 0; i < _mask_items.size(); ++i)
+		{
+			const size_t count = _skeleton.masks[i].joint_indices.size();
+			char text[32] = {};
+			std::snprintf(text, sizeof(text), "%zu %s", count, count == 1 ? "joint" : "joints");
+			_ui->set_widget_text(_mask_items[i].count, text);
+			const editor_tree_row_style_e style = i % 2 == 0 ? editor_tree_row_style_e::even : editor_tree_row_style_e::odd;
+			editor_misc_widgets_t::set_tree_row_background(*_ui, _mask_items[i].root, i == _selected_mask ? editor_tree_row_style_e::selected_focused : style);
+		}
+
+		for (joint_row_t& row : _joint_rows)
+		{
+			if (row.slot_index != UINT32_MAX)
+				continue;
+
+			tree.set_visible(row.mask_box, editing);
+			row.included = false;
+			row.mixed = false;
+			_ui->get_paint().def(row.label).text.color = theme.color_text0;
+		}
+
+		refresh_joint_visibility();
+
+		if (!editing)
+			return;
+
+		for (u32 joint : _skeleton.masks[_selected_mask].joint_indices)
+			_joint_rows[joint].included = true;
+
+		for (size_t i = _skeleton.evaluation_order.size(); i != 0; --i)
+		{
+			const u32 index = _skeleton.evaluation_order[i - 1];
+			const joint_row_t& row = _joint_rows[index];
+			const u32 parent = _skeleton.joints[index].parent_index;
+
+			if (parent != SKELETON_JOINT_NO_PARENT)
+				_joint_rows[parent].mixed |= row.mixed || row.included != _joint_rows[parent].included;
+
+			ui::vg_rect_paint_t& box = _ui->get_paint().def(row.mask_box).rect;
+			box.fill_color_a = row.included ? theme.color_accent1_dim : theme.color_frame;
+			box.fill_color_b = box.fill_color_a;
+			box.outline_color = row.included || row.mixed ? theme.color_accent1 : theme.color_panel_light2;
+			_ui->get_paint().def(row.label).text.color = row.included ? theme.color_accent1_light : theme.color_text_label;
+			tree.set_visible(row.mask_mark, row.included || row.mixed);
+			_ui->set_widget_text(row.mask_mark, row.mixed ? ICON_MINUS : ICON_CHECK);
+		}
+	}
+
+	void editor_panel_skeleton_viewer_t::change_mask(mask_action_e action, u32 joint)
+	{
+		frame_vector_t<u8> included = {};
+		included.resize(_skeleton.joints.size());
+
+		for (u32 i = 0; i < included.size(); ++i)
+		{
+			const bool current = _joint_rows[i].included;
+
+			if (action == mask_action_e::toggle)
+				included[i] = current;
+			else if (action == mask_action_e::invert)
+				included[i] = !current;
+			else
+				included[i] = false;
+		}
+
+		if (action == mask_action_e::toggle)
+		{
+			const bool single = process_t::is_key_down(input_code_e::key_lalt) || process_t::is_key_down(input_code_e::key_ralt);
+			const joint_row_t& row = _joint_rows[joint];
+			included[joint] = !row.included || (row.mixed && !single);
+
+			if (!single)
+			{
+				auto it = std::find(_joint_visual_order.begin(), _joint_visual_order.end(), joint);
+
+				for (++it; it != _joint_visual_order.end() && _joint_rows[*it].depth > row.depth; ++it)
+				{
+					if (_joint_rows[*it].slot_index == UINT32_MAX)
+						included[*it] = included[joint];
+				}
+			}
+		}
+
+		if (!editor_command_skeleton_edit_t::begin(*this))
+			return;
+
+		vector_t<u32>& indices = _skeleton.masks[_selected_mask].joint_indices;
+		indices.resize(0);
+		indices.reserve(included.size());
+
+		for (u32 i = 0; i < included.size(); ++i)
+		{
+			if (included[i] != 0)
+				indices.push_back(i);
+		}
+
+		if (editor_command_skeleton_edit_t::submit(*this, "Edit Animation Mask", false))
+			refresh_mask_state();
+	}
+
+	void editor_panel_skeleton_viewer_t::on_mask_control(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data)
 	{
 		if (button != ui::mouse_button_e::left)
 			return;
 
-		editor_panel_skeleton_viewer_t& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(user_data);
+		auto& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(user_data);
 
-		router.set_focus(id, false);
+		if (id == viewer._make_mask_button.get_root())
+			viewer.request_mask_name(mask_action_e::create);
+		else if (id == viewer._mask_controls[0].get_root())
+			viewer.change_mask(mask_action_e::none);
+		else if (id == viewer._mask_controls[1].get_root())
+			viewer.change_mask(mask_action_e::invert);
+		else
+			viewer.edit_mask(UINT32_MAX);
+	}
+
+	void editor_panel_skeleton_viewer_t::on_mask_row(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data)
+	{
+		if (button != ui::mouse_button_e::left && button != ui::mouse_button_e::right)
+			return;
+
+		auto& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(user_data);
+		const auto item = std::find_if(viewer._mask_items.begin(), viewer._mask_items.end(), [id](const mask_item_t& row) { return row.root == id || row.menu == id || row.remove == id; });
+		const u32 index = static_cast<u32>(item - viewer._mask_items.begin());
+		viewer._menu_mask = index;
+
+		if (button == ui::mouse_button_e::left && item->root == id)
+		{
+			viewer.edit_mask(viewer._selected_mask == index ? UINT32_MAX : index);
+			return;
+		}
+
+		if (button == ui::mouse_button_e::left && item->remove == id)
+		{
+			on_mask_menu_action(static_cast<u16>(mask_action_e::remove), &viewer);
+			return;
+		}
+
+		static const editor_action_menu_row_desc_t actions[] = {
+			{.text = "Rename", .command = static_cast<u16>(mask_action_e::rename)},
+			{.text = "Duplicate", .command = static_cast<u16>(mask_action_e::duplicate)},
+			{.text = "Delete", .command = static_cast<u16>(mask_action_e::remove)},
+		};
+
+		editor_action_menu_controller_t::find(*viewer._ui)->request_action_menu({
+			.style = make_default_action_menu_style(editor_theme_t::get()),
+			.rows = actions,
+			.command_fn = on_mask_menu_action,
+			.command_user_data = &viewer,
+			.closed_fn = [](void* data) { static_cast<editor_panel_skeleton_viewer_t*>(data)->_row_menu_open = false; },
+			.closed_user_data = &viewer,
+			.pos = pos,
+			.row_count = static_cast<u16>(std::size(actions)),
+		});
+
+		viewer._row_menu_open = true;
+	}
+
+	void editor_panel_skeleton_viewer_t::on_mask_menu_action(u16 action, void* user_data)
+	{
+		auto& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(user_data);
+		const auto operation = static_cast<mask_action_e>(action);
+
+		if (operation != mask_action_e::remove)
+		{
+			viewer.request_mask_name(operation);
+			return;
+		}
+
+		editor_world_controller_t::get().get_editor_world(viewer._world)->cancel_gizmo_action();
 		on_slot_fields_edit_submitted(&viewer);
 
 		if (!editor_command_skeleton_edit_t::begin(viewer))
 			return;
 
-		viewer.clear_mask_items();
+		const u32 index = viewer._menu_mask;
+		viewer._skeleton.masks.erase(viewer._skeleton.masks.begin() + index);
 
-		skeleton_mask_def_t mask{.name = "Mask"};
-		frame_vector_t<u8>	included = {};
-
-		included.resize(viewer._skeleton.joints.size(), 0);
-
-		for (const u32 joint : viewer._selected_joints)
-			included[joint] = 1;
-
-		mask.joint_indices.reserve(viewer._skeleton.joints.size());
-
-		for (const u32 joint : viewer._skeleton.evaluation_order)
+		for (u32* current : {&viewer._selected_mask, &viewer._preview_mask})
 		{
-			const u32 parent = viewer._skeleton.joints[joint].parent_index;
-
-			if (parent != SKELETON_JOINT_NO_PARENT && included[parent] != 0)
-				included[joint] = 1;
-
-			if (included[joint] != 0)
-				mask.joint_indices.push_back(joint);
+			if (*current == index)
+				*current = UINT32_MAX;
+			else if (*current != UINT32_MAX && *current > index)
+				--*current;
 		}
 
-		std::sort(mask.joint_indices.begin(), mask.joint_indices.end());
-		viewer._skeleton.masks.push_back(std::move(mask));
-		viewer._mask_expanded.push_back(true);
-		viewer._selected_mask = UINT32_MAX;
+		if (editor_command_skeleton_edit_t::submit(viewer, "Delete Animation Mask", false))
+			viewer.refresh_mask_items();
+	}
 
-		if (!editor_command_skeleton_edit_t::submit(viewer, "Skeleton Add Mask", false))
+	void editor_panel_skeleton_viewer_t::request_mask_name(mask_action_e action)
+	{
+		editor_world_controller_t::get().get_editor_world(_world)->cancel_gizmo_action();
+		on_slot_fields_edit_submitted(this);
+		const ui::widget_id_t anchor = action == mask_action_e::create ? _make_mask_button.get_root() : _mask_items[_menu_mask].root;
+		const ui::layout_out_t& out = _ui->get_tree().out(anchor);
+		char name[256] = {};
+
+		if (action == mask_action_e::rename)
+			std::snprintf(name, sizeof(name), "%s", _skeleton.masks[_menu_mask].name);
+		else
+		{
+			const char* base = action == mask_action_e::create ? "Mask" : _skeleton.masks[_menu_mask].name;
+			u32 suffix = 1;
+
+			do
+			{
+				std::snprintf(name, sizeof(name), "%.240s %u", base, suffix++);
+			} while (std::any_of(_skeleton.masks.begin(), _skeleton.masks.end(), [&](const skeleton_mask_def_t& mask) { return std::strcmp(mask.name, name) == 0; }));
+		}
+
+		_mask_name_action = action;
+		_mask_name_edit_active = true;
+
+		editor_popup_controller_t::find(*_ui)->request_input_popup({
+			.submitted = on_mask_name_submitted,
+			.cancelled = [](void* data) { static_cast<editor_panel_skeleton_viewer_t*>(data)->_mask_name_edit_active = false; },
+			.user_data = this,
+			.text = name,
+			.placeholder = "Mask name",
+			.pos = out.pos,
+			.width = out.size.x / ui::get_valid_scale(_ui->get_ui_scale()),
+		});
+	}
+
+	void editor_panel_skeleton_viewer_t::on_mask_name_submitted(const char* value, void* user_data)
+	{
+		auto& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(user_data);
+		viewer._mask_name_edit_active = false;
+		const mask_action_e action = viewer._mask_name_action;
+		const bool rename = action == mask_action_e::rename;
+		auto& masks = viewer._skeleton.masks;
+
+		if (std::strspn(value, " \t") == std::strlen(value) || std::strlen(value) >= sizeof(skeleton_mask_def_t::name))
+		{
+			viewer._world_view.show_toast("Enter a mask name of up to 255 bytes");
+			return;
+		}
+
+		if (rename && std::strcmp(value, masks[viewer._menu_mask].name) == 0)
 			return;
 
+		const sid_t hash = TO_SID(value);
+		const auto match = std::find_if(masks.begin(), masks.end(), [hash](const skeleton_mask_def_t& mask) { return TO_SID(static_cast<const char*>(mask.name)) == hash; });
+
+		if (match != masks.end())
+		{
+			viewer._world_view.show_toast("That mask name is already in use");
+			return;
+		}
+
+		if (!editor_command_skeleton_edit_t::begin(viewer))
+			return;
+
+		if (!rename)
+		{
+			skeleton_mask_def_t mask = {};
+
+			if (action == mask_action_e::duplicate)
+				mask.joint_indices = masks[viewer._menu_mask].joint_indices;
+
+			masks.push_back(std::move(mask));
+		}
+
+		const u32 index = rename ? viewer._menu_mask : static_cast<u32>(masks.size() - 1);
+		std::snprintf(masks[index].name, sizeof(masks[index].name), "%s", value);
+
+		if (!editor_command_skeleton_edit_t::submit(viewer, rename ? "Rename Animation Mask" : "Create Animation Mask", false))
+			return;
+
+		if (!rename)
+		{
+			viewer._selected_mask = index;
+			viewer._preview_mask = index;
+			viewer._hierarchy_fold.set_fold(false);
+		}
+
 		viewer.refresh_mask_items();
-		on_mask_pressed(viewer._mask_items.back());
+	}
+
+	void editor_panel_skeleton_viewer_t::on_mask_joint_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e button, void* user_data)
+	{
+		if (button != ui::mouse_button_e::left)
+			return;
+
+		auto& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(user_data);
+		const auto row = std::find_if(viewer._joint_rows.begin(), viewer._joint_rows.end(), [id](const joint_row_t& joint) { return joint.mask_box == id; });
+		viewer.change_mask(mask_action_e::toggle, row->joint_index);
 	}
 
 	void editor_panel_skeleton_viewer_t::select_row(u32 row_index, bool extend_range, bool toggle)
@@ -1640,6 +1865,9 @@ namespace brc
 	{
 		editor_panel_skeleton_viewer_t& viewer = *static_cast<editor_panel_skeleton_viewer_t*>(user_data);
 
+		if (viewer._selected_mask != UINT32_MAX)
+			return;
+
 		if (ev.action != ui::key_action_e::press || viewer._selected_slot_index == UINT32_MAX || router.is_popup_scope_active())
 			return;
 
@@ -1666,7 +1894,8 @@ namespace brc
 		{
 			joint_row_t& row = _joint_rows[_skeleton.joints.size() + i];
 
-			row.visible = row.joint_index == SKELETON_JOINT_NO_PARENT || (_joint_rows[row.joint_index].visible && _joint_rows[row.joint_index].expanded);
+			const bool parent_visible = row.joint_index == SKELETON_JOINT_NO_PARENT || (_joint_rows[row.joint_index].visible && _joint_rows[row.joint_index].expanded);
+			row.visible = _selected_mask == UINT32_MAX && parent_visible;
 			_ui->get_tree().set_visible(row.root, row.visible);
 		}
 
@@ -1700,7 +1929,7 @@ namespace brc
 
 	bool editor_panel_skeleton_viewer_t::get_slot_gizmo_target(editor_gizmo_target_t& target)
 	{
-		if (_selected_slot_index == UINT32_MAX)
+		if (_selected_mask != UINT32_MAX || _selected_slot_index == UINT32_MAX)
 			return false;
 
 		const skeleton_slot_def_t& slot	  = _skeleton.slots[_selected_slot_index];
@@ -1950,7 +2179,7 @@ namespace brc
 
 		refresh_joint_visibility();
 
-		if (_selected_slot_index != UINT32_MAX)
+		if (_selected_mask == UINT32_MAX && _selected_slot_index != UINT32_MAX)
 			_ui->get_input().set_focus(_joint_rows[joint_count + _selected_slot_index].root, false);
 		else if (_selected_joint_index != SKELETON_JOINT_NO_PARENT)
 			_ui->get_input().set_focus(_joint_rows[_selected_joint_index].root, false);
@@ -2032,6 +2261,50 @@ namespace brc
 		}
 		else
 			editor_misc_widgets_t::set_tree_fold_icon(*_ui, row.fold_icon_text, row.first_child != SKELETON_JOINT_NO_PARENT, row.expanded, theme.color_text1);
+
+		if (!is_slot)
+		{
+			row.mask_box = _ui->allocate_widget();
+			tree.attach(row.root, row.mask_box);
+			tree.draw_order(row.mask_box) = tree.draw_order(row.root) + 1;
+			_ui->set_widget_debug_name(row.mask_box, "skeleton_mask_joint");
+
+			ui::layout_in_t& box = tree.in(row.mask_box);
+			box.flags = ui::wf_input | ui::wf_focusable | ui::wf_key_click;
+			box.size_mode_x = ui::axis_mode_e::fixed;
+			box.size_mode_y = ui::axis_mode_e::fixed;
+			box.size_value = {theme.checkbox_size, theme.checkbox_size};
+			box.pos_mode_y = ui::pos_mode_e::relative_in_parent;
+			box.pos_value.y = 0.5f;
+			box.anchor_y = ui::anchor_e::center;
+
+			ui::vg_rect_paint_t rect = {};
+			rect.outline_thickness = theme.outline_thickness;
+			rect.rounding = theme.item_rounding;
+			rect.rounding_segs = 4;
+			paint.set_rect(row.mask_box, rect);
+			paint.set_hover_color(row.mask_box, theme.color_accent1_subtle_hover);
+			paint.set_focus_color(row.mask_box, theme.color_accent1_dim);
+			_ui->get_input().set_listener(row.mask_box, {.on_click = on_mask_joint_clicked, .user_data = this});
+
+			row.mask_mark = _ui->allocate_widget();
+			tree.attach(row.mask_box, row.mask_mark);
+			ui::layout_in_t& mark = tree.in(row.mask_mark);
+			mark.pos_mode_x = ui::pos_mode_e::relative_in_parent;
+			mark.pos_mode_y = ui::pos_mode_e::relative_in_parent;
+			mark.pos_value = {0.5f, 0.5f};
+			mark.anchor_x = ui::anchor_e::center;
+			mark.anchor_y = ui::anchor_e::center;
+			_ui->set_widget_text(row.mask_mark, ICON_CHECK);
+
+			paint.set_text(row.mask_mark, _ui->widget_text(row.mask_mark), _ui->widget_text_len(row.mask_mark), {
+				.font = theme.font_icons,
+				.color = theme.color_text0,
+				.point_size = theme.text_small_px_size,
+				.raster_mode = editor_text_rasterization_t::get_rasterization_type(),
+				.tight_bounds = true,
+			});
+		}
 
 		row.label = _ui->allocate_widget();
 		_ui->set_widget_debug_name(row.label, "skeleton_joint_name");
@@ -2127,7 +2400,7 @@ namespace brc
 
 		viewer.select_row(static_cast<u32>(row - viewer._joint_rows.begin()), shift, ctrl);
 
-		if (button == ui::mouse_button_e::right)
+		if (button == ui::mouse_button_e::right && viewer._selected_mask == UINT32_MAX)
 			viewer.open_row_menu(pos);
 	}
 
@@ -2172,10 +2445,11 @@ namespace brc
 
 		editor_world_t& editor_world = *editor_world_controller_t::get().get_editor_world(panel._world);
 
-		if (panel._rename_slot_index != UINT32_MAX)
+		if (panel._rename_slot_index != UINT32_MAX || panel._mask_name_edit_active)
 		{
 			editor_popup_controller_t::find(*panel._ui)->close_popup();
 			panel._rename_slot_index = UINT32_MAX;
+			panel._mask_name_edit_active = false;
 		}
 
 		if (panel._row_menu_open)
@@ -2191,6 +2465,8 @@ namespace brc
 		++panel._slot_generation;
 
 		panel._skeleton_guid	= NULL_SID;
+		panel._selected_mask = UINT32_MAX;
+		panel._preview_mask = UINT32_MAX;
 		panel._skeleton			= {};
 		panel._root_joint_index = UINT32_MAX;
 		panel._asset_name.resize(0);
@@ -2244,6 +2520,32 @@ namespace brc
 			pose->motion_reference_position = {position.x, position.z};
 			pose->motion_joint_index		= motion_joint;
 			pose->needs_evaluation			= true;
+		}
+
+		if (viewer._preview_animation != NULL_RESOURCE_HANDLE && viewer._display_entity != NULL_ENTITY_ID)
+		{
+			auto& player = *world.get_component_table<component_animation_player_t>().find_as<component_animation_player_t>(viewer._display_entity);
+			const animation_runtime_t* animation = resource_manager_t::get().find_runtime<animation_runtime_t>(viewer._preview_animation);
+
+			if (animation != nullptr && animation->duration > 0.0f)
+			{
+				if (viewer._is_animation_playing && viewer._preview_ratio != player.scrub_ratio)
+				{
+					viewer._is_animation_playing = false;
+					viewer.refresh_animation_controls();
+				}
+
+				if (viewer._is_animation_playing)
+					viewer._preview_slider.set_value(math::fmodf(viewer._preview_ratio + delta_time / animation->duration, 1.0f));
+
+				if (player.scrub_ratio != viewer._preview_ratio)
+				{
+					player.scrub_ratio = viewer._preview_ratio;
+					char time[32] = {};
+					std::snprintf(time, sizeof(time), "%.2f s", player.scrub_ratio * animation->duration);
+					viewer._ui->set_widget_text(viewer._preview_time, time);
+				}
+			}
 		}
 
 		viewer.update_slot_entity_transforms(world);

@@ -189,7 +189,7 @@ namespace brc
 					{
 						.container_ops = reflection_container_ops_t::vector_ops<u32>(reflected_value_type_e::u32),
 						.name		   = "joint_indices",
-						.display_name  = "Masked Joints",
+						.display_name  = "Included Joints",
 						.offset		   = offsetof(skeleton_mask_def_t, joint_indices),
 						.size		   = sizeof(vector_t<u32>),
 						.type		   = reflected_value_type_e::container,

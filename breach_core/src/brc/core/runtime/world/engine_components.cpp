@@ -1752,7 +1752,7 @@ namespace brc
 						{
 							.name		  = "mask",
 							.display_name = "Mask",
-							.tooltip	  = "Name hash of a skeleton joint mask; zero applies the animation without a mask.",
+							.tooltip	  = "Name hash of a skeleton mask. Only included joints are animated. Zero allows all joints.",
 							.offset		  = offsetof(component_animation_player_t, mask),
 							.size		  = sizeof(sid_t),
 							.type		  = reflected_value_type_e::u64,

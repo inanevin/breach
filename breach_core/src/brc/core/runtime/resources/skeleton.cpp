@@ -145,11 +145,14 @@ namespace brc
 
 				skeleton_mask_t value = {};
 
+				for (u64& bits : value.masks)
+					bits = UINT64_MAX;
+
 				for (u32 joint : mask.joint_indices)
 				{
 					const u32 index = joint / 64;
 					const u32 mod	= joint % 64;
-					value.masks[index] |= 1llu << mod;
+					value.masks[index] &= ~(1llu << mod);
 				}
 
 				masks[i] = {

@@ -69,7 +69,7 @@ namespace brc
 	};
 
 	/// <summary>
-	/// Runtime named joint-filter mask inside a <see cref="skeleton_runtime_t"/>.
+	/// Named animation mask stored as exclusion bits for the sampler. A set bit skips that joint.
 	/// </summary>
 	struct skeleton_mask_runtime_t
 	{

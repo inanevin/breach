@@ -652,7 +652,7 @@ namespace brc
 
 		_mask_names.resize(0);
 		_mask_items.resize(0);
-		_mask_items.push_back({.text = "None", .value = NULL_SID});
+		_mask_items.push_back({.text = "None (all joints)", .value = NULL_SID});
 		_has_skeleton = false;
 
 		if (_library.skeleton != NULL_RESOURCE_HANDLE)
@@ -780,6 +780,8 @@ namespace brc
 							   mask_row.right,
 							   {
 								   .items	   = _mask_items.data(),
+								   .on_open    = [](editor_dropdown_t& dropdown, void* data) { static_cast<editor_panel_animation_library_t*>(data)->refresh_skeleton_masks(); },
+								   .user_data  = this,
 								   .field	   = {.fields = {.data = &mask, .size = 1}, .field_size = sizeof(layer.mask)},
 								   .callbacks  = callbacks,
 								   .item_count = static_cast<u16>(_mask_items.size()),

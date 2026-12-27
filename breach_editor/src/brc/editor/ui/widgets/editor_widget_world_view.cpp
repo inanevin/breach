@@ -67,8 +67,11 @@ namespace brc
 		}
 	}
 
-	void editor_widget_world_view_t::init(ui::ui_context_t& ui, ui::widget_id_t parent)
+	void editor_widget_world_view_t::init(ui::ui_context_t& ui, ui::widget_id_t parent, view_click_fn on_click, void* user_data)
 	{
+		_on_click = on_click;
+		_click_user_data = user_data;
+
 		_ui	  = &ui;
 		_root = parent;
 
@@ -270,6 +273,17 @@ namespace brc
 		listener.on_key				   = on_world_view_key;
 		listener.on_wheel			   = on_world_view_wheel;
 		listener.user_data			   = this;
+
+		if (_on_click != nullptr)
+		{
+			listener.on_click = [](ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* data) {
+				editor_widget_world_view_t& widget = *static_cast<editor_widget_world_view_t*>(data);
+
+				if (btn == ui::mouse_button_e::left)
+					widget._on_click(pos, widget._click_user_data);
+			};
+		}
+
 		ui.get_input().set_listener(_world_view, listener);
 
 		_empty_label = ui.allocate_widget();

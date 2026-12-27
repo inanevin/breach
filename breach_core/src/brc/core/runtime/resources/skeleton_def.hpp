@@ -66,7 +66,7 @@ namespace brc
 	};
 
 	/// <summary>
-	/// Authored named list of joint indices baked into a <see cref="skeleton_mask_t"/> bitmask.
+	/// Names the joints an animation may drive. An empty list includes no joints.
 	/// </summary>
 	struct BRC_API skeleton_mask_def_t
 	{
