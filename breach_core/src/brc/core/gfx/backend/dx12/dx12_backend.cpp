@@ -34,6 +34,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/gfx/common/commands.hpp"
 
 // misc
+#include "core/io/error_reporting.hpp"
 #include "core/io/log.hpp"
 #include "core/memory/memory.hpp"
 #include "core/memory/memory_tracer.hpp"
@@ -598,6 +599,10 @@ namespace brc
 						if (SUCCEEDED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, _uuidof(ID3D12Device), nullptr)))
 						{
 							const string_t buf = string_util::wchar_to_char(desc.Description);
+							LARGE_INTEGER driver = {};
+							const HRESULT result = adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driver);
+							error_reporting_t::get().set_gpu_info(buf.c_str(), SUCCEEDED(result) ? static_cast<u64>(driver.QuadPart) : 0);
+
 							BRC_INFO("selected hardware adapter {0}, dedicated video memory {1} mb", buf, desc.DedicatedVideoMemory * 0.000001);
 							break;
 						}

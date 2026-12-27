@@ -27,6 +27,8 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/data/string.hpp"
 #include "core/common/size_definitions.hpp"
 
+struct _EXCEPTION_POINTERS;
+
 namespace brc
 {
 	enum class log_source_e : u8;
@@ -73,8 +75,12 @@ namespace brc
 		/// <returns><c>true</c> on success or if the resolved path is unchanged; <c>false</c> if the directory or file could not be opened.</returns>
 		bool set_project_name(const char* project_name);
 
+		/// <summary>[Engine Internal] Caches the selected adapter and its packed Windows driver version for crash reports.</summary>
+		/// <param name="driver_version">Four 16-bit components, most significant first, or zero when unavailable.</param>
+		void set_gpu_info(const char* name, u64 driver_version);
+
 		/// <summary>
-		/// [Engine Internal] Records a crash reason to the error log, displays a modal crash dialog, and immediately terminates the process.
+		/// [Engine Internal] Writes diagnostics and a call stack, offers to reveal the log in Explorer, then terminates the process.
 		/// Thread-safe against concurrent crash invocations; does not return.
 		/// </summary>
 		/// <param name="reason">Null-terminated human-readable crash description.</param>
@@ -104,10 +110,13 @@ namespace brc
 
 	private:
 		static void on_log(log_source_e source, log_level_e level, const char* message, void* user_data);
+		[[noreturn]] void report_crash_impl(const char* reason, _EXCEPTION_POINTERS* exception) noexcept;
+		bool		write_crash_details(_EXCEPTION_POINTERS* exception) noexcept;
 		bool		write_line(const char* level, const char* message) noexcept;
 		void		close_file();
 
 	private:
+		char	 _gpu_info[576] = "Unavailable (no adapter selected)";
 		mutex_t	 _mutex		= {};
 		string_t _filename	= {};
 		string_t _log_path	= {};
