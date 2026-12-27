@@ -3,23 +3,23 @@
     python assets/packaging/pack_editor.py --manifest _build/packaging/Debug/sdk_build.json
     python assets/packaging/pack_editor.py --help
 
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 """
 
@@ -141,7 +141,7 @@ def synchronize(root, desired, archive):
 
             copied += 1
 
-        if relative.startswith("stakeforge_sdk/include/"):
+        if relative.startswith("breach_sdk/include/"):
             mode = destination.stat().st_mode
 
             if mode & (stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH):
@@ -161,7 +161,7 @@ def synchronize(root, desired, archive):
 
 
 def sdk_config(settings, definitions, options, flags):
-    root = "${_stakeforge_sdk_root}"
+    root = "${_breach_sdk_root}"
     libraries = [f"{root}/lib/{Path(path).name}" for path in settings["dependency_libraries"]]
     libraries.extend(settings["system_libraries"])
     replacements = {
@@ -187,7 +187,7 @@ def sdk_config(settings, definitions, options, flags):
             else r"(?i)(?<!\S)[/\-](?:DEBUG(?::\S+)?|INCREMENTAL(?::\S+)?|OPT:\S+|LTCG(?::\S+)?)(?=\s|$)",
             "", value).strip() for key, value in flags.items()},
     }
-    contents = Path(__file__).with_name("StakeforgeConfig.cmake.in").read_text(encoding="utf-8")
+    contents = Path(__file__).with_name("BreachConfig.cmake.in").read_text(encoding="utf-8")
 
     for key, value in replacements.items():
         contents = contents.replace(f"@{key}@", value)
@@ -220,7 +220,7 @@ def package(manifest):
 
     for source, target in settings["headers"]:
         directory = Path(source)
-        suffixes = HEADER_SUFFIXES | SOURCE_SUFFIXES if target == "include/sfg" else HEADER_SUFFIXES
+        suffixes = HEADER_SUFFIXES | SOURCE_SUFFIXES if target == "include/brc" else HEADER_SUFFIXES
 
         if not directory.is_dir():
             raise FileNotFoundError(f"SDK header directory is missing: {directory}")
@@ -246,14 +246,14 @@ def package(manifest):
     for name in ("LICENSE", "GAME-LINKING-EXCEPTION.md"):
         desired[f"licenses/{name}"] = source_root / name
 
-    for directory in (source_root / "stakeforge_core/deps").iterdir():
+    for directory in (source_root / "breach_core/deps").iterdir():
         if directory.is_dir():
             for path in directory.iterdir():
                 if path.is_file() and path.name.lower() in LICENSE_NAMES:
                     desired[f"licenses/{directory.name}/{path.name}"] = path
 
     for name in ("FTL.TXT", "GPLv2.TXT"):
-        desired[f"licenses/freetype-2.14.3/{name}"] = source_root / "stakeforge_core/deps/freetype-2.14.3/docs" / name
+        desired[f"licenses/freetype-2.14.3/{name}"] = source_root / "breach_core/deps/freetype-2.14.3/docs" / name
 
     agent_source = source_root / "assets/packaging/agent"
 
@@ -277,12 +277,12 @@ def package(manifest):
         mcp_path = Path(mcp_executable)
 
         if not mcp_path.is_file():
-            raise FileNotFoundError(f"MCP executable is missing; build stakeforge_mcp first: {mcp_path}")
+            raise FileNotFoundError(f"MCP executable is missing; build breach_mcp first: {mcp_path}")
 
         desired[f"tools/mcp/{mcp_path.name}"] = mcp_path
 
     desired["build_info.txt"] = info.serialize().encode("utf-8")
-    desired["cmake/StakeforgeConfig.cmake"] = sdk_config(settings, definitions, options, flags)
+    desired["cmake/BreachConfig.cmake"] = sdk_config(settings, definitions, options, flags)
     metadata = {key: settings[key] for key in (
         "build_info", "configuration", "generator", "architecture", "pointer_size", "compiler_id", "compiler_version",
         "toolset", "toolset_version", "windows_sdk", "msvc_runtime", "debug_information_format",
@@ -306,7 +306,7 @@ def package(manifest):
                 raise FileNotFoundError(f"SDK input is missing: {source}")
 
         output_root.mkdir(parents=True, exist_ok=True)
-        desired = {f"stakeforge_sdk/{relative}": source for relative, source in desired.items()}
+        desired = {f"breach_sdk/{relative}": source for relative, source in desired.items()}
 
         for path in (source_root / "assets").rglob("*"):
             if path.is_file() and "__pycache__" not in path.parts:
@@ -319,7 +319,7 @@ def package(manifest):
 
         copied, removed = synchronize(assets_root, desired, archive)
 
-    for name in ("common", "editor_defaults", "editor_templates", "editor_scaffold", "editor", "stakeforge_sdk"):
+    for name in ("common", "editor_defaults", "editor_templates", "editor_scaffold", "editor", "breach_sdk"):
         legacy = output_root / name
         validate_destination(output_root, legacy)
 
@@ -337,7 +337,7 @@ def package(manifest):
             shutil.copyfile(source, destination)
             copied += 1
 
-    print(f"Stakeforge editor {info.major}.{info.minor}.{info.patch} ({info.build_id}, {settings['configuration']}): "
+    print(f"Breach editor {info.major}.{info.minor}.{info.patch} ({info.build_id}, {settings['configuration']}): "
           f"{copied} copied, {removed} removed; {assets_root}")
 
 

@@ -1,85 +1,85 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
 
-#ifndef SFG_DEFINITIONS_HLSL
-#define SFG_DEFINITIONS_HLSL
+#ifndef BRC_DEFINITIONS_HLSL
+#define BRC_DEFINITIONS_HLSL
 
-#ifndef SFG_MATERIAL_TEXTURE
-#define SFG_MATERIAL_TEXTURE(...)
+#ifndef BRC_MATERIAL_TEXTURE
+#define BRC_MATERIAL_TEXTURE(...)
 #endif
-#ifndef SFG_MATERIAL_SAMPLER
-#define SFG_MATERIAL_SAMPLER(...)
+#ifndef BRC_MATERIAL_SAMPLER
+#define BRC_MATERIAL_SAMPLER(...)
 #endif
-#ifndef SFG_MATERIAL_PARAM_F32
-#define SFG_MATERIAL_PARAM_F32(...)
+#ifndef BRC_MATERIAL_PARAM_F32
+#define BRC_MATERIAL_PARAM_F32(...)
 #endif
-#ifndef SFG_MATERIAL_PARAM_U32
-#define SFG_MATERIAL_PARAM_U32(...)
+#ifndef BRC_MATERIAL_PARAM_U32
+#define BRC_MATERIAL_PARAM_U32(...)
 #endif
-#ifndef SFG_MATERIAL_PARAM_VEC2
-#define SFG_MATERIAL_PARAM_VEC2(...)
+#ifndef BRC_MATERIAL_PARAM_VEC2
+#define BRC_MATERIAL_PARAM_VEC2(...)
 #endif
-#ifndef SFG_MATERIAL_PARAM_VEC4
-#define SFG_MATERIAL_PARAM_VEC4(...)
+#ifndef BRC_MATERIAL_PARAM_VEC4
+#define BRC_MATERIAL_PARAM_VEC4(...)
 #endif
 
 #include "layout_defines.hlsl"
 
-static const uint SFG_INVALID_GPU_INDEX = 0xffffffffu;
+static const uint BRC_INVALID_GPU_INDEX = 0xffffffffu;
 
 template<typename T>
-ConstantBuffer<T> sfg_get_cbv_non_uniform(uint index)
+ConstantBuffer<T> brc_get_cbv_non_uniform(uint index)
 {
 	ConstantBuffer<T> b = ResourceDescriptorHeap[NonUniformResourceIndex(index)];
 	return b;
 }
 
-SamplerState sfg_get_sampler_state_non_uniform(uint index)
+SamplerState brc_get_sampler_state_non_uniform(uint index)
 {
 	SamplerState ss = SamplerDescriptorHeap[NonUniformResourceIndex(index)];
 	return ss;
 }
 
-SamplerState sfg_smp_linear : static_sampler_linear;
-SamplerState sfg_smp_nearest : static_sampler_nearest;
-SamplerComparisonState sfg_smp_shadow : static_sampler_shadow_2d;
-SamplerComparisonState sfg_smp_shadow_cube : static_sampler_shadow_cube;
+SamplerState brc_smp_linear : static_sampler_linear;
+SamplerState brc_smp_nearest : static_sampler_nearest;
+SamplerComparisonState brc_smp_shadow : static_sampler_shadow_2d;
+SamplerComparisonState brc_smp_shadow_cube : static_sampler_shadow_cube;
 
 /* root constants */
 
-#define SFG_SCENE_CBV  sfg_constant_rp0
-#define SFG_VIEW_INDEX sfg_constant_rp1
-#define SFG_DRAW_ID    sfg_constant_rp2
-#define SFG_PASS0      sfg_constant_rp3
-#define SFG_PASS1      sfg_constant_rp4
-#define SFG_PASS2      sfg_constant_rp5
-#define SFG_PASS3      sfg_constant_rp6
+#define BRC_SCENE_CBV  brc_constant_rp0
+#define BRC_VIEW_INDEX brc_constant_rp1
+#define BRC_DRAW_ID    brc_constant_rp2
+#define BRC_PASS0      brc_constant_rp3
+#define BRC_PASS1      brc_constant_rp4
+#define BRC_PASS2      brc_constant_rp5
+#define BRC_PASS3      brc_constant_rp6
 
 /* views (srv) */
 
-static const uint SFG_VIEW_FLAG_SAMPLE_REFLECTIONS = 1u << 0;
-static const uint SFG_VIEW_FLAG_SAMPLE_FOG         = 1u << 1;
+static const uint BRC_VIEW_FLAG_SAMPLE_REFLECTIONS = 1u << 0;
+static const uint BRC_VIEW_FLAG_SAMPLE_FOG         = 1u << 1;
 
-struct sfg_gpu_view
+struct brc_gpu_view
 {
 	float4x4 view_proj;
 	float4x4 view;
@@ -103,7 +103,7 @@ struct sfg_gpu_view
 
 /* entities and skinning (srv) */
 
-struct sfg_gpu_entity
+struct brc_gpu_entity
 {
 	column_major float3x4 model;
 	column_major float3x3 normal_matrix;
@@ -112,24 +112,24 @@ struct sfg_gpu_entity
 	uint flags;
 };
 
-struct sfg_gpu_entity_previous
+struct brc_gpu_entity_previous
 {
 	column_major float3x4 model;
 };
 
-struct sfg_gpu_bone
+struct brc_gpu_bone
 {
 	column_major float3x4 model;
 };
 
-struct sfg_gpu_bone_previous
+struct brc_gpu_bone_previous
 {
 	column_major float3x4 model;
 };
 
 /* mesh vertices (srv) */
 
-struct sfg_gpu_vertex
+struct brc_gpu_vertex
 {
 	float3 pos;
 	uint normal;
@@ -137,7 +137,7 @@ struct sfg_gpu_vertex
 	float2 uv;
 };
 
-struct sfg_gpu_skinned_vertex
+struct brc_gpu_skinned_vertex
 {
 	float3 pos;
 	uint normal;
@@ -147,7 +147,7 @@ struct sfg_gpu_skinned_vertex
 	uint4 bone_indices;
 };
 
-float4 sfg_unpack_direction_10_10_10_2(uint packed)
+float4 brc_unpack_direction_10_10_10_2(uint packed)
 {
 	float3 dir = float3(
 		float(packed & 0x3FFu),
@@ -159,10 +159,10 @@ float4 sfg_unpack_direction_10_10_10_2(uint packed)
 
 /* materials (srv) */
 
-static const uint SFG_MATERIAL_FLAG_DOUBLE_SIDED = 1u << 0;
-static const uint SFG_MATERIAL_FLAG_ALPHA_CUTOFF = 1u << 1;
+static const uint BRC_MATERIAL_FLAG_DOUBLE_SIDED = 1u << 0;
+static const uint BRC_MATERIAL_FLAG_ALPHA_CUTOFF = 1u << 1;
 
-struct sfg_gpu_material
+struct brc_gpu_material
 {
 	uint texture_indices[8];
 	uint packed_sampler_indices[4];
@@ -172,21 +172,21 @@ struct sfg_gpu_material
 	uint pad;
 };
 
-uint sfg_get_material_sampler_index(sfg_gpu_material mat, uint slot)
+uint brc_get_material_sampler_index(brc_gpu_material mat, uint slot)
 {
 	return (mat.packed_sampler_indices[slot >> 1] >> ((slot & 1u) * 16u)) & 0xFFFFu;
 }
 
-float4 sfg_sample_material_tex2d(sfg_gpu_material mat, uint slot, float2 uv)
+float4 brc_sample_material_tex2d(brc_gpu_material mat, uint slot, float2 uv)
 {
-	Texture2D tex = sfg_get_texture_non_uniform<Texture2D>(mat.texture_indices[slot]);
-	SamplerState smp = sfg_get_sampler_state_non_uniform(sfg_get_material_sampler_index(mat, slot));
+	Texture2D tex = brc_get_texture_non_uniform<Texture2D>(mat.texture_indices[slot]);
+	SamplerState smp = brc_get_sampler_state_non_uniform(brc_get_material_sampler_index(mat, slot));
 	return tex.Sample(smp, uv);
 }
 
 /* draws and instances (srv) */
 
-struct sfg_gpu_mesh_instance
+struct brc_gpu_mesh_instance
 {
 	uint entity_index;
 	uint material_index;
@@ -194,7 +194,7 @@ struct sfg_gpu_mesh_instance
 	uint skinning_index;
 };
 
-struct sfg_gpu_sprite_instance
+struct brc_gpu_sprite_instance
 {
 	float2 uv_start;
 	float2 uv_size;
@@ -207,7 +207,7 @@ struct sfg_gpu_sprite_instance
 	uint pad;
 };
 
-struct sfg_gpu_line
+struct brc_gpu_line
 {
 	float4 points[16];
 	float4 start_color;
@@ -222,13 +222,13 @@ struct sfg_gpu_line
 	uint entity_index;
 };
 
-struct sfg_gpu_line_instance
+struct brc_gpu_line_instance
 {
 	uint line_index;
 	uint material_index;
 };
 
-struct sfg_gpu_particle_emitter
+struct brc_gpu_particle_emitter
 {
 	float2 uv_start;
 	float2 uv_size;
@@ -242,7 +242,7 @@ struct sfg_gpu_particle_emitter
 	uint is_linear_sample;
 };
 
-struct sfg_gpu_particle_instance
+struct brc_gpu_particle_instance
 {
 	float3 position;
 	float rotation;
@@ -251,7 +251,7 @@ struct sfg_gpu_particle_instance
 	float4 color;
 };
 
-struct sfg_gpu_debug_texture
+struct brc_gpu_debug_texture
 {
 	float4 color;
 	float3 position;
@@ -264,7 +264,7 @@ struct sfg_gpu_debug_texture
 
 /* lighting, shadows, and reflections (srv) */
 
-struct sfg_gpu_light
+struct brc_gpu_light
 {
 	float4 position_range;
 	float4 direction_param0;
@@ -275,7 +275,7 @@ struct sfg_gpu_light
 	float cookie_projection_scale;
 };
 
-struct sfg_gpu_light_cluster
+struct brc_gpu_light_cluster
 {
 	uint light_offset;
 	uint light_count;
@@ -283,7 +283,7 @@ struct sfg_gpu_light_cluster
 	uint pad;
 };
 
-struct sfg_gpu_shadow_view
+struct brc_gpu_shadow_view
 {
 	float4x4 view_proj;
 	float4 params0;
@@ -295,9 +295,9 @@ struct sfg_gpu_shadow_view
 	float cascade_blend_fraction;
 };
 
-static const uint SFG_REFLECTION_PROBE_FLAG_GLOBAL = 1u << 0;
+static const uint BRC_REFLECTION_PROBE_FLAG_GLOBAL = 1u << 0;
 
-struct sfg_gpu_reflection_probe
+struct brc_gpu_reflection_probe
 {
 	float4 position;
 	float4 rotation;
@@ -314,7 +314,7 @@ struct sfg_gpu_reflection_probe
 
 /* frame sub-blocks (embedded in scene cbv) */
 
-struct sfg_gpu_lighting
+struct brc_gpu_lighting
 {
 	float4 ambient_color;
 	uint4 light_counts;
@@ -324,20 +324,20 @@ struct sfg_gpu_lighting
 	uint pad1;
 };
 
-static const uint SFG_DEBUG_VIEW_GI_DIFFUSE      = 1u;
-static const uint SFG_DEBUG_VIEW_GI_SPECULAR     = 2u;
-static const uint SFG_DEBUG_VIEW_CLUSTER_HEATMAP = 3u;
-static const uint SFG_DEBUG_VIEW_ALBEDO          = 4u;
-static const uint SFG_DEBUG_VIEW_ORM             = 5u;
-static const uint SFG_DEBUG_VIEW_OCCLUSION       = 6u;
-static const uint SFG_DEBUG_VIEW_ROUGHNESS       = 7u;
-static const uint SFG_DEBUG_VIEW_METALLIC        = 8u;
-static const uint SFG_DEBUG_VIEW_DEPTH           = 9u;
-static const uint SFG_DEBUG_VIEW_NORMALS_WORLD   = 10u;
-static const uint SFG_DEBUG_VIEW_EMISSIVE        = 11u;
-static const uint SFG_DEBUG_VIEW_MOTION_VECTORS  = 12u;
+static const uint BRC_DEBUG_VIEW_GI_DIFFUSE      = 1u;
+static const uint BRC_DEBUG_VIEW_GI_SPECULAR     = 2u;
+static const uint BRC_DEBUG_VIEW_CLUSTER_HEATMAP = 3u;
+static const uint BRC_DEBUG_VIEW_ALBEDO          = 4u;
+static const uint BRC_DEBUG_VIEW_ORM             = 5u;
+static const uint BRC_DEBUG_VIEW_OCCLUSION       = 6u;
+static const uint BRC_DEBUG_VIEW_ROUGHNESS       = 7u;
+static const uint BRC_DEBUG_VIEW_METALLIC        = 8u;
+static const uint BRC_DEBUG_VIEW_DEPTH           = 9u;
+static const uint BRC_DEBUG_VIEW_NORMALS_WORLD   = 10u;
+static const uint BRC_DEBUG_VIEW_EMISSIVE        = 11u;
+static const uint BRC_DEBUG_VIEW_MOTION_VECTORS  = 12u;
 
-struct sfg_gpu_deferred_lighting
+struct brc_gpu_deferred_lighting
 {
 	float4 gi_ambient_color;
 	uint debug_view;
@@ -346,7 +346,7 @@ struct sfg_gpu_deferred_lighting
 	float gi_probe_contribution;
 };
 
-struct sfg_gpu_fog
+struct brc_gpu_fog
 {
 	float4 color_intensity;
 	float4 distance_height;
@@ -356,7 +356,7 @@ struct sfg_gpu_fog
 	uint pad;
 };
 
-struct sfg_gpu_gi
+struct brc_gpu_gi
 {
 	float4x4 previous_view_proj;
 	uint2 size;
@@ -364,27 +364,27 @@ struct sfg_gpu_gi
 	uint pad;
 };
 
-struct sfg_gpu_post_process
+struct brc_gpu_post_process
 {
 	float4 params0;
 	float4 params1;
 	float4 params2;
 };
 
-struct sfg_gpu_bloom
+struct brc_gpu_bloom
 {
 	float filter_radius;
 	float3 pad;
 };
 
-struct sfg_gpu_debug_draw
+struct brc_gpu_debug_draw
 {
 	float4 params;
 };
 
 /* dedicated pass cbvs (optional / heavy passes) */
 
-struct sfg_gpu_ssao
+struct brc_gpu_ssao
 {
 	float4x4 view_matrix;
 	float4 uv_to_view;
@@ -406,7 +406,7 @@ struct sfg_gpu_ssao
 	float pad;
 };
 
-struct sfg_gpu_exposure
+struct brc_gpu_exposure
 {
 	float min_ev;
 	float max_ev;
@@ -418,7 +418,7 @@ struct sfg_gpu_exposure
 	uint reset_history;
 };
 
-struct sfg_gpu_tonemap
+struct brc_gpu_tonemap
 {
 	uint4 lpm_control[24];
 	uint exposure_index;
@@ -431,7 +431,7 @@ struct sfg_gpu_tonemap
 
 /* scene cbv (master per-frame descriptor table + frame params) */
 
-struct sfg_gpu_scene
+struct brc_gpu_scene
 {
 	uint views_buffer;
 	uint entities_buffer;
@@ -478,13 +478,13 @@ struct sfg_gpu_scene
 	uint exposure_cbv;
 	uint tonemap_cbv;
 
-	sfg_gpu_lighting lighting;
-	sfg_gpu_deferred_lighting deferred_lighting;
-	sfg_gpu_fog fog;
-	sfg_gpu_gi gi;
-	sfg_gpu_post_process post_process;
-	sfg_gpu_bloom bloom;
-	sfg_gpu_debug_draw debug_draw;
+	brc_gpu_lighting lighting;
+	brc_gpu_deferred_lighting deferred_lighting;
+	brc_gpu_fog fog;
+	brc_gpu_gi gi;
+	brc_gpu_post_process post_process;
+	brc_gpu_bloom bloom;
+	brc_gpu_debug_draw debug_draw;
 };
 
 #endif

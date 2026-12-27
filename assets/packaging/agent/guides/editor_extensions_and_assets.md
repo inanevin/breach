@@ -1,17 +1,17 @@
-# Stakeforge Editor Extensions, Custom Panels & Custom Assets Guide
+# Breach Editor Extensions, Custom Panels & Custom Assets Guide
 
-Game plugins can extend the Stakeforge Editor with dockable panels, custom asset types, custom importers, and undoable commands.
+Game plugins can extend the Breach Editor with dockable panels, custom asset types, custom importers, and undoable commands.
 
-> **Packaged Build Isolation Rule**: Place all editor-only `.hpp`/`.cpp` files under `Source/editor/` and guard any editor includes/calls in shared files with `#ifdef SFG_EDITOR`. The `Packaged` build configuration automatically excludes `Source/editor/`, omits `SFG_EDITOR`, and does not link `Stakeforge::editor`.
+> **Packaged Build Isolation Rule**: Place all editor-only `.hpp`/`.cpp` files under `Source/editor/` and guard any editor includes/calls in shared files with `#ifdef BRC_EDITOR`. The `Packaged` build configuration automatically excludes `Source/editor/`, omits `BRC_EDITOR`, and does not link `Breach::editor`.
 
 ---
 
 ## 1. Writing & Registering Custom Editor Panels
 
-### Subclass `sfg::editor_panel_t` (`<sfg/editor/ui/panels/editor_panel.hpp>`)
+### Subclass `brc::editor_panel_t` (`<brc/editor/ui/panels/editor_panel.hpp>`)
 
-- **`init(ui::ui_context_t& ui, ui::widget_id_t parent)`**: Call `sfg::editor_panel_t::init(ui, parent)` first (allocates `_root` attached to `parent` with `parent_relative {1, 1}` size and `wf_visible`). Build child widgets under `_root`.
-- **`uninit()`**: Guard teardown with `if (is_inited())`, call `.uninit()` on owned composite widgets, clear listeners/commands, reset `widget_id_t` members to `NULL_WIDGET`, and call `sfg::editor_panel_t::uninit()` last.
+- **`init(ui::ui_context_t& ui, ui::widget_id_t parent)`**: Call `brc::editor_panel_t::init(ui, parent)` first (allocates `_root` attached to `parent` with `parent_relative {1, 1}` size and `wf_visible`). Build child widgets under `_root`.
+- **`uninit()`**: Guard teardown with `if (is_inited())`, call `.uninit()` on owned composite widgets, clear listeners/commands, reset `widget_id_t` members to `NULL_WIDGET`, and call `brc::editor_panel_t::uninit()` last.
 - **`serialize(nlohmann::json& j) const` / `deserialize(const nlohmann::json& j)`**: Persists panel state across editor restarts **and** C++ plugin hot-reloads! On restore, `deserialize()` runs *before* `init()` — store restored values in member fields and apply them inside `init()`.
 - **Title/Tab helpers**: `set_title(...)`, `set_icon(...)`, `refresh_title(detail, detail_prefix, dirty)`.
 
@@ -19,18 +19,18 @@ Game plugins can extend the Stakeforge Editor with dockable panels, custom asset
 
 ```cpp
 // In Source/editor/game_editor.cpp (init)
-sfg::editor_panel_descriptor_t desc = {};
+brc::editor_panel_descriptor_t desc = {};
 desc.type_id        = my_panel_t::PANEL_TYPE_ID; // stable sid_t across hot-reloads!
-desc.menu_placement = sfg::editor_panel_menu_placement_e::dropdown; // none | raw | dropdown
+desc.menu_placement = brc::editor_panel_menu_placement_e::dropdown; // none | raw | dropdown
 desc.menu_order     = 100;
-desc.create_fn      = [](void*) -> sfg::editor_panel_t* { return new my_panel_t(); };
-desc.destroy_fn     = [](sfg::editor_panel_t* p, void*) { delete p; }; // always provide!
+desc.create_fn      = [](void*) -> brc::editor_panel_t* { return new my_panel_t(); };
+desc.destroy_fn     = [](brc::editor_panel_t* p, void*) { delete p; }; // always provide!
 std::snprintf(desc.display_name,  sizeof(desc.display_name),  "My Tool");
 std::snprintf(desc.menu_category, sizeof(desc.menu_category), "Game"); // required when dropdown
-sfg::editor_panel_registry_t::get().register_descriptor(desc);
+brc::editor_panel_registry_t::get().register_descriptor(desc);
 
 // In Source/editor/game_editor.cpp (uninit / unload)
-sfg::editor_panel_registry_t::get().unregister_descriptor(my_panel_t::PANEL_TYPE_ID);
+brc::editor_panel_registry_t::get().unregister_descriptor(my_panel_t::PANEL_TYPE_ID);
 ```
 
 - `unregister_descriptor()` automatically closes all live instances of that panel (calling `uninit()` and `destroy_fn`).
@@ -38,11 +38,11 @@ sfg::editor_panel_registry_t::get().unregister_descriptor(my_panel_t::PANEL_TYPE
 - **Hot-reload preservation**: Keep `PANEL_TYPE_ID` constant across reloads — the editor automatically serializes open panels before unloading the old DLL and re-docks + deserializes them after `load()`.
 
 ### UI Layout, Theme & Draw-Order Batching Rule
-- Read styling constants from `sfg::editor_theme_t::get()` (`<sfg/editor/ui/panels/editor_theme.hpp>`): linear colors (`color_panel`, `color_frame`, `color_text0..2`, `color_accent0..2`), fonts (`font_default`, `font_default_mono`, `font_title`, `font_icons`), spacing (`margin_horizontal`, `item_height`, `item_spacing`, `item_rounding`).
-- Text rasterization: pass `sfg::editor_text_rasterization_t::get_rasterization_type()` (`<sfg/editor/ui/editor_text_rasterization.hpp>`).
+- Read styling constants from `brc::editor_theme_t::get()` (`<brc/editor/ui/panels/editor_theme.hpp>`): linear colors (`color_panel`, `color_frame`, `color_text0..2`, `color_accent0..2`), fonts (`font_default`, `font_default_mono`, `font_title`, `font_icons`), spacing (`margin_horizontal`, `item_height`, `item_spacing`, `item_rounding`).
+- Text rasterization: pass `brc::editor_text_rasterization_t::get_rasterization_type()` (`<brc/editor/ui/editor_text_rasterization.hpp>`).
 - **Draw-Order Batching Rule**: Do **not** assign a child widget a higher draw order (`parent_draw_order + 1`) unless layering strictly requires it (overlays/clipped scroll content). Keeping children on their parent's draw order preserves GPU draw-call batching.
 
-### Reusable Editor Widgets (`<sfg/editor/ui/widgets/...>`)
+### Reusable Editor Widgets (`<brc/editor/ui/widgets/...>`)
 
 All follow `init(ui, parent, config)` / `uninit()` / `get_root()`:
 
@@ -62,7 +62,7 @@ All follow `init(ui, parent, config)` / `uninit()` / `get_root()`:
 
 ## 2. Custom Asset Types & Custom Importers
 
-Headers: `<sfg/editor/assets/editor_asset_manager.hpp>`, `editor_asset_descriptions.hpp`, `editor_asset_operations.hpp`, `editor_asset_importer.hpp`.
+Headers: `<brc/editor/assets/editor_asset_manager.hpp>`, `editor_asset_descriptions.hpp`, `editor_asset_operations.hpp`, `editor_asset_importer.hpp`.
 
 ### Registering a Custom Asset Type
 Call `editor_asset_manager_t::get().register_descriptor(editor_asset_descriptor_t)`:
@@ -70,7 +70,7 @@ Call `editor_asset_manager_t::get().register_descriptor(editor_asset_descriptor_
 - **Create menu**: populate `create_menu_items` (`{title, id}`) and `on_create_menu(descriptor, item_id, parent_folder_guid, name, user_data)`, calling `editor_asset_manager_t::get().get_operations().create_asset(editor_asset_create_desc_t{...})`.
 - **Cooking (`cook_fn`)**: `bool (*)(const editor_asset_cook_context_t& ctx, resource_header_t& out_header, ostream_t& out_payload)`.
   - Runs on the **background importer worker thread** (never touch editor UI or main-thread controllers inside `cook_fn`!).
-  - `editor_asset_cooker_t::cook_to_cache` automatically writes debug name + cache fingerprint and saves `<Cache>/<guid>.sfg_bin`.
+  - `editor_asset_cooker_t::cook_to_cache` automatically writes debug name + cache fingerprint and saves `<Cache>/<guid>.brc_bin`.
 - **Extra fingerprint (`fingerprint_extra_fn`)**: Optional `u64 (*)(source_full_path, cook_options, user_data)` for external dependency hashes (e.g., `#include`d files).
 - **Thumbnails**:
   - `builtin`: supply `builtin_thumbnail_guid`.
@@ -85,10 +85,10 @@ Call `editor_asset_manager_t::get().register_import_descriptor(editor_asset_impo
 
 ## 3. Undo/Redo Commands, World Controller & Selection
 
-### Custom Undo/Redo (`<sfg/editor/editor_command_system.hpp>`)
+### Custom Undo/Redo (`<brc/editor/editor_command_system.hpp>`)
 Issue POD payloads (`std::is_trivially_copyable_v<T> && std::is_trivially_destructible_v<T>`) via `editor_command_system_t::get().issue_command<my_payload_t>(desc, payload)`:
 - Provide `undo`, `redo` (runs immediately when `run_redo == true`), optional `cleanup` (free any variable-size buffers allocated from `system.get_aux_data()`), and a stable `user_data` tag.
-- Use built-in undoable helpers (`<sfg/editor/commands/...>`) whenever modifying standard scene data: `editor_commands_entity_t`, `editor_commands_entity_info_t`, `editor_commands_component_t`, `editor_command_component_edit_t`.
+- Use built-in undoable helpers (`<brc/editor/commands/...>`) whenever modifying standard scene data: `editor_commands_entity_t`, `editor_commands_entity_info_t`, `editor_commands_component_t`, `editor_command_component_edit_t`.
 
 ### World, Selection & Inspector
 - Check `editor_world_controller_t::is_initialized()`, then read `get_main_world_handle()` -> `get_editor_world(handle)`.

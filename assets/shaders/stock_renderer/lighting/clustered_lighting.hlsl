@@ -1,47 +1,47 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
 
-#ifndef SFG_CLUSTERED_LIGHTING_HLSL
-#define SFG_CLUSTERED_LIGHTING_HLSL
+#ifndef BRC_CLUSTERED_LIGHTING_HLSL
+#define BRC_CLUSTERED_LIGHTING_HLSL
 
 #include "stock_renderer/definitions/definitions.hlsl"
 
-uint sfg_get_light_cluster_depth_slice(float view_depth, float4 cluster_depth, uint depth_slice_count)
+uint brc_get_light_cluster_depth_slice(float view_depth, float4 cluster_depth, uint depth_slice_count)
 {
 	const float slice = log2(max(view_depth, cluster_depth.x)) * cluster_depth.z + cluster_depth.w;
 
 	return min((uint)max(slice, 0.0), depth_slice_count - 1);
 }
 
-uint sfg_get_light_cluster_index(uint2 pixel, float view_depth, uint4 cluster_dims, float4 cluster_depth)
+uint brc_get_light_cluster_index(uint2 pixel, float view_depth, uint4 cluster_dims, float4 cluster_depth)
 {
 	const uint tile_x = min(pixel.x / cluster_dims.w, cluster_dims.x - 1);
 	const uint tile_y = min(pixel.y / cluster_dims.w, cluster_dims.y - 1);
-	const uint tile_z = sfg_get_light_cluster_depth_slice(view_depth, cluster_depth, cluster_dims.z);
+	const uint tile_z = brc_get_light_cluster_depth_slice(view_depth, cluster_depth, cluster_dims.z);
 
 	return tile_x + cluster_dims.x * (tile_y + cluster_dims.y * tile_z);
 }
 
-float3 sfg_get_light_cluster_heatmap(uint light_count, uint overflow)
+float3 brc_get_light_cluster_heatmap(uint light_count, uint overflow)
 {
 	if (overflow != 0)
 		return float3(1.0, 0.0, 1.0);

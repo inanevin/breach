@@ -1,6 +1,6 @@
 #pragma once
 
-namespace sfg
+namespace brc
 {
 	class plugin_type_schema_t;
 }
@@ -16,6 +16,6 @@ namespace game
 		game_plugin_type_registry_t() = delete;
 
 		/// <summary>Populates <paramref name="schema"/> with all plugin reflected types and ECS components during plugin staging.</summary>
-		static void register_types(sfg::plugin_type_schema_t& schema);
+		static void register_types(brc::plugin_type_schema_t& schema);
 	};
 }

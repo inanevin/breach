@@ -1,21 +1,21 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
@@ -46,21 +46,21 @@ in GAME-LINKING-EXCEPTION.md.
 //
 // Copyright (c) 2008-2021 NVIDIA Corporation. All rights reserved.
 
-#ifndef SFG_SSAO_COMMON_HLSL
-#define SFG_SSAO_COMMON_HLSL
+#ifndef BRC_SSAO_COMMON_HLSL
+#define BRC_SSAO_COMMON_HLSL
 
 #include "stock_renderer/definitions/definitions.hlsl"
 
-#define SFG_SSAO_PI 3.14159265358979323846f
+#define BRC_SSAO_PI 3.14159265358979323846f
 
-float3 sfg_ssao_view_position(uint2 pixel, float view_depth, sfg_gpu_ssao params)
+float3 brc_ssao_view_position(uint2 pixel, float view_depth, brc_gpu_ssao params)
 {
 	const float2 uv = (float2(pixel) + 0.5f) * params.inv_full;
 	const float2 ray = uv * params.uv_to_view.xy + params.uv_to_view.zw;
 	return float3(ray * view_depth, -view_depth);
 }
 
-float sfg_ssao_obscurance(float3 position, float3 normal, float3 sample_position, sfg_gpu_ssao params)
+float brc_ssao_obscurance(float3 position, float3 normal, float3 sample_position, brc_gpu_ssao params)
 {
 	const float3 delta = sample_position - position;
 	const float distance_squared = dot(delta, delta);

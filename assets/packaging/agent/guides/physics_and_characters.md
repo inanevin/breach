@@ -1,12 +1,12 @@
-# Stakeforge Physics, Character Mover, Ragdolls & Tick Ordering Guide
+# Breach Physics, Character Mover, Ragdolls & Tick Ordering Guide
 
-Stakeforge uses **Jolt Physics** exposed through `world.get_physics()` (`sfg::physics_world_t` in `<sfg/core/runtime/physics/physics_world.hpp>`) and ECS components in `<sfg/core/runtime/world/engine_components.hpp>`.
+Breach uses **Jolt Physics** exposed through `world.get_physics()` (`brc::physics_world_t` in `<brc/core/runtime/physics/physics_world.hpp>`) and ECS components in `<brc/core/runtime/world/engine_components.hpp>`.
 
 ---
 
 ## 1. Exact World Tick & Transform Pipeline Order
 
-Both standalone (`stakeforge_game`) and Play-in-Editor run a fixed-step accumulator (`dt = 1.0f / project_settings.world_tick_rate`, clamped to `max_sim_steps` per frame).
+Both standalone (`breach_game`) and Play-in-Editor run a fixed-step accumulator (`dt = 1.0f / project_settings.world_tick_rate`, clamped to `max_sim_steps` per frame).
 
 ### `begin_play()` Order
 1. `update_world_transforms()`
@@ -86,7 +86,7 @@ Both standalone (`stakeforge_game`) and Play-in-Editor run a fixed-step accumula
 - **Never rotate a `component_character_mover_t` entity directly** via `set_entity_rot_local()` — physics will overwrite it back to its spawn rotation on the next step! Put your character mesh, camera pivot, and yaw/pitch rotation on a **child entity** instead.
 - **Never teleport a character with `set_entity_pos_local()`** — it will snap back! Always call `physics.teleport_character(e, new_pos)` AND `world.mark_entity_teleported(e)` (because `teleport_character` does not set the interpolation snap flag).
 - **Preserve vertical velocity when setting horizontal movement**: `set_character_velocity(e, vel)` overwrites gravity-accumulated `velocity.y`. Read `get_character_state(e, state)` first and keep `vel.y = state.velocity.y` unless jumping/overriding.
-- **Always guard mid-session spawns with `is_character(e)`**: `set_character_velocity`, `add_character_velocity`, `jump_character`, and `teleport_character` **`SFG_ASSERT`** that the character is already created (which happens on the first `tick_physics()` after spawn).
+- **Always guard mid-session spawns with `is_character(e)`**: `set_character_velocity`, `add_character_velocity`, `jump_character`, and `teleport_character` **`BRC_ASSERT`** that the character is already created (which happens on the first `tick_physics()` after spawn).
 - **Runtime edits to character mover fields**: Only `step_up`, `step_down`, `min_step_forward`, `step_forward_test`, and sweep `collision_layer` update live; changing `radius`, `half_height`, `shape_offset`, `max_slope_degrees`, `mass`, or `padding` has no effect after creation.
 
 ### 2. Kinematic Bodies & Moving Platforms

@@ -26,6 +26,6 @@ vs_output VSMain(uint vertex_id : SV_VertexID)
 
 float4 PSMain(vs_output input) : SV_TARGET
 {
-	Texture2D source = sfg_get_texture<Texture2D>(sfg_constant_rp0);
+	Texture2D source = brc_get_texture<Texture2D>(brc_constant_rp0);
 	return source.SampleLevel(smp_nearest, input.uv, 0);
 }

@@ -1,21 +1,21 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
@@ -55,11 +55,11 @@ vs_output VSMain(uint vertex_id : SV_VertexID, uint instance_id : SV_InstanceID)
 		float2(0.0, 0.0), float2(1.0, 1.0), float2(1.0, 0.0)
 	};
 
-	StructuredBuffer<editor_icon> icons = sfg_get_ssbo<editor_icon>(sfg_constant_rp0);
+	StructuredBuffer<editor_icon> icons = brc_get_ssbo<editor_icon>(brc_constant_rp0);
 	editor_icon icon = icons[instance_id];
 	float2 pixel_offset = positions[vertex_id] * icon.size_px + icon.screen_offset;
 	float4 clip_position = icon.clip_position;
-	clip_position.xy += pixel_offset * float2(2.0 / float(sfg_constant_rp2), -2.0 / float(sfg_constant_rp3)) * clip_position.w;
+	clip_position.xy += pixel_offset * float2(2.0 / float(brc_constant_rp2), -2.0 / float(brc_constant_rp3)) * clip_position.w;
 
 	vs_output output = (vs_output)0;
 	output.pos = clip_position;
@@ -76,16 +76,16 @@ uint PSMain(vs_output input) : SV_TARGET
 float4 PSMain(vs_output input) : SV_TARGET
 #endif
 {
-	Texture2D texture = sfg_get_texture_non_uniform<Texture2D>(input.texture_index);
+	Texture2D texture = brc_get_texture_non_uniform<Texture2D>(input.texture_index);
 	float4 color = texture.Sample(smp_linear, input.uv);
 	clip(color.a - 0.001);
 
 #ifdef WRITE_ID
 	return input.entity_id;
 #else
-	if (sfg_constant_rp1 != 0xFFFFFFFF)
+	if (brc_constant_rp1 != 0xFFFFFFFF)
 	{
-		Texture2D<float> depth_texture = sfg_get_texture<Texture2D<float> >(sfg_constant_rp1);
+		Texture2D<float> depth_texture = brc_get_texture<Texture2D<float> >(brc_constant_rp1);
 		float scene_depth = depth_texture.Load(int3(uint2(input.pos.xy), 0));
 
 		if (scene_depth > 0.000001 && input.pos.z + EDITOR_ICON_DEPTH_BIAS < scene_depth)

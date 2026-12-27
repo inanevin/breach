@@ -1,31 +1,31 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
 
-#ifndef SFG_PARTICLE_COMMON_HLSL
-#define SFG_PARTICLE_COMMON_HLSL
+#ifndef BRC_PARTICLE_COMMON_HLSL
+#define BRC_PARTICLE_COMMON_HLSL
 
 #include "stock_renderer/definitions/definitions.hlsl"
 
-struct sfg_particle_input
+struct brc_particle_input
 {
 	float2 uv;
 	float3 world_pos;
@@ -34,7 +34,7 @@ struct sfg_particle_input
 	uint is_linear_sample;
 };
 
-struct sfg_particle_lit_input
+struct brc_particle_lit_input
 {
 	float2 uv;
 	float2 local_uv;
@@ -47,7 +47,7 @@ struct sfg_particle_lit_input
 	uint is_linear_sample;
 };
 
-struct sfg_particle_lit_surface
+struct brc_particle_lit_surface
 {
 	float4 albedo;
 	float3 normal;
@@ -57,9 +57,9 @@ struct sfg_particle_lit_surface
 	float metallic;
 };
 
-sfg_particle_lit_surface sfg_default_particle_lit_surface(sfg_particle_lit_input IN)
+brc_particle_lit_surface brc_default_particle_lit_surface(brc_particle_lit_input IN)
 {
-	sfg_particle_lit_surface s;
+	brc_particle_lit_surface s;
 	s.albedo = float4(1.0, 1.0, 1.0, 1.0);
 	s.normal = IN.world_normal;
 	s.emissive = float3(0.0, 0.0, 0.0);
@@ -69,19 +69,19 @@ sfg_particle_lit_surface sfg_default_particle_lit_surface(sfg_particle_lit_input
 	return s;
 }
 
-float4 sfg_sample_particle_texture(sfg_particle_input IN)
+float4 brc_sample_particle_texture(brc_particle_input IN)
 {
-	Texture2D tex = sfg_get_texture_non_uniform<Texture2D>(IN.texture_index);
-	return IN.is_linear_sample != 0 ? tex.Sample(sfg_smp_linear, IN.uv) : tex.Sample(sfg_smp_nearest, IN.uv);
+	Texture2D tex = brc_get_texture_non_uniform<Texture2D>(IN.texture_index);
+	return IN.is_linear_sample != 0 ? tex.Sample(brc_smp_linear, IN.uv) : tex.Sample(brc_smp_nearest, IN.uv);
 }
 
-float4 sfg_sample_particle_texture(sfg_particle_lit_input IN)
+float4 brc_sample_particle_texture(brc_particle_lit_input IN)
 {
-	Texture2D tex = sfg_get_texture_non_uniform<Texture2D>(IN.texture_index);
-	return IN.is_linear_sample != 0 ? tex.Sample(sfg_smp_linear, IN.uv) : tex.Sample(sfg_smp_nearest, IN.uv);
+	Texture2D tex = brc_get_texture_non_uniform<Texture2D>(IN.texture_index);
+	return IN.is_linear_sample != 0 ? tex.Sample(brc_smp_linear, IN.uv) : tex.Sample(brc_smp_nearest, IN.uv);
 }
 
-float3 sfg_eval_particle_world_normal(float3 raw_normal_sample, float normal_strength, float spherical_normal, sfg_particle_lit_input IN)
+float3 brc_eval_particle_world_normal(float3 raw_normal_sample, float normal_strength, float spherical_normal, brc_particle_lit_input IN)
 {
 	float3 tangent_normal = float3(0.0, 0.0, 1.0);
 

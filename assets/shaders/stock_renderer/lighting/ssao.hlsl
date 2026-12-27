@@ -1,21 +1,21 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
@@ -52,16 +52,16 @@ in GAME-LINKING-EXCEPTION.md.
 [numthreads(8, 8, 1)]
 void CSMain(uint3 dispatch_id : SV_DispatchThreadID)
 {
-	const sfg_gpu_scene scene = sfg_get_cbv<sfg_gpu_scene>(SFG_SCENE_CBV);
-	const sfg_gpu_ssao params = sfg_get_cbv<sfg_gpu_ssao>(scene.ssao_cbv);
+	const brc_gpu_scene scene = brc_get_cbv<brc_gpu_scene>(BRC_SCENE_CBV);
+	const brc_gpu_ssao params = brc_get_cbv<brc_gpu_ssao>(scene.ssao_cbv);
 	const uint2 layer_offset = uint2(dispatch_id.z & 3, dispatch_id.z >> 2);
 	const uint2 full_pixel = dispatch_id.xy * 4 + layer_offset;
 	if (any(full_pixel >= params.full_size))
 		return;
 
-	Texture2DArray<float> depth = sfg_get_texture<Texture2DArray<float> >(SFG_PASS0);
-	Texture2D<float4> normals = sfg_get_texture<Texture2D<float4> >(scene.gbuffer_normal_texture);
-	RWTexture2D<float2> output = sfg_get_texture<RWTexture2D<float2> >(SFG_PASS1);
+	Texture2DArray<float> depth = brc_get_texture<Texture2DArray<float> >(BRC_PASS0);
+	Texture2D<float4> normals = brc_get_texture<Texture2D<float4> >(scene.gbuffer_normal_texture);
+	RWTexture2D<float2> output = brc_get_texture<RWTexture2D<float2> >(BRC_PASS1);
 	const float view_depth = depth.Load(int4(dispatch_id, 0));
 	if (view_depth == 0.0f)
 	{
@@ -69,7 +69,7 @@ void CSMain(uint3 dispatch_id : SV_DispatchThreadID)
 		return;
 	}
 
-	const float3 position = sfg_ssao_view_position(full_pixel, view_depth, params);
+	const float3 position = brc_ssao_view_position(full_pixel, view_depth, params);
 	const float3 world_normal = oct_decode(normals.Load(int3(full_pixel, 0)).xy);
 	const float3 normal = normalize(mul((float3x3)params.view_matrix, world_normal));
 	const float radius_pixels = params.radius_to_screen / view_depth;
@@ -81,7 +81,7 @@ void CSMain(uint3 dispatch_id : SV_DispatchThreadID)
 
 	const float step_pixels = (radius_pixels * 0.25f) / (float(params.num_steps) + 1.0f);
 	const float2 jitter = frac((float(dispatch_id.z) + 0.5f) * float2(0.61803398875f, 0.75487766625f));
-	const float angle_step = 2.0f * SFG_SSAO_PI / float(params.num_dirs);
+	const float angle_step = 2.0f * BRC_SSAO_PI / float(params.num_dirs);
 	const float rotation = jitter.x * angle_step * params.random_rot_strength;
 	const int2 last_pixel = (int2(params.full_size) - 1 - int2(layer_offset)) / 4;
 	float small_occlusion = 0.0f;
@@ -103,8 +103,8 @@ void CSMain(uint3 dispatch_id : SV_DispatchThreadID)
 			if (sample_depth == 0.0f)
 				continue;
 			const uint2 sample_full_pixel = uint2(sample_pixel) * 4 + layer_offset;
-			const float3 sample_position = sfg_ssao_view_position(sample_full_pixel, sample_depth, params);
-			const float sample_occlusion = sfg_ssao_obscurance(position, normal, sample_position, params);
+			const float3 sample_position = brc_ssao_view_position(sample_full_pixel, sample_depth, params);
+			const float sample_occlusion = brc_ssao_obscurance(position, normal, sample_position, params);
 			if (step_index == 0)
 				small_occlusion += sample_occlusion;
 			else

@@ -1,6 +1,6 @@
-# Stakeforge World Rendering & Post-Process Guide
+# Breach World Rendering & Post-Process Guide
 
-Stakeforge separates simulation (`world_t`, main thread) from GPU rendering (`world_renderer_t`, render thread) using a lock-free triple-buffered snapshot mailbox.
+Breach separates simulation (`world_t`, main thread) from GPU rendering (`world_renderer_t`, render thread) using a lock-free triple-buffered snapshot mailbox.
 
 ---
 
@@ -29,22 +29,22 @@ Every host drives a `world_renderer_t` in this exact sequence:
 
 ## 2. Extending `stock_world_renderer_t` (Composition Pattern)
 
-`stock_world_renderer_t` (`<sfg/core/runtime/stock_world_renderer/stock_world_renderer.hpp>`) is `final` and has no internal callback registry. The intended extension mechanism is **composition**: subclass `sfg::world_renderer_t`, own a `stock_world_renderer_t _stock;` member, forward lifecycle/snapshot methods to `_stock`, and inject your own passes around or between its stages.
+`stock_world_renderer_t` (`<brc/core/runtime/stock_world_renderer/stock_world_renderer.hpp>`) is `final` and has no internal callback registry. The intended extension mechanism is **composition**: subclass `brc::world_renderer_t`, own a `stock_world_renderer_t _stock;` member, forward lifecycle/snapshot methods to `_stock`, and inject your own passes around or between its stages.
 
 `stock_world_renderer_t` exposes everything you need for composition:
 - `_stock.get_core_context()` (`stock_world_renderer_core_context_t&`) — all render targets, buffers, command lists, canvas renderers, and sub-contexts (`get_post_context()`, `get_ssao_context()`, `get_gi_context()`, `get_shadow_context()`, `get_reflection_context()`).
 - `_stock.get_prepare()` (`stock_world_renderer_prepare_t&`) — culled batches and views.
 - `_stock.get_shaders()` (`const stock_world_renderer_shaders_t&`) — all built-in pipeline handles.
 - `_stock.get_render_snapshot()` (`const stock_world_renderer_snapshot_t&`) — active consumer snapshot (camera, post-process settings, lights, entities).
-- `stock_world_renderer_passes_t::record_*` (`<sfg/core/runtime/stock_world_renderer/stock_world_renderer_passes.hpp>`) — every individual pass (`record_prepare`, `record_depth_prepass`, `record_gbuffer`, `record_lighting`, `record_forward`, `record_bloom`, `record_post_process`, `record_finalize`, etc.) as a public static function so you can rebuild `render_scene` with custom passes in the middle.
+- `stock_world_renderer_passes_t::record_*` (`<brc/core/runtime/stock_world_renderer/stock_world_renderer_passes.hpp>`) — every individual pass (`record_prepare`, `record_depth_prepass`, `record_gbuffer`, `record_lighting`, `record_forward`, `record_bloom`, `record_post_process`, `record_finalize`, etc.) as a public static function so you can rebuild `render_scene` with custom passes in the middle.
 
 ### Registering Your Custom Renderer in the Game Plugin
 
-In `sfg_get_game_plugin_callbacks` (`<sfg/core/runtime/plugin/game_plugin_api.hpp>`):
+In `brc_get_game_plugin_callbacks` (`<brc/core/runtime/plugin/game_plugin_api.hpp>`):
 - Set **both** `callbacks.create_world_renderer` and `callbacks.destroy_world_renderer` (staging rejects setting only one!).
 - If `create_world_renderer` is set and returns `nullptr`, world initialization fails (it does not fall back to stock).
 
-> **Important Host Caveat**: `create_world_renderer` / `destroy_world_renderer` is currently invoked by the standalone game runtime (`stakeforge_game`). The editor viewport (`stakeforge_editor`) instantiates `stock_world_renderer_t` directly, so custom `world_renderer_t` subclasses run in packaged/standalone builds rather than inside the editor viewport.
+> **Important Host Caveat**: `create_world_renderer` / `destroy_world_renderer` is currently invoked by the standalone game runtime (`breach_game`). The editor viewport (`breach_editor`) instantiates `stock_world_renderer_t` directly, so custom `world_renderer_t` subclasses run in packaged/standalone builds rather than inside the editor viewport.
 
 ---
 
@@ -113,13 +113,13 @@ backend.submit_commands(queue_gfx, &cmd, 1);
 ```
 
 - Sequential submissions on `queue_gfx` execute in order without semaphores; cross-queue work with `queue_compute` requires explicit `queue_signal` / `queue_wait` with a per-frame timeline semaphore.
-- Use `buffer_gpu_t` (`<sfg/core/gfx/buffer.hpp>`) for persistently mapped per-frame CBVs/SSBOs (`get_index()` returns its bindless `gpu_index_t`), and `buffer_t` for staging + GPU-only buffers.
+- Use `buffer_gpu_t` (`<brc/core/gfx/buffer.hpp>`) for persistently mapped per-frame CBVs/SSBOs (`get_index()` returns its bindless `gpu_index_t`), and `buffer_t` for staging + GPU-only buffers.
 
 ---
 
 ## 4. Writing a Completely Custom `world_renderer_t`
 
-Implement all pure virtual methods of `sfg::world_renderer_t` (`<sfg/core/runtime/world_renderer/world_renderer.hpp>`):
+Implement all pure virtual methods of `brc::world_renderer_t` (`<brc/core/runtime/world_renderer/world_renderer.hpp>`):
 - **Lifetime**: `init(world_render_context_config_t, world_debug_draw_config_t)`, `uninit()`, `resize(vec2u16_t)` (sanitize zero/minimized sizes via `render_util_t::ensure_world_resolution(size)`).
 - **Snapshot**: `produce_snapshot`, `publish_snapshot`, `acquire_snapshot`, `get_render_snapshot_timing`, `get_render_snapshot_slot`.
 - **Rendering**: `collect_timings`, `build_render_view`, `render_scene`, `render_post_process`, `render_finalize`.
@@ -130,9 +130,9 @@ Implement all pure virtual methods of `sfg::world_renderer_t` (`<sfg/core/runtim
 
 ## 5. Threading, Lifetime & Synchronization Gotchas
 
-1. **Strict thread assertions (`<sfg/core/runtime/engine/engine_threads.hpp>`)**:
-   - `render_resources_t::enqueue_*`, `retain_*`, `release_*`, `recycle_handles` are **main-thread only** (or while `!SFG_IS_RENDER_RUNNING()`).
-   - `render_resources_t::get_*_hw`, `get_*_gpu_index`, `acquire_snapshot`, and `render_*` require **render-thread access**. Parallel worker threads recording command buffers must construct an `sfg::render_access_scope_t` on the stack.
+1. **Strict thread assertions (`<brc/core/runtime/engine/engine_threads.hpp>`)**:
+   - `render_resources_t::enqueue_*`, `retain_*`, `release_*`, `recycle_handles` are **main-thread only** (or while `!BRC_IS_RENDER_RUNNING()`).
+   - `render_resources_t::get_*_hw`, `get_*_gpu_index`, `acquire_snapshot`, and `render_*` require **render-thread access**. Parallel worker threads recording command buffers must construct an `brc::render_access_scope_t` on the stack.
    - `init`, `uninit`, and `resize` always run with the render thread stopped and all `BACK_BUFFER_COUNT` frame semaphores drained.
 2. **Retain/Release snapshot resources**: Any `render_resource_handle_t` copied into a snapshot must be `retain_*`'d in `publish_snapshot()` and `release_*`'d when that producer slot is reused or during `uninit()`.
 3. **Never destroy in-flight GPU resources immediately**: When toggling optional passes or recreating buffers dynamically while rendering is active, signal a retirement timeline semaphore on `queue_gfx` and only call `backend.destroy_*` once `backend.get_completed_semaphore_value(sem) >= retire_value` (mirroring `stock_world_renderer_core_context_t::tick_optional_contexts`).

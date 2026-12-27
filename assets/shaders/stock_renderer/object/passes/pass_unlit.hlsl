@@ -1,21 +1,21 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
@@ -37,9 +37,9 @@ struct vs_output
 vs_output VSMain(uint vertex_id : SV_VertexID, uint instance_id : SV_InstanceID)
 {
 #ifdef USE_GBUFFER
-	sfg_mesh_vertex_result v = sfg_transform_mesh_vertex(vertex_id, instance_id, true);
+	brc_mesh_vertex_result v = brc_transform_mesh_vertex(vertex_id, instance_id, true);
 #else
-	sfg_mesh_vertex_result v = sfg_transform_mesh_vertex(vertex_id, instance_id, false);
+	brc_mesh_vertex_result v = brc_transform_mesh_vertex(vertex_id, instance_id, false);
 #endif
 
 	vs_output OUT;
@@ -65,12 +65,12 @@ struct ps_output
 
 ps_output PSMain(vs_output IN, bool is_front_face : SV_IsFrontFace)
 {
-	sfg_gpu_scene scene = sfg_get_cbv<sfg_gpu_scene>(SFG_SCENE_CBV);
-	StructuredBuffer<sfg_gpu_material> materials = sfg_get_ssbo<sfg_gpu_material>(scene.materials_buffer);
-	sfg_gpu_material mat = materials[IN.material_index];
-	material_data mat_data = sfg_get_cbv_non_uniform<material_data>(mat.parameter_buffer_index);
+	brc_gpu_scene scene = brc_get_cbv<brc_gpu_scene>(BRC_SCENE_CBV);
+	StructuredBuffer<brc_gpu_material> materials = brc_get_ssbo<brc_gpu_material>(scene.materials_buffer);
+	brc_gpu_material mat = materials[IN.material_index];
+	material_data mat_data = brc_get_cbv_non_uniform<material_data>(mat.parameter_buffer_index);
 
-	sfg_surface_input surface_in;
+	brc_surface_input surface_in;
 	surface_in.world_pos = IN.world_pos;
 	surface_in.world_normal = float3(0.0, 1.0, 0.0);
 	surface_in.world_tangent = float3(1.0, 0.0, 0.0);
@@ -78,7 +78,7 @@ ps_output PSMain(vs_output IN, bool is_front_face : SV_IsFrontFace)
 	surface_in.uv = IN.uv;
 	surface_in.is_front_face = is_front_face;
 
-	sfg_unlit_surface surface = sfg_eval_surface(surface_in, mat, mat_data);
+	brc_unlit_surface surface = brc_eval_surface(surface_in, mat, mat_data);
 
 #ifdef USE_ALPHA_CUTOFF
 	if (surface.albedo.a < surface.alpha_cutoff)
@@ -97,15 +97,15 @@ ps_output PSMain(vs_output IN, bool is_front_face : SV_IsFrontFace)
 
 float4 PSMain(vs_output IN, bool is_front_face : SV_IsFrontFace) : SV_TARGET
 {
-	sfg_gpu_scene scene = sfg_get_cbv<sfg_gpu_scene>(SFG_SCENE_CBV);
-	StructuredBuffer<sfg_gpu_view> views = sfg_get_ssbo<sfg_gpu_view>(scene.views_buffer);
-	StructuredBuffer<sfg_gpu_material> materials = sfg_get_ssbo<sfg_gpu_material>(scene.materials_buffer);
+	brc_gpu_scene scene = brc_get_cbv<brc_gpu_scene>(BRC_SCENE_CBV);
+	StructuredBuffer<brc_gpu_view> views = brc_get_ssbo<brc_gpu_view>(scene.views_buffer);
+	StructuredBuffer<brc_gpu_material> materials = brc_get_ssbo<brc_gpu_material>(scene.materials_buffer);
 
-	sfg_gpu_view view_data = views[SFG_VIEW_INDEX];
-	sfg_gpu_material mat = materials[IN.material_index];
-	material_data mat_data = sfg_get_cbv_non_uniform<material_data>(mat.parameter_buffer_index);
+	brc_gpu_view view_data = views[BRC_VIEW_INDEX];
+	brc_gpu_material mat = materials[IN.material_index];
+	material_data mat_data = brc_get_cbv_non_uniform<material_data>(mat.parameter_buffer_index);
 
-	sfg_surface_input surface_in;
+	brc_surface_input surface_in;
 	surface_in.world_pos = IN.world_pos;
 	surface_in.world_normal = float3(0.0, 1.0, 0.0);
 	surface_in.world_tangent = float3(1.0, 0.0, 0.0);
@@ -113,7 +113,7 @@ float4 PSMain(vs_output IN, bool is_front_face : SV_IsFrontFace) : SV_TARGET
 	surface_in.uv = IN.uv;
 	surface_in.is_front_face = is_front_face;
 
-	sfg_unlit_surface surface = sfg_eval_surface(surface_in, mat, mat_data);
+	brc_unlit_surface surface = brc_eval_surface(surface_in, mat, mat_data);
 
 #ifdef USE_ALPHA_CUTOFF
 	if (surface.albedo.a < surface.alpha_cutoff)
@@ -122,8 +122,8 @@ float4 PSMain(vs_output IN, bool is_front_face : SV_IsFrontFace) : SV_TARGET
 
 	float3 final_color = surface.albedo.rgb + surface.emissive;
 
-	if ((view_data.flags & SFG_VIEW_FLAG_SAMPLE_FOG) != 0)
-		final_color = sfg_apply_fog(final_color, IN.world_pos, view_data.camera_pos.xyz, scene.fog);
+	if ((view_data.flags & BRC_VIEW_FLAG_SAMPLE_FOG) != 0)
+		final_color = brc_apply_fog(final_color, IN.world_pos, view_data.camera_pos.xyz, scene.fog);
 
 	return float4(final_color, surface.albedo.a);
 }

@@ -1,19 +1,19 @@
-# Stakeforge Gameplay Systems Guide (UI Canvas, Sequencer, Particles, Input & Level Loading)
+# Breach Gameplay Systems Guide (UI Canvas, Sequencer, Particles, Input & Level Loading)
 
 ---
 
 ## 1. UI Canvas Runtime (`world_canvas_controller_t`)
 
-Headers: `<sfg/core/runtime/world/world_canvas_controller.hpp>`, `<sfg/core/runtime/world/world_canvas_types.hpp>`, `<sfg/core/runtime/ui/ui_context.hpp>`.
+Headers: `<brc/core/runtime/world/world_canvas_controller.hpp>`, `<brc/core/runtime/world/world_canvas_types.hpp>`, `<brc/core/runtime/ui/ui_context.hpp>`.
 
 - Attach **`component_canvas_t`** to an entity and assign a `widget` asset (`widget_def_t`).
 - Configure `canvas_size` (default `1000x600`), `ui_scale`, `sort_order`, `max_widgets` (default `256`), `render_stage` (`before_post_process` or `after_post_process`), `is_3d` (world-space canvas with `pixels_per_unit`), and `input_enabled`.
 - **Runtime mutation**:
   ```cpp
-  if (sfg::ui::ui_context_t* ui = world.get_canvas_controller().get_ui_context(canvas_entity))
+  if (brc::ui::ui_context_t* ui = world.get_canvas_controller().get_ui_context(canvas_entity))
   {
-      const sfg::ui::widget_id_t hp_text = ui->find_widget_by_name("hp_label");
-      if (hp_text != sfg::NULL_WIDGET)
+      const brc::ui::widget_id_t hp_text = ui->find_widget_by_name("hp_label");
+      if (hp_text != brc::NULL_WIDGET)
           ui->set_widget_text(hp_text, "100 / 100");
   }
   ```
@@ -30,7 +30,7 @@ Headers: `<sfg/core/runtime/world/world_canvas_controller.hpp>`, `<sfg/core/runt
 
 See **`guides/sequencer.md`** for the complete Sequencer guide (all 9 track kinds, camera cuts/blends, typed events, and MCP authoring/preview workflow).
 
-Headers: `<sfg/core/runtime/world/world_sequence_controller.hpp>`, `<sfg/core/runtime/resources/sequence_def.hpp>`.
+Headers: `<brc/core/runtime/world/world_sequence_controller.hpp>`, `<brc/core/runtime/resources/sequence_def.hpp>`.
 
 - Attach **`component_sequence_player_t`** (`sequence` asset, up to 64 `bindings` mapping `sid_t slot_id -> entity_guid_t`, `speed`, `play_on_start`, `loop`, `restore_on_stop`).
 - **Runtime APIs** on `world.get_sequence_controller()`:
@@ -51,7 +51,7 @@ Headers: `<sfg/core/runtime/world/world_sequence_controller.hpp>`, `<sfg/core/ru
 
 ## 3. Particles (`world_particle_simulation_t`)
 
-Headers: `<sfg/core/runtime/world/world_particle_simulation.hpp>`, `<sfg/core/runtime/world/engine_components.hpp>`.
+Headers: `<brc/core/runtime/world/world_particle_simulation.hpp>`, `<brc/core/runtime/world/engine_components.hpp>`.
 
 - Attach **`component_particle_emitter_t`** (`shape`: `point/box/sphere/cone`; `simulation_space`: `local/world`; `alignment`: `camera/velocity/vertical/horizontal`; `loop_mode`: `once/loop/loop_count`; lifetime curve assets; `max_particles`, `burst_count`, `play_on_create`, `prewarm`).
 - Fixed-step CPU simulation (`1/60s`, max 4 steps/tick), ticked in `world.tick_post(scaled_dt)`.
@@ -67,7 +67,7 @@ Headers: `<sfg/core/runtime/world/world_particle_simulation.hpp>`, `<sfg/core/ru
 
 ## 4. Input & Screen Projection (`world_screen_t`)
 
-Headers: `<sfg/core/input/input_common.hpp>`, `<sfg/core/runtime/world/world_screen.hpp>`, `<sfg/core/runtime/plugin/game_plugin_api.hpp>`.
+Headers: `<brc/core/input/input_common.hpp>`, `<brc/core/runtime/world/world_screen.hpp>`, `<brc/core/runtime/plugin/game_plugin_api.hpp>`.
 
 - **Event-driven input callbacks** (`game_plugin_callbacks_t`): `key_event`, `mouse_button_event`, `mouse_move_event`, `mouse_wheel_event`, `focus_event`.
   - `input_action_e`: `pressed`, `released`, `repeated`.
@@ -85,7 +85,7 @@ Headers: `<sfg/core/input/input_common.hpp>`, `<sfg/core/runtime/world/world_scr
 
 ## 5. Level / World Loading (`world_t::load_level`)
 
-- Call `world.load_level(TO_SID("level_02"))` (from `<sfg/core/common/hashing.hpp>`).
+- Call `world.load_level(TO_SID("level_02"))` (from `<brc/core/common/hashing.hpp>`).
 - **Gotchas**:
   1. **Argument is the world asset's filename stem hash (`TO_SID("level_02")`), NOT its 64-bit resource GUID!**
   2. **Strictly deferred**: executes between frames after the current tick completes (stops render thread -> `end_play()` -> clears resources & world state -> loads the cooked world stream -> `begin_play()` -> resumes render thread). The current world remains valid for the rest of the tick.

@@ -1,33 +1,33 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
 
-#ifndef SFG_PARTICLE_VERTEX_HLSL
-#define SFG_PARTICLE_VERTEX_HLSL
+#ifndef BRC_PARTICLE_VERTEX_HLSL
+#define BRC_PARTICLE_VERTEX_HLSL
 
 #include "stock_renderer/sprite/particle_common.hlsl"
 
-#define SFG_PARTICLE_VELOCITY_MIN_LENGTH 0.05
+#define BRC_PARTICLE_VELOCITY_MIN_LENGTH 0.05
 
-struct sfg_particle_vs_output
+struct brc_particle_vs_output
 {
 	float4 pos : SV_POSITION;
 	float2 uv : TEXCOORD0;
@@ -37,7 +37,7 @@ struct sfg_particle_vs_output
 	nointerpolation uint entity_id : TEXCOORD3;
 	nointerpolation uint texture_index : TEXCOORD4;
 	nointerpolation uint is_linear_sample : TEXCOORD5;
-#ifdef SFG_PARTICLE_LIT
+#ifdef BRC_PARTICLE_LIT
 	float2 local_uv : TEXCOORD6;
 	float3 world_normal : TEXCOORD7;
 	float3 world_tangent : TEXCOORD8;
@@ -45,7 +45,7 @@ struct sfg_particle_vs_output
 #endif
 };
 
-sfg_particle_vs_output VSMain(uint vertex_id : SV_VertexID, uint instance_id : SV_InstanceID)
+brc_particle_vs_output VSMain(uint vertex_id : SV_VertexID, uint instance_id : SV_InstanceID)
 {
 	static const float2 positions[6] = {
 		float2(-0.5, -0.5),
@@ -64,14 +64,14 @@ sfg_particle_vs_output VSMain(uint vertex_id : SV_VertexID, uint instance_id : S
 		float2(1.0, 1.0)
 	};
 
-	sfg_gpu_scene scene = sfg_get_cbv<sfg_gpu_scene>(SFG_SCENE_CBV);
-	StructuredBuffer<sfg_gpu_view> views = sfg_get_ssbo<sfg_gpu_view>(scene.views_buffer);
-	StructuredBuffer<sfg_gpu_particle_emitter> emitters = sfg_get_ssbo<sfg_gpu_particle_emitter>(scene.particle_emitters_buffer);
-	StructuredBuffer<sfg_gpu_particle_instance> instances = sfg_get_ssbo<sfg_gpu_particle_instance>(scene.particle_instances_buffer);
+	brc_gpu_scene scene = brc_get_cbv<brc_gpu_scene>(BRC_SCENE_CBV);
+	StructuredBuffer<brc_gpu_view> views = brc_get_ssbo<brc_gpu_view>(scene.views_buffer);
+	StructuredBuffer<brc_gpu_particle_emitter> emitters = brc_get_ssbo<brc_gpu_particle_emitter>(scene.particle_emitters_buffer);
+	StructuredBuffer<brc_gpu_particle_instance> instances = brc_get_ssbo<brc_gpu_particle_instance>(scene.particle_instances_buffer);
 
-	sfg_gpu_view view_data = views[SFG_VIEW_INDEX];
-	sfg_gpu_particle_emitter emitter = emitters[SFG_DRAW_ID];
-	sfg_gpu_particle_instance instance = instances[emitter.particle_offset + instance_id];
+	brc_gpu_view view_data = views[BRC_VIEW_INDEX];
+	brc_gpu_particle_emitter emitter = emitters[BRC_DRAW_ID];
+	brc_gpu_particle_instance instance = instances[emitter.particle_offset + instance_id];
 
 	float rotation = radians(instance.rotation);
 	float particle_length = instance.size;
@@ -96,7 +96,7 @@ sfg_particle_vs_output VSMain(uint vertex_id : SV_VertexID, uint instance_id : S
 
 			float stretched_length = instance.size + sqrt(speed_squared) * emitter.velocity_stretch;
 			float foreshortening = saturate(length(cross(motion_direction, view_direction)));
-			particle_length = max(instance.size * SFG_PARTICLE_VELOCITY_MIN_LENGTH, stretched_length * foreshortening);
+			particle_length = max(instance.size * BRC_PARTICLE_VELOCITY_MIN_LENGTH, stretched_length * foreshortening);
 		}
 	}
 	else if (emitter.alignment == 2)
@@ -122,7 +122,7 @@ sfg_particle_vs_output VSMain(uint vertex_id : SV_VertexID, uint instance_id : S
 	local_position = float2(local_position.x * cosine - local_position.y * sine, local_position.x * sine + local_position.y * cosine);
 	float3 world_position = instance.position + axis_x * local_position.x + axis_y * local_position.y;
 
-	sfg_particle_vs_output OUT;
+	brc_particle_vs_output OUT;
 	OUT.pos = mul(view_data.view_proj, float4(world_position, 1.0));
 	OUT.uv = emitter.uv_start + uvs[vertex_id] * emitter.uv_size;
 	OUT.world_pos = world_position;
@@ -131,7 +131,7 @@ sfg_particle_vs_output VSMain(uint vertex_id : SV_VertexID, uint instance_id : S
 	OUT.entity_id = emitter.entity_id;
 	OUT.texture_index = emitter.texture_index;
 	OUT.is_linear_sample = emitter.is_linear_sample;
-#ifdef SFG_PARTICLE_LIT
+#ifdef BRC_PARTICLE_LIT
 	OUT.local_uv = uvs[vertex_id];
 	OUT.world_normal = normalize(cross(axis_x, axis_y));
 	OUT.world_tangent = normalize(axis_x * cosine + axis_y * sine);

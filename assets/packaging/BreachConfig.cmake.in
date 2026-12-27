@@ -1,0 +1,119 @@
+set(Breach_VERSION "@VERSION@")
+set(Breach_BUILD_ID "@BUILD_ID@")
+set(Breach_CONFIGURATION "@CONFIGURATION@")
+set(Breach_COMPILER_VERSION "@COMPILER_VERSION@")
+set(Breach_WINDOWS_SDK "@WINDOWS_SDK@")
+
+if(NOT WIN32 OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "@COMPILER_ID@")
+    message(FATAL_ERROR "This Breach SDK requires Windows and @COMPILER_ID@.")
+endif()
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL @POINTER_SIZE@ OR
+   NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "@ARCHITECTURE@")
+    message(FATAL_ERROR "This Breach SDK requires the @ARCHITECTURE@ architecture.")
+endif()
+if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS Breach_COMPILER_VERSION)
+    message(FATAL_ERROR "This Breach SDK requires MSVC @COMPILER_VERSION@ or newer.")
+endif()
+if(CMAKE_VS_PLATFORM_TOOLSET AND NOT CMAKE_VS_PLATFORM_TOOLSET STREQUAL "@TOOLSET@")
+    message(FATAL_ERROR "This Breach SDK requires the @TOOLSET@ platform toolset.")
+endif()
+
+if(CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_CONFIGURATION_TYPES "${Breach_CONFIGURATION};Packaged" CACHE STRING "Game configurations" FORCE)
+elseif(CMAKE_BUILD_TYPE AND NOT CMAKE_BUILD_TYPE STREQUAL Breach_CONFIGURATION AND NOT CMAKE_BUILD_TYPE STREQUAL "Packaged")
+    message(FATAL_ERROR "This Breach SDK supports ${Breach_CONFIGURATION} and Packaged game configurations.")
+elseif(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE "${Breach_CONFIGURATION}" CACHE STRING "SDK configuration" FORCE)
+endif()
+
+set(CMAKE_MSVC_RUNTIME_LIBRARY "@MSVC_RUNTIME@")
+set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT ProgramDatabase)
+set(CMAKE_CXX_FLAGS [==[@CXX_FLAGS@]==])
+set(CMAKE_CXX_FLAGS_@CONFIGURATION_UPPER@ [==[@CXX_CONFIG_FLAGS@]==])
+set(CMAKE_CXX_FLAGS_PACKAGED [==[@CXX_CONFIG_FLAGS@]==])
+set(CMAKE_SHARED_LINKER_FLAGS [==[@SHARED_LINKER_FLAGS@]==])
+set(CMAKE_SHARED_LINKER_FLAGS_@CONFIGURATION_UPPER@ [==[@SHARED_LINKER_CONFIG_FLAGS@]==])
+set(CMAKE_SHARED_LINKER_FLAGS_PACKAGED [==[@SHARED_LINKER_CONFIG_FLAGS@]==])
+set(CMAKE_EXE_LINKER_FLAGS [==[@EXE_LINKER_FLAGS@]==])
+set(CMAKE_EXE_LINKER_FLAGS_@CONFIGURATION_UPPER@ [==[@EXE_LINKER_CONFIG_FLAGS@]==])
+set(CMAKE_EXE_LINKER_FLAGS_PACKAGED [==[@EXE_LINKER_CONFIG_FLAGS@]==])
+
+foreach(_breach_output IN ITEMS RUNTIME ARCHIVE LIBRARY PDB)
+    if(CMAKE_${_breach_output}_OUTPUT_DIRECTORY)
+        set(CMAKE_${_breach_output}_OUTPUT_DIRECTORY_PACKAGED
+            "${CMAKE_${_breach_output}_OUTPUT_DIRECTORY}/Packaged/${Breach_CONFIGURATION}")
+    endif()
+endforeach()
+
+unset(_breach_output)
+get_filename_component(_breach_sdk_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+
+if(NOT TARGET Breach::core)
+    add_library(Breach::core SHARED IMPORTED)
+    set_target_properties(Breach::core PROPERTIES
+        IMPORTED_LOCATION "${_breach_sdk_root}/../../breach_core.dll"
+        IMPORTED_IMPLIB "${_breach_sdk_root}/lib/@CORE_LIBRARY@"
+        INTERFACE_COMPILE_FEATURES cxx_std_23
+        INTERFACE_INCLUDE_DIRECTORIES "@INCLUDE_DIRECTORIES@"
+        INTERFACE_COMPILE_DEFINITIONS "@DEFINITIONS@"
+        INTERFACE_COMPILE_OPTIONS "@OPTIONS@;/Zi;$<IF:$<CONFIG:Packaged>,/O2,/Od>;$<IF:$<CONFIG:Packaged>,/Ob2,/Ob0>"
+        INTERFACE_LINK_OPTIONS "/PDBALTPATH:$<TARGET_PDB_FILE_NAME:$<TARGET_PROPERTY:NAME>>;/DEBUG;/INCREMENTAL:NO;$<IF:$<CONFIG:Packaged>,/OPT:REF,/OPT:NOREF>;$<IF:$<CONFIG:Packaged>,/OPT:ICF,/OPT:NOICF>"
+        INTERFACE_LINK_LIBRARIES "@LIBRARIES@"
+    )
+endif()
+
+if(NOT TARGET Breach::editor)
+    add_library(Breach::editor SHARED IMPORTED)
+    set_target_properties(Breach::editor PROPERTIES
+        IMPORTED_LOCATION "${_breach_sdk_root}/../../breach_editor.dll"
+        IMPORTED_IMPLIB "${_breach_sdk_root}/lib/@EDITOR_LIBRARY@"
+        INTERFACE_COMPILE_DEFINITIONS BRC_EDITOR_SHARED
+        INTERFACE_LINK_LIBRARIES Breach::core
+    )
+endif()
+
+if(CMAKE_GENERATOR MATCHES "^Visual Studio ")
+    set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+
+    foreach(_breach_module IN ITEMS core editor)
+        if(NOT TARGET breach_${_breach_module})
+            file(GLOB_RECURSE _breach_sources CONFIGURE_DEPENDS
+                "${_breach_sdk_root}/include/brc/${_breach_module}/*.h"
+                "${_breach_sdk_root}/include/brc/${_breach_module}/*.hpp"
+                "${_breach_sdk_root}/include/brc/${_breach_module}/*.hxx"
+                "${_breach_sdk_root}/include/brc/${_breach_module}/*.inl"
+                "${_breach_sdk_root}/include/brc/${_breach_module}/*.ipp"
+                "${_breach_sdk_root}/include/brc/${_breach_module}/*.inc"
+                "${_breach_sdk_root}/include/brc/${_breach_module}/*.def"
+                "${_breach_sdk_root}/include/brc/${_breach_module}/*.c"
+                "${_breach_sdk_root}/include/brc/${_breach_module}/*.cc"
+                "${_breach_sdk_root}/include/brc/${_breach_module}/*.cpp"
+                "${_breach_sdk_root}/include/brc/${_breach_module}/*.cxx"
+            )
+            file(GLOB_RECURSE _breach_c_sources CONFIGURE_DEPENDS
+                "${_breach_sdk_root}/include/brc/${_breach_module}/*.c"
+            )
+            if(_breach_c_sources)
+                set_source_files_properties(${_breach_c_sources} PROPERTIES HEADER_FILE_ONLY TRUE)
+            endif()
+            add_library(breach_${_breach_module} STATIC EXCLUDE_FROM_ALL ${_breach_sources})
+            target_link_libraries(breach_${_breach_module} PRIVATE Breach::${_breach_module})
+            string(TOUPPER "${_breach_module}" _breach_module_upper)
+            target_compile_definitions(breach_${_breach_module} PRIVATE "BRC_${_breach_module_upper}_BUILDING")
+            source_group(TREE "${_breach_sdk_root}/include" PREFIX src FILES ${_breach_sources})
+            set_target_properties(breach_${_breach_module} PROPERTIES
+                FOLDER breach
+                LINKER_LANGUAGE CXX
+                EXCLUDE_FROM_DEFAULT_BUILD TRUE
+                NO_SYSTEM_FROM_IMPORTED TRUE
+            )
+        endif()
+    endforeach()
+
+    unset(_breach_c_sources)
+    unset(_breach_module_upper)
+    unset(_breach_sources)
+    unset(_breach_module)
+endif()
+
+unset(_breach_sdk_root)

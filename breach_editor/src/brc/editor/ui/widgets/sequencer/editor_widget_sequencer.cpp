@@ -1,0 +1,4359 @@
+/*
+This file is a part of breach_engine: https://github.com/inanevin/breach
+Copyright [2025-] Inan Evin
+
+Breach is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, version 3 of the License.
+
+Breach is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
+
+As an additional permission under section 7 of GPLv3, the copyright
+holders grant the Breach Game Linking Exception, version 1.0,
+in GAME-LINKING-EXCEPTION.md.
+
+*/
+
+#include "editor/ui/widgets/sequencer/editor_widget_sequencer.hpp"
+#include "editor/assets/editor_asset_descriptions.hpp"
+#include "editor/assets/editor_asset_manager.hpp"
+#include "editor/editor_world_controller.hpp"
+#include "editor/ui/editor_action_menu_controller.hpp"
+#include "editor/ui/editor_payload_controller.hpp"
+#include "editor/ui/editor_popup_controller.hpp"
+#include "editor/ui/editor_text_rasterization.hpp"
+#include "editor/ui/editor_tooltip_controller.hpp"
+#include "editor/ui/panels/editor_theme.hpp"
+#include "editor/ui/widgets/editor_widgets_dividers.hpp"
+#include "editor/ui/widgets/editor_widgets_icons.hpp"
+#include "editor/ui/widgets/editor_widgets_misc.hpp"
+#include "editor/world/editor_world.hpp"
+#include "editor/world/editor_world_edit_context.hpp"
+
+#include <brc/core/common/hashing.hpp>
+#include <brc/core/data/frame_vector.hpp>
+#include <brc/core/io/assert.hpp>
+#include <brc/core/io/file_system.hpp>
+#include <brc/core/io/log.hpp>
+#include <brc/core/math/color.hpp>
+#include <brc/core/math/mat4x3.hpp>
+#include <brc/core/math/math.hpp>
+#include <brc/core/math/quat.hpp>
+#include <brc/core/math/vec2f.hpp>
+#include <brc/core/math/vec3f.hpp>
+#include <brc/core/memory/memory.hpp>
+#include <brc/core/reflection/reflection_registry.hpp>
+#include <brc/core/runtime/resources/animation.hpp>
+#include <brc/core/runtime/resources/resource_manager.hpp>
+#include <brc/core/runtime/ui/ui_context.hpp>
+#include <brc/core/runtime/world/ecs.hpp>
+#include <brc/core/runtime/world/engine_components.hpp>
+#include <brc/core/runtime/world/system_components.hpp>
+#include <brc/core/runtime/world/world.hpp>
+#include <brc/core/vendor/nhlohmann/json.hpp>
+
+namespace brc
+{
+#define SEQUENCER_TIMELINE_PADDING			14.0f
+#define SEQUENCER_MIN_PIXELS_PER_SEC		24.0f
+#define SEQUENCER_MAX_PIXELS_PER_SEC		600.0f
+#define SEQUENCER_KEY_TIME_EPS				0.005f
+#define SEQUENCER_SPLIT_MIN_RATIO			0.16f
+#define SEQUENCER_SPLIT_MAX_RATIO			0.52f
+#define SEQUENCER_INSPECTOR_SPLIT_MIN_RATIO 0.14f
+#define SEQUENCER_INSPECTOR_SPLIT_MAX_RATIO 0.40f
+#define SEQUENCER_SPLIT_THICKNESS_MULT		2.0f
+
+	void editor_widget_sequencer_t::init(ui::ui_context_t& ui, ui::widget_id_t parent)
+	{
+		_ui = &ui;
+
+		ui::layout_tree_t&	  tree	= ui.get_tree();
+		ui::paint_layer_t&	  paint = ui.get_paint();
+		const editor_theme_t& theme = editor_theme_t::get();
+
+		_root = ui.allocate_widget();
+		ui.set_widget_debug_name(_root, "sequencer_root");
+		tree.attach(parent, _root);
+
+		ui::layout_in_t& root_in = tree.in(_root);
+		root_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
+		root_in.size_mode_y		 = ui::axis_mode_e::fill;
+		root_in.size_value		 = {1.0f, 1.0f};
+		root_in.flow			 = ui::flow_e::column;
+		root_in.child_spacing	 = 0.0f;
+		root_in.child_clip_mode	 = ui::clip_mode_e::cpu_rect;
+		paint.set_rect(_root, {.fill_color_a = theme.color_frame, .fill_color_b = theme.color_frame});
+
+		// top toolbar bar
+		_toolbar = ui.allocate_widget();
+		ui.set_widget_debug_name(_toolbar, "sequencer_toolbar");
+		tree.attach(_root, _toolbar);
+
+		ui::layout_in_t& tb_in = tree.in(_toolbar);
+		tb_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
+		tb_in.size_mode_y	   = ui::axis_mode_e::fixed;
+		tb_in.size_value	   = {1.0f, theme.action_button_height + theme.margin_vertical * 2.0f};
+		tb_in.flow			   = ui::flow_e::none;
+		tb_in.child_margins	   = {0.0f, theme.margin_horizontal, 0.0f, theme.margin_horizontal};
+		paint.set_rect(_toolbar, {.fill_color_a = theme.color_frame_light, .fill_color_b = theme.color_frame_light});
+
+		// left group: sequence selector + add selected entity
+		const ui::widget_id_t left_group = ui.allocate_widget();
+		ui.set_widget_debug_name(left_group, "sequencer_toolbar_left");
+		tree.attach(_toolbar, left_group);
+
+		ui::layout_in_t& left_g_in = tree.in(left_group);
+		left_g_in.pos_mode_x	   = ui::pos_mode_e::relative_in_parent;
+		left_g_in.pos_value.x	   = 0.0f;
+		left_g_in.anchor_x		   = ui::anchor_e::start;
+		left_g_in.size_mode_x	   = ui::axis_mode_e::sum_children;
+		left_g_in.size_mode_y	   = ui::axis_mode_e::parent_relative;
+		left_g_in.size_value	   = {0.0f, 1.0f};
+		left_g_in.flow			   = ui::flow_e::row;
+		left_g_in.child_spacing	   = theme.item_spacing;
+
+		_player_dropdown.init(ui,
+							  left_group,
+							  {
+								  .title		   = "No Sequence",
+								  .selected		   = on_player_selected,
+								  .pressed		   = on_player_pressed,
+								  .build_title	   = on_player_build_title,
+								  .on_open		   = on_player_dropdown_open,
+								  .user_data	   = this,
+								  .title_user_data = this,
+								  .width		   = editor_dropdown_width_e::fixed,
+								  .pos_y		   = editor_dropdown_pos_y_e::center,
+								  .fixed_width	   = 170.0f,
+								  .clip_title	   = true,
+							  });
+
+		_add_entity_button.init(ui,
+								left_group,
+								{
+									.text	= "+ Selected",
+									.width	= {.mode = editor_widget_width_e::fixed, .value = 78.0f},
+									.height = theme.action_button_height,
+									.style	= editor_widget_button_style_e::normal,
+								});
+
+		tree.in(_add_entity_button.get_root()).pos_mode_y  = ui::pos_mode_e::relative_in_parent;
+		tree.in(_add_entity_button.get_root()).pos_value.y = 0.5f;
+		tree.in(_add_entity_button.get_root()).anchor_y	   = ui::anchor_e::center;
+		ui.get_input().set_listener(_add_entity_button.get_root(), {.on_click = on_add_selected_entity_clicked, .user_data = this});
+
+		// center group: transport + loop + snap + REC (pinned to exact horizontal center)
+		const ui::widget_id_t center_group = ui.allocate_widget();
+		ui.set_widget_debug_name(center_group, "sequencer_toolbar_center");
+		tree.attach(_toolbar, center_group);
+
+		ui::layout_in_t& center_g_in = tree.in(center_group);
+		center_g_in.pos_mode_x		 = ui::pos_mode_e::relative_in_parent;
+		center_g_in.pos_value.x		 = 0.5f;
+		center_g_in.anchor_x		 = ui::anchor_e::center;
+		center_g_in.size_mode_x		 = ui::axis_mode_e::sum_children;
+		center_g_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
+		center_g_in.size_value		 = {0.0f, 1.0f};
+		center_g_in.flow			 = ui::flow_e::row;
+		center_g_in.child_spacing	 = theme.item_spacing * 0.5f;
+
+		_jump_start_button.init(ui,
+								center_group,
+								{
+									.icon		= ICON_RESET,
+									.tooltip	= "Jump To Start",
+									.on_clicked = on_jump_start_clicked,
+									.user_data	= this,
+									.size		= theme.action_button_height,
+									.icon_size	= theme.icon_default_px_size,
+									.style		= editor_icon_button_style_e::toolbar,
+								});
+
+		_prev_key_button.init(ui,
+							  center_group,
+							  {
+								  .icon		  = ICON_DD_LEFT,
+								  .tooltip	  = "Previous Keyframe",
+								  .on_clicked = on_prev_key_clicked,
+								  .user_data  = this,
+								  .size		  = theme.action_button_height,
+								  .icon_size  = theme.icon_default_px_size,
+								  .style	  = editor_icon_button_style_e::toolbar,
+							  });
+
+		_play_button.init(ui,
+						  center_group,
+						  {
+							  .icon			  = ICON_PLAY,
+							  .toggled_icon	  = ICON_PAUSE,
+							  .tooltip		  = "Play / Pause (Space)",
+							  .on_clicked	  = on_play_toggled,
+							  .user_data	  = this,
+							  .size			  = theme.action_button_height,
+							  .icon_size	  = theme.icon_default_px_size,
+							  .style		  = editor_icon_button_style_e::toolbar_accent,
+							  .toggle_enabled = true,
+						  });
+
+		_next_key_button.init(ui,
+							  center_group,
+							  {
+								  .icon		  = ICON_DD_RIGHT,
+								  .tooltip	  = "Next Keyframe",
+								  .on_clicked = on_next_key_clicked,
+								  .user_data  = this,
+								  .size		  = theme.action_button_height,
+								  .icon_size  = theme.icon_default_px_size,
+								  .style	  = editor_icon_button_style_e::toolbar,
+							  });
+
+		_loop_button.init(ui,
+						  center_group,
+						  {
+							  .icon			  = ICON_ROTATE,
+							  .toggled_icon	  = ICON_ROTATE,
+							  .tooltip		  = "Loop Playback",
+							  .on_clicked	  = on_loop_toggled,
+							  .user_data	  = this,
+							  .size			  = theme.action_button_height,
+							  .icon_size	  = theme.icon_default_px_size,
+							  .style		  = editor_icon_button_style_e::rail_toggle,
+							  .toggle_enabled = true,
+							  .toggled		  = true,
+						  });
+
+		_snap_button.init(ui,
+						  center_group,
+						  {
+							  .icon			  = ICON_MAGNET,
+							  .toggled_icon	  = ICON_MAGNET,
+							  .tooltip		  = "Snap To FPS",
+							  .on_clicked	  = on_snap_toggled,
+							  .user_data	  = this,
+							  .size			  = theme.action_button_height,
+							  .icon_size	  = theme.icon_default_px_size,
+							  .style		  = editor_icon_button_style_e::rail_toggle,
+							  .toggle_enabled = true,
+							  .toggled		  = true,
+						  });
+
+		_auto_key_button.init(ui,
+							  center_group,
+							  {
+								  .frame_color			 = theme.color_panel,
+								  .outline_color		 = theme.color_outline_light,
+								  .toggled_frame_color	 = theme.color_accent_err,
+								  .toggled_outline_color = theme.color_accent_err_light,
+								  .hover_color			 = theme.color_panel_light,
+								  .toggled_hover_color	 = theme.color_accent_err_light,
+								  .press_color			 = theme.color_accent_err,
+								  .icon_color			 = theme.color_accent_err_light,
+								  .toggled_icon_color	 = theme.color_text0,
+								  .icon					 = ICON_FILLED_CIRCLE,
+								  .toggled_icon			 = ICON_FILLED_CIRCLE,
+								  .tooltip				 = "Auto-Key (REC)",
+								  .on_clicked			 = on_auto_key_toggled,
+								  .user_data			 = this,
+								  .size					 = theme.action_button_height,
+								  .icon_size			 = theme.text_small_px_size,
+								  .rounding				 = theme.item_rounding,
+								  .style				 = editor_icon_button_style_e::custom,
+								  .toggle_enabled		 = true,
+								  .toggled				 = false,
+							  });
+
+		// right group: fixed-width timecode / frame / fps labels separated by vertical dividers, pilot cam, zoom
+		const ui::widget_id_t right_group = ui.allocate_widget();
+		ui.set_widget_debug_name(right_group, "sequencer_toolbar_right");
+		tree.attach(_toolbar, right_group);
+
+		ui::layout_in_t& right_g_in = tree.in(right_group);
+		right_g_in.pos_mode_x		= ui::pos_mode_e::relative_in_parent;
+		right_g_in.pos_value.x		= 1.0f;
+		right_g_in.anchor_x			= ui::anchor_e::end;
+		right_g_in.size_mode_x		= ui::axis_mode_e::sum_children;
+		right_g_in.size_mode_y		= ui::axis_mode_e::parent_relative;
+		right_g_in.size_value		= {0.0f, 1.0f};
+		right_g_in.flow				= ui::flow_e::row;
+		right_g_in.child_spacing	= theme.item_spacing;
+
+		const auto make_fixed_label_slot = [&](const char* slot_name, f32 width, ui::widget_id_t& out_label, const char* label_name) {
+			const ui::widget_id_t slot = ui.allocate_widget();
+			ui.set_widget_debug_name(slot, slot_name);
+			tree.attach(right_group, slot);
+
+			ui::layout_in_t& slot_in = tree.in(slot);
+			slot_in.size_mode_x		 = ui::axis_mode_e::fixed;
+			slot_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
+			slot_in.size_value		 = {width, 1.0f};
+
+			out_label = ui.allocate_widget();
+			ui.set_widget_debug_name(out_label, label_name);
+			tree.attach(slot, out_label);
+
+			ui::layout_in_t& lbl_in = tree.in(out_label);
+			lbl_in.pos_mode_x		= ui::pos_mode_e::relative_in_parent;
+			lbl_in.pos_mode_y		= ui::pos_mode_e::relative_in_parent;
+			lbl_in.pos_value		= {0.5f, 0.5f};
+			lbl_in.anchor_x			= ui::anchor_e::center;
+			lbl_in.anchor_y			= ui::anchor_e::center;
+		};
+
+		make_fixed_label_slot("sequencer_timecode_slot", 96.0f, _timecode_label, "sequencer_timecode_label");
+		tree.in(_timecode_label).flags |= ui::wf_input;
+		paint.set_hover_color(_timecode_label, theme.color_accent1_light);
+		ui.get_input().set_listener(_timecode_label, {.on_click = on_duration_label_clicked, .user_data = this});
+
+		editor_dividers_t::add_rail_divider(ui, right_group, "sequencer_tc_div_0");
+
+		make_fixed_label_slot("sequencer_frame_slot", 42.0f, _frame_label, "sequencer_frame_label");
+
+		editor_dividers_t::add_rail_divider(ui, right_group, "sequencer_tc_div_1");
+
+		make_fixed_label_slot("sequencer_fps_slot", 46.0f, _fps_label, "sequencer_fps_label");
+		tree.in(_fps_label).flags |= ui::wf_input;
+		paint.set_hover_color(_fps_label, theme.color_accent1_light);
+		ui.get_input().set_listener(_fps_label, {.on_click = on_fps_label_clicked, .user_data = this});
+
+		editor_dividers_t::add_rail_divider(ui, right_group, "sequencer_tc_div_2");
+
+		_pilot_cam_button.init(ui,
+							   right_group,
+							   {
+								   .icon		   = ICON_CAMERA,
+								   .toggled_icon   = ICON_CAMERA,
+								   .tooltip		   = "Preview Cam (Lock Viewport to Sequence Camera)",
+								   .on_clicked	   = on_pilot_cam_toggled,
+								   .user_data	   = this,
+								   .size		   = theme.action_button_height,
+								   .icon_size	   = theme.icon_default_px_size,
+								   .style		   = editor_icon_button_style_e::rail_toggle,
+								   .toggle_enabled = true,
+								   .toggled		   = false,
+							   });
+
+		_zoom_out_button.init(ui,
+							  right_group,
+							  {
+								  .icon		  = ICON_MINUS,
+								  .tooltip	  = "Zoom Out",
+								  .on_clicked = on_zoom_out_clicked,
+								  .user_data  = this,
+								  .size		  = theme.action_button_height,
+								  .icon_size  = theme.icon_default_px_size,
+								  .style	  = editor_icon_button_style_e::toolbar,
+							  });
+
+		_zoom_in_button.init(ui,
+							 right_group,
+							 {
+								 .icon		 = ICON_PLUS,
+								 .tooltip	 = "Zoom In",
+								 .on_clicked = on_zoom_in_clicked,
+								 .user_data	 = this,
+								 .size		 = theme.action_button_height,
+								 .icon_size	 = theme.icon_default_px_size,
+								 .style		 = editor_icon_button_style_e::toolbar,
+							 });
+
+		editor_dividers_t::add_rail_divider(ui, right_group, "sequencer_tc_div_3");
+
+		_inspector_toggle_button.init(ui,
+									  right_group,
+									  {
+										  .icon			  = ICON_SETTINGS,
+										  .toggled_icon	  = ICON_SETTINGS,
+										  .tooltip		  = "Toggle Sequencer Inspector",
+										  .on_clicked	  = on_inspector_toggled,
+										  .user_data	  = this,
+										  .size			  = theme.action_button_height,
+										  .icon_size	  = theme.icon_default_px_size,
+										  .style		  = editor_icon_button_style_e::rail_toggle,
+										  .toggle_enabled = true,
+										  .toggled		  = _inspector_visible,
+									  });
+
+		editor_dividers_t::add_divider_hor(ui, _root, theme.divider_thickness, theme.color_divider_dark, theme.color_divider_dark, ui::vg_gradient_e::none);
+
+		// body split: left track hierarchy + right dopesheet
+		_body = ui.allocate_widget();
+		ui.set_widget_debug_name(_body, "sequencer_body");
+		tree.attach(_root, _body);
+
+		ui::layout_in_t& body_in = tree.in(_body);
+		body_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
+		body_in.size_mode_y		 = ui::axis_mode_e::fill;
+		body_in.size_value		 = {1.0f, 1.0f};
+		body_in.flow			 = ui::flow_e::row;
+		body_in.child_spacing	 = 0.0f;
+
+		_left_pane = ui.allocate_widget();
+		ui.set_widget_debug_name(_left_pane, "sequencer_left_pane");
+		tree.attach(_body, _left_pane);
+
+		ui::layout_in_t& lp_in = tree.in(_left_pane);
+		lp_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
+		lp_in.size_mode_y	   = ui::axis_mode_e::parent_relative;
+		lp_in.size_value	   = {_split_ratio, 1.0f};
+		lp_in.flow			   = ui::flow_e::column;
+		lp_in.child_spacing	   = 0.0f;
+		lp_in.child_clip_mode  = ui::clip_mode_e::cpu_rect;
+
+		_left_header = ui.allocate_widget();
+		ui.set_widget_debug_name(_left_header, "sequencer_left_header");
+		tree.attach(_left_pane, _left_header);
+
+		ui::layout_in_t& lh_in = tree.in(_left_header);
+		lh_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
+		lh_in.size_mode_y	   = ui::axis_mode_e::fixed;
+		lh_in.size_value	   = {1.0f, theme.action_button_height};
+		lh_in.flow			   = ui::flow_e::row;
+		lh_in.child_spacing	   = theme.item_spacing * 0.5f;
+		lh_in.child_margins	   = {2.0f, theme.margin_horizontal * 0.5f, 2.0f, theme.margin_horizontal * 0.5f};
+		paint.set_rect(_left_header, {.fill_color_a = theme.color_frame_light, .fill_color_b = theme.color_frame_light});
+
+		u8* search_ptr = reinterpret_cast<u8*>(&_search_filter);
+		_search_input.init(ui,
+						   _left_header,
+						   {
+							   .field =
+								   {
+									   .fields = {.data = &search_ptr, .size = 1},
+									   .type   = editor_input_field_field_type_e::string,
+								   },
+							   .callbacks =
+								   {
+									   .edited	  = on_search_edited,
+									   .user_data = this,
+								   },
+							   .placeholder = "Filter slots / tracks...",
+						   });
+
+		tree.in(_search_input.get_root()).size_mode_x = ui::axis_mode_e::fill;
+		tree.in(_search_input.get_root()).size_mode_y = ui::axis_mode_e::parent_relative;
+		tree.in(_search_input.get_root()).size_value  = {1.0f, 1.0f};
+		tree.in(_search_input.get_root()).pos_mode_y  = ui::pos_mode_e::relative_in_parent;
+		tree.in(_search_input.get_root()).pos_value.y = 0.5f;
+		tree.in(_search_input.get_root()).anchor_y	  = ui::anchor_e::center;
+
+		_search_clear_btn = editor_icon_widgets_t::add_naked_icon_button(ui, _left_header, ICON_CROSS, theme.checkbox_size, theme.color_text2, theme.color_text0, theme.color_accent0_light, theme.color_text2);
+		ui.set_widget_debug_name(_search_clear_btn, "sequencer_search_clear_btn");
+		tree.in(_search_clear_btn).pos_mode_y  = ui::pos_mode_e::relative_in_parent;
+		tree.in(_search_clear_btn).pos_value.y = 0.5f;
+		tree.in(_search_clear_btn).anchor_y	   = ui::anchor_e::center;
+		tree.set_visible(_search_clear_btn, false);
+		ui.get_input().set_listener(_search_clear_btn, {.on_click = on_search_clear_clicked, .user_data = this});
+
+		editor_dividers_t::add_divider_hor(ui, _left_pane, theme.divider_thickness, theme.color_divider_dark, theme.color_divider_dark, ui::vg_gradient_e::none);
+
+		_left_body = ui.allocate_widget();
+		ui.set_widget_debug_name(_left_body, "sequencer_left_body");
+		tree.attach(_left_pane, _left_body);
+
+		ui::layout_in_t& lb_in = tree.in(_left_body);
+		lb_in.flags |= ui::wf_input | ui::wf_focusable | ui::wf_scroll_y;
+		lb_in.child_clip_mode = ui::clip_mode_e::scissor_rect;
+		lb_in.size_mode_x	  = ui::axis_mode_e::parent_relative;
+		lb_in.size_mode_y	  = ui::axis_mode_e::fill;
+		lb_in.size_value	  = {1.0f, 1.0f};
+		lb_in.flow			  = ui::flow_e::column;
+		lb_in.child_spacing	  = 0.0f;
+		paint.set_rect(_left_body, {.fill_color_a = theme.color_frame, .fill_color_b = theme.color_frame});
+		ui.get_input().set_listener(_left_body, {.on_key = on_timeline_key, .on_wheel = on_left_pane_wheel, .user_data = this});
+
+		_split_border.init(ui, _body, {.on_drag = on_split_drag, .user_data = this, .direction = editor_split_border_direction_e::horizontal});
+		tree.in(_split_border.get_root()).size_mode_x = ui::axis_mode_e::fixed;
+		tree.in(_split_border.get_root()).size_mode_y = ui::axis_mode_e::parent_relative;
+		tree.in(_split_border.get_root()).size_value  = {theme.border_thickness * SEQUENCER_SPLIT_THICKNESS_MULT, 1.0f};
+
+		_right_pane = ui.allocate_widget();
+		ui.set_widget_debug_name(_right_pane, "sequencer_right_pane");
+		tree.attach(_body, _right_pane);
+
+		ui::layout_in_t& rp_in = tree.in(_right_pane);
+		rp_in.size_mode_x	   = ui::axis_mode_e::fill;
+		rp_in.size_mode_y	   = ui::axis_mode_e::parent_relative;
+		rp_in.size_value	   = {1.0f, 1.0f};
+		rp_in.flow			   = ui::flow_e::column;
+		rp_in.child_spacing	   = 0.0f;
+		rp_in.child_clip_mode  = ui::clip_mode_e::cpu_rect;
+
+		_ruler = ui.allocate_widget();
+		ui.set_widget_debug_name(_ruler, "sequencer_ruler");
+		tree.attach(_right_pane, _ruler);
+
+		ui::layout_in_t& ruler_in = tree.in(_ruler);
+		ruler_in.flags |= ui::wf_input | ui::wf_focusable;
+		ruler_in.size_mode_x = ui::axis_mode_e::parent_relative;
+		ruler_in.size_mode_y = ui::axis_mode_e::fixed;
+		ruler_in.size_value	 = {1.0f, theme.action_button_height};
+		paint.set_custom(_ruler, draw_ruler, this);
+		ui.get_input().set_listener(_ruler,
+									{
+										.on_press	   = on_ruler_press,
+										.on_release	   = on_ruler_release,
+										.on_hover_exit = on_ruler_hover_exit,
+										.on_hover_move = on_ruler_hover_move,
+										.on_drag	   = on_ruler_drag,
+										.on_key		   = on_timeline_key,
+										.on_wheel	   = on_timeline_wheel,
+										.user_data	   = this,
+									});
+
+		editor_dividers_t::add_divider_hor(ui, _right_pane, theme.divider_thickness, theme.color_divider_dark, theme.color_divider_dark, ui::vg_gradient_e::none);
+
+		_right_body = ui.allocate_widget();
+		ui.set_widget_debug_name(_right_body, "sequencer_right_body");
+		tree.attach(_right_pane, _right_body);
+
+		ui::layout_in_t& rb_in = tree.in(_right_body);
+		rb_in.flags |= ui::wf_input | ui::wf_focusable | ui::wf_scroll_x | ui::wf_scroll_y;
+		rb_in.child_clip_mode = ui::clip_mode_e::scissor_rect;
+		rb_in.size_mode_x	  = ui::axis_mode_e::parent_relative;
+		rb_in.size_mode_y	  = ui::axis_mode_e::fill;
+		rb_in.size_value	  = {1.0f, 1.0f};
+		paint.set_rect(_right_body, {.fill_color_a = theme.color_frame, .fill_color_b = theme.color_frame});
+
+		_right_content = ui.allocate_widget();
+		ui.set_widget_debug_name(_right_content, "sequencer_right_content");
+		tree.attach(_right_body, _right_content);
+		tree.draw_order(_right_content) = tree.draw_order(_right_body) + 1;
+
+		ui::layout_in_t& rc_in = tree.in(_right_content);
+		rc_in.size_mode_x	   = ui::axis_mode_e::fixed;
+		rc_in.size_mode_y	   = ui::axis_mode_e::sum_children;
+		rc_in.size_value	   = {800.0f, 0.0f};
+		rc_in.flow			   = ui::flow_e::column;
+		rc_in.child_spacing	   = 0.0f;
+
+		_right_scrollbar.init(ui, {.target = _right_body, .axes = editor_scrollbar_axis_xy});
+
+		ui.get_input().set_listener(_right_body,
+									{
+										.on_press	= on_right_body_press,
+										.on_release = on_right_body_release,
+										.on_drag	= on_right_body_drag,
+										.on_key		= on_timeline_key,
+										.on_wheel	= on_timeline_wheel,
+										.user_data	= this,
+									});
+
+		// playhead vertical overlay sits cleanly above track lanes
+		_playhead_overlay = ui.allocate_widget();
+		ui.set_widget_debug_name(_playhead_overlay, "sequencer_playhead_overlay");
+		tree.attach(_right_body, _playhead_overlay);
+		tree.draw_order(_playhead_overlay) = tree.draw_order(_right_body) + 4;
+
+		ui::layout_in_t& ph_in = tree.in(_playhead_overlay);
+		ph_in.flags |= ui::wf_overlay;
+		ph_in.pos_mode_x  = ui::pos_mode_e::relative_in_parent;
+		ph_in.pos_mode_y  = ui::pos_mode_e::relative_in_parent;
+		ph_in.size_mode_x = ui::axis_mode_e::parent_relative;
+		ph_in.size_mode_y = ui::axis_mode_e::parent_relative;
+		ph_in.size_value  = {1.0f, 1.0f};
+		paint.set_custom(_playhead_overlay, draw_playhead_overlay, this);
+
+		_empty_label = ui.allocate_widget();
+		ui.set_widget_debug_name(_empty_label, "sequencer_empty_label");
+		tree.attach(_right_body, _empty_label);
+
+		ui::layout_in_t& empty_in = tree.in(_empty_label);
+		empty_in.flags |= ui::wf_overlay;
+		empty_in.pos_mode_x = ui::pos_mode_e::relative_in_parent;
+		empty_in.pos_mode_y = ui::pos_mode_e::relative_in_parent;
+		empty_in.pos_value	= {0.5f, 0.5f};
+		empty_in.anchor_x	= ui::anchor_e::center;
+		empty_in.anchor_y	= ui::anchor_e::center;
+		ui.set_widget_text(_empty_label, "Create a Sequence asset and assign it to a Sequence Player in this world.");
+
+		paint.set_text(_empty_label,
+					   ui.widget_text(_empty_label),
+					   ui.widget_text_len(_empty_label),
+					   {
+						   .font		= theme.font_default,
+						   .color		= theme.color_text2,
+						   .point_size	= theme.text_default_px_size,
+						   .raster_mode = editor_text_rasterization_t::get_rasterization_type(),
+					   });
+
+		// right inspector split border and pane
+		_inspector_split_border.init(ui, _body, {.on_drag = on_inspector_split_drag, .user_data = this, .direction = editor_split_border_direction_e::horizontal});
+		tree.in(_inspector_split_border.get_root()).size_mode_x = ui::axis_mode_e::fixed;
+		tree.in(_inspector_split_border.get_root()).size_mode_y = ui::axis_mode_e::parent_relative;
+		tree.in(_inspector_split_border.get_root()).size_value	= {theme.border_thickness * SEQUENCER_SPLIT_THICKNESS_MULT, 1.0f};
+
+		_inspector_pane = ui.allocate_widget();
+		ui.set_widget_debug_name(_inspector_pane, "sequencer_inspector_pane");
+		tree.attach(_body, _inspector_pane);
+
+		ui::layout_in_t& ip_in = tree.in(_inspector_pane);
+		ip_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
+		ip_in.size_mode_y	   = ui::axis_mode_e::parent_relative;
+		ip_in.size_value	   = {_inspector_split_ratio, 1.0f};
+		ip_in.flow			   = ui::flow_e::column;
+		ip_in.child_spacing	   = 0.0f;
+		ip_in.child_clip_mode  = ui::clip_mode_e::cpu_rect;
+
+		_inspector_header = ui.allocate_widget();
+		ui.set_widget_debug_name(_inspector_header, "sequencer_inspector_header");
+		tree.attach(_inspector_pane, _inspector_header);
+
+		ui::layout_in_t& ih_in = tree.in(_inspector_header);
+		ih_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
+		ih_in.size_mode_y	   = ui::axis_mode_e::fixed;
+		ih_in.size_value	   = {1.0f, theme.action_button_height};
+		ih_in.flow			   = ui::flow_e::row;
+		ih_in.child_margins	   = {0.0f, theme.margin_horizontal, 0.0f, theme.margin_horizontal};
+		paint.set_rect(_inspector_header, {.fill_color_a = theme.color_frame_light, .fill_color_b = theme.color_frame_light});
+
+		const ui::widget_id_t inspector_header_label = ui.allocate_widget();
+		tree.attach(_inspector_header, inspector_header_label);
+		tree.in(inspector_header_label).pos_mode_y	= ui::pos_mode_e::relative_in_parent;
+		tree.in(inspector_header_label).pos_value.y = 0.5f;
+		tree.in(inspector_header_label).anchor_y	= ui::anchor_e::center;
+		ui.set_widget_text(inspector_header_label, "Inspector");
+		paint.set_text(inspector_header_label,
+					   ui.widget_text(inspector_header_label),
+					   ui.widget_text_len(inspector_header_label),
+					   {
+						   .font		= theme.font_default,
+						   .color		= theme.color_text1,
+						   .point_size	= theme.text_default_px_size,
+						   .raster_mode = editor_text_rasterization_t::get_rasterization_type(),
+					   });
+
+		editor_dividers_t::add_divider_hor(ui, _inspector_pane, theme.divider_thickness, theme.color_divider_dark, theme.color_divider_dark, ui::vg_gradient_e::none);
+
+		_inspector_body = ui.allocate_widget();
+		ui.set_widget_debug_name(_inspector_body, "sequencer_inspector_body");
+		tree.attach(_inspector_pane, _inspector_body);
+
+		ui::layout_in_t& ib_in = tree.in(_inspector_body);
+		ib_in.flags |= ui::wf_scroll_y;
+		ib_in.child_clip_mode = ui::clip_mode_e::scissor_rect;
+		ib_in.size_mode_x	  = ui::axis_mode_e::parent_relative;
+		ib_in.size_mode_y	  = ui::axis_mode_e::fill;
+		ib_in.size_value	  = {1.0f, 1.0f};
+		ib_in.flow			  = ui::flow_e::column;
+		ib_in.child_spacing	  = 0.0f;
+		ib_in.child_margins	  = {0.0f, 0.0f, 0.0f, 0.0f};
+		paint.set_rect(_inspector_body, {.fill_color_a = theme.color_panel, .fill_color_b = theme.color_panel});
+
+		_inspector_empty_label = ui.allocate_widget();
+		ui.set_widget_debug_name(_inspector_empty_label, "sequencer_inspector_empty_label");
+		tree.attach(_inspector_body, _inspector_empty_label);
+
+		ui::layout_in_t& ie_in = tree.in(_inspector_empty_label);
+		ie_in.flags |= ui::wf_overlay;
+		ie_in.pos_mode_x = ui::pos_mode_e::relative_in_parent;
+		ie_in.pos_mode_y = ui::pos_mode_e::relative_in_parent;
+		ie_in.pos_value	 = {0.5f, 0.5f};
+		ie_in.anchor_x	 = ui::anchor_e::center;
+		ie_in.anchor_y	 = ui::anchor_e::center;
+		ui.set_widget_text(_inspector_empty_label, "nothing to show :/");
+		paint.set_text(_inspector_empty_label,
+					   ui.widget_text(_inspector_empty_label),
+					   ui.widget_text_len(_inspector_empty_label),
+					   {
+						   .font		= theme.font_default,
+						   .color		= theme.color_text2,
+						   .point_size	= theme.text_default_px_size,
+						   .raster_mode = editor_text_rasterization_t::get_rasterization_type(),
+					   });
+
+		const auto fit_inspector_control = [&](ui::widget_id_t ctrl_id) {
+			ui::layout_in_t& ctrl_in = tree.in(ctrl_id);
+			ctrl_in.size_mode_x		 = ui::axis_mode_e::fill;
+			ctrl_in.size_mode_y		 = ui::axis_mode_e::fixed;
+			ctrl_in.pos_mode_y		 = ui::pos_mode_e::relative_in_parent;
+			ctrl_in.anchor_y		 = ui::anchor_e::center;
+			ctrl_in.pos_value.y		 = 0.5f;
+			ctrl_in.size_value		 = {1.0f, theme.item_height};
+		};
+
+		// camera cut inspector section
+		_inspector_cut_section = ui.allocate_widget();
+		ui.set_widget_debug_name(_inspector_cut_section, "sequencer_inspector_cut_section");
+		tree.attach(_inspector_body, _inspector_cut_section);
+
+		ui::layout_in_t& cut_sec_in = tree.in(_inspector_cut_section);
+		cut_sec_in.size_mode_x		= ui::axis_mode_e::parent_relative;
+		cut_sec_in.size_mode_y		= ui::axis_mode_e::sum_children;
+		cut_sec_in.size_value		= {1.0f, 0.0f};
+		cut_sec_in.flow				= ui::flow_e::column;
+		cut_sec_in.child_spacing	= 0.0f;
+
+		const ui::widget_id_t cut_title_row = ui.allocate_widget();
+		tree.attach(_inspector_cut_section, cut_title_row);
+
+		ui::layout_in_t& cut_tr_in = tree.in(cut_title_row);
+		cut_tr_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
+		cut_tr_in.size_mode_y	   = ui::axis_mode_e::fixed;
+		cut_tr_in.size_value	   = {1.0f, theme.item_height};
+		cut_tr_in.child_margins	   = {0.0f, theme.margin_horizontal, 0.0f, theme.margin_horizontal};
+
+		_inspector_cut_title = ui.allocate_widget();
+		tree.attach(cut_title_row, _inspector_cut_title);
+		tree.in(_inspector_cut_title).pos_mode_y  = ui::pos_mode_e::relative_in_parent;
+		tree.in(_inspector_cut_title).pos_value.y = 0.5f;
+		tree.in(_inspector_cut_title).anchor_y	  = ui::anchor_e::center;
+		ui.set_widget_text(_inspector_cut_title, "Camera Cut");
+		paint.set_text(_inspector_cut_title,
+					   ui.widget_text(_inspector_cut_title),
+					   ui.widget_text_len(_inspector_cut_title),
+					   {
+						   .font		= theme.font_default,
+						   .color		= theme.color_accent1_light,
+						   .point_size	= theme.text_default_px_size,
+						   .raster_mode = editor_text_rasterization_t::get_rasterization_type(),
+					   });
+
+		editor_dividers_t::add_divider_hor(ui, _inspector_cut_section, theme.divider_thickness, theme.color_divider_dark, theme.color_divider_dark, ui::vg_gradient_e::none);
+
+		const editor_property_row_t cut_time_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_cut_section, "Time");
+		u8*							cut_time_ptr = reinterpret_cast<u8*>(&_inspector_cut_time_value);
+		editor_input_field_config_t cut_time_cfg = {};
+		cut_time_cfg.increment					 = 0.05f;
+		cut_time_cfg.min_value					 = 0.0f;
+		cut_time_cfg.max_value					 = 3600.0f;
+		cut_time_cfg.is_clamped					 = true;
+		cut_time_cfg.callbacks.edit_begin		 = on_inspector_edit_begin;
+		cut_time_cfg.callbacks.edited			 = on_inspector_cut_time_edited;
+		cut_time_cfg.callbacks.edit_submitted	 = on_inspector_cut_time_submitted;
+		cut_time_cfg.callbacks.user_data		 = this;
+
+		cut_time_cfg.field = {
+			.fields		= {.data = &cut_time_ptr, .size = 1},
+			.field_size = sizeof(f32),
+			.type		= editor_input_field_field_type_e::pod_number,
+		};
+
+		_inspector_cut_time_input.init(ui, cut_time_row.right, cut_time_cfg);
+		fit_inspector_control(_inspector_cut_time_input.get_root());
+
+		const editor_property_row_t cut_blend_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_cut_section, "Blend Duration");
+		u8*							cut_blend_ptr = reinterpret_cast<u8*>(&_inspector_cut_blend_dur_value);
+		editor_input_field_config_t cut_blend_cfg = {};
+		cut_blend_cfg.increment					  = 0.05f;
+		cut_blend_cfg.min_value					  = 0.0f;
+		cut_blend_cfg.max_value					  = 30.0f;
+		cut_blend_cfg.is_clamped				  = true;
+		cut_blend_cfg.callbacks.edit_begin		  = on_inspector_edit_begin;
+		cut_blend_cfg.callbacks.edited			  = on_inspector_cut_blend_dur_edited;
+		cut_blend_cfg.callbacks.edit_submitted	  = on_inspector_cut_blend_dur_submitted;
+		cut_blend_cfg.callbacks.user_data		  = this;
+
+		cut_blend_cfg.field = {
+			.fields		= {.data = &cut_blend_ptr, .size = 1},
+			.field_size = sizeof(f32),
+			.type		= editor_input_field_field_type_e::pod_number,
+		};
+
+		_inspector_cut_blend_dur_input.init(ui, cut_blend_row.right, cut_blend_cfg);
+		fit_inspector_control(_inspector_cut_blend_dur_input.get_root());
+
+		static constexpr editor_dropdown_item_t INSPECTOR_EASE_ITEMS[] = {
+			{.text = "Linear", .value = static_cast<u64>(sequence_ease_e::linear)},
+			{.text = "Step", .value = static_cast<u64>(sequence_ease_e::step)},
+			{.text = "Ease In Quad", .value = static_cast<u64>(sequence_ease_e::ease_in_quad)},
+			{.text = "Ease Out Quad", .value = static_cast<u64>(sequence_ease_e::ease_out_quad)},
+			{.text = "Ease In Out Quad", .value = static_cast<u64>(sequence_ease_e::ease_in_out_quad)},
+			{.text = "Ease In Cubic", .value = static_cast<u64>(sequence_ease_e::ease_in_cubic)},
+			{.text = "Ease Out Cubic", .value = static_cast<u64>(sequence_ease_e::ease_out_cubic)},
+			{.text = "Ease In Out Cubic", .value = static_cast<u64>(sequence_ease_e::ease_in_out_cubic)},
+			{.text = "Ease In Sine", .value = static_cast<u64>(sequence_ease_e::ease_in_sine)},
+			{.text = "Ease Out Sine", .value = static_cast<u64>(sequence_ease_e::ease_out_sine)},
+			{.text = "Ease In Out Sine", .value = static_cast<u64>(sequence_ease_e::ease_in_out_sine)},
+			{.text = "Ease In Expo", .value = static_cast<u64>(sequence_ease_e::ease_in_expo)},
+			{.text = "Ease Out Expo", .value = static_cast<u64>(sequence_ease_e::ease_out_expo)},
+			{.text = "Ease In Out Expo", .value = static_cast<u64>(sequence_ease_e::ease_in_out_expo)},
+			{.text = "Ease In Back", .value = static_cast<u64>(sequence_ease_e::ease_in_back)},
+			{.text = "Ease Out Back", .value = static_cast<u64>(sequence_ease_e::ease_out_back)},
+			{.text = "Ease In Out Back", .value = static_cast<u64>(sequence_ease_e::ease_in_out_back)},
+			{.text = "Ease Out Bounce", .value = static_cast<u64>(sequence_ease_e::ease_out_bounce)},
+		};
+
+		const editor_property_row_t cut_ease_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_cut_section, "Easing");
+		_inspector_cut_ease_dropdown.init(ui,
+										  cut_ease_row.right,
+										  {
+											  .items		   = INSPECTOR_EASE_ITEMS,
+											  .title		   = "Linear",
+											  .selected		   = on_inspector_cut_ease_selected,
+											  .pressed		   = on_inspector_cut_ease_pressed,
+											  .user_data	   = this,
+											  .title_user_data = this,
+											  .item_count	   = static_cast<u16>(std::size(INSPECTOR_EASE_ITEMS)),
+											  .width		   = editor_dropdown_width_e::parent_relative,
+											  .pos_y		   = editor_dropdown_pos_y_e::center,
+											  .clip_title	   = true,
+										  });
+
+		// event inspector section
+		_inspector_event_section = ui.allocate_widget();
+		ui.set_widget_debug_name(_inspector_event_section, "sequencer_inspector_event_section");
+		tree.attach(_inspector_body, _inspector_event_section);
+
+		ui::layout_in_t& ev_sec_in = tree.in(_inspector_event_section);
+		ev_sec_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
+		ev_sec_in.size_mode_y	   = ui::axis_mode_e::sum_children;
+		ev_sec_in.size_value	   = {1.0f, 0.0f};
+		ev_sec_in.flow			   = ui::flow_e::column;
+		ev_sec_in.child_spacing	   = 0.0f;
+
+		const ui::widget_id_t ev_title_row = ui.allocate_widget();
+		tree.attach(_inspector_event_section, ev_title_row);
+
+		ui::layout_in_t& ev_tr_in = tree.in(ev_title_row);
+		ev_tr_in.size_mode_x	  = ui::axis_mode_e::parent_relative;
+		ev_tr_in.size_mode_y	  = ui::axis_mode_e::fixed;
+		ev_tr_in.size_value		  = {1.0f, theme.item_height};
+		ev_tr_in.child_margins	  = {0.0f, theme.margin_horizontal, 0.0f, theme.margin_horizontal};
+
+		_inspector_event_title = ui.allocate_widget();
+		tree.attach(ev_title_row, _inspector_event_title);
+		tree.in(_inspector_event_title).pos_mode_y	= ui::pos_mode_e::relative_in_parent;
+		tree.in(_inspector_event_title).pos_value.y = 0.5f;
+		tree.in(_inspector_event_title).anchor_y	= ui::anchor_e::center;
+		ui.set_widget_text(_inspector_event_title, "Event");
+		paint.set_text(_inspector_event_title,
+					   ui.widget_text(_inspector_event_title),
+					   ui.widget_text_len(_inspector_event_title),
+					   {
+						   .font		= theme.font_default,
+						   .color		= theme.color_accent2,
+						   .point_size	= theme.text_default_px_size,
+						   .raster_mode = editor_text_rasterization_t::get_rasterization_type(),
+					   });
+
+		editor_dividers_t::add_divider_hor(ui, _inspector_event_section, theme.divider_thickness, theme.color_divider_dark, theme.color_divider_dark, ui::vg_gradient_e::none);
+
+		const editor_property_row_t ev_name_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_event_section, "Name");
+		u8*							ev_name_ptr = reinterpret_cast<u8*>(_inspector_event_name_buf);
+		editor_input_field_config_t ev_name_cfg = {};
+		ev_name_cfg.placeholder					= "Event Name";
+		ev_name_cfg.callbacks.edit_begin		= on_inspector_edit_begin;
+		ev_name_cfg.callbacks.edit_submitted	= on_inspector_event_name_submitted;
+		ev_name_cfg.callbacks.user_data			= this;
+		ev_name_cfg.field						= {
+			.fields		= {.data = &ev_name_ptr, .size = 1},
+			.field_size = sizeof(_inspector_event_name_buf),
+			.type		= editor_input_field_field_type_e::char_array,
+		};
+
+		_inspector_event_name_input.init(ui, ev_name_row.right, ev_name_cfg);
+		fit_inspector_control(_inspector_event_name_input.get_root());
+
+		const editor_property_row_t ev_time_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_event_section, "Time");
+		u8*							ev_time_ptr = reinterpret_cast<u8*>(&_inspector_event_time_value);
+		editor_input_field_config_t ev_time_cfg = {};
+		ev_time_cfg.increment					= 0.05f;
+		ev_time_cfg.min_value					= 0.0f;
+		ev_time_cfg.max_value					= 3600.0f;
+		ev_time_cfg.is_clamped					= true;
+		ev_time_cfg.callbacks.edit_begin		= on_inspector_edit_begin;
+		ev_time_cfg.callbacks.edited			= on_inspector_event_time_edited;
+		ev_time_cfg.callbacks.edit_submitted	= on_inspector_event_time_submitted;
+		ev_time_cfg.callbacks.user_data			= this;
+		ev_time_cfg.field						= {
+			.fields		= {.data = &ev_time_ptr, .size = 1},
+			.field_size = sizeof(f32),
+			.type		= editor_input_field_field_type_e::pod_number,
+		};
+
+		_inspector_event_time_input.init(ui, ev_time_row.right, ev_time_cfg);
+		fit_inspector_control(_inspector_event_time_input.get_root());
+
+		static constexpr editor_dropdown_item_t INSPECTOR_EVENT_PARAM_ITEMS[] = {
+			{.text = "None", .value = static_cast<u64>(sequence_event_param_type_e::none)},
+			{.text = "Bool", .value = static_cast<u64>(sequence_event_param_type_e::boolean)},
+			{.text = "Float", .value = static_cast<u64>(sequence_event_param_type_e::f32)},
+			{.text = "UInt", .value = static_cast<u64>(sequence_event_param_type_e::u32)},
+			{.text = "String", .value = static_cast<u64>(sequence_event_param_type_e::string)},
+		};
+
+		const editor_property_row_t ev_param_type_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_event_section, "Param Type");
+		_inspector_event_param_type_dropdown.init(ui,
+												  ev_param_type_row.right,
+												  {
+													  .items		   = INSPECTOR_EVENT_PARAM_ITEMS,
+													  .title		   = "None",
+													  .selected		   = on_inspector_event_param_type_selected,
+													  .pressed		   = on_inspector_event_param_type_pressed,
+													  .user_data	   = this,
+													  .title_user_data = this,
+													  .item_count	   = static_cast<u16>(std::size(INSPECTOR_EVENT_PARAM_ITEMS)),
+													  .width		   = editor_dropdown_width_e::parent_relative,
+													  .pos_y		   = editor_dropdown_pos_y_e::center,
+													  .clip_title	   = true,
+												  });
+
+		const editor_property_row_t ev_param_bool_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_event_section, "Value");
+		_inspector_event_param_bool_row				  = ev_param_bool_row.row;
+		u8* ev_bool_ptr								  = &_inspector_event_param_bool_value;
+		_inspector_event_param_bool_checkbox.init(ui,
+												  ev_param_bool_row.right,
+												  {
+													  .field = {.fields = {.data = &ev_bool_ptr, .size = 1}, .field_size = sizeof(u8)},
+													  .callbacks =
+														  {
+															  .edit_begin	  = on_inspector_edit_begin,
+															  .edit_submitted = on_inspector_event_param_bool_submitted,
+															  .user_data	  = this,
+														  },
+												  });
+
+		tree.in(_inspector_event_param_bool_checkbox.get_root()).pos_mode_y	 = ui::pos_mode_e::relative_in_parent;
+		tree.in(_inspector_event_param_bool_checkbox.get_root()).anchor_y	 = ui::anchor_e::center;
+		tree.in(_inspector_event_param_bool_checkbox.get_root()).pos_value.y = 0.5f;
+
+		const editor_property_row_t ev_param_f32_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_event_section, "Value");
+		_inspector_event_param_f32_row				 = ev_param_f32_row.row;
+		u8*							ev_f32_ptr		 = reinterpret_cast<u8*>(&_inspector_event_param_f32_value);
+		editor_input_field_config_t ev_f32_cfg		 = {};
+		ev_f32_cfg.increment						 = 0.1f;
+		ev_f32_cfg.callbacks.edit_begin				 = on_inspector_edit_begin;
+		ev_f32_cfg.callbacks.edited					 = on_inspector_event_param_f32_edited;
+		ev_f32_cfg.callbacks.edit_submitted			 = on_inspector_event_param_f32_submitted;
+		ev_f32_cfg.callbacks.user_data				 = this;
+
+		ev_f32_cfg.field = {
+			.fields		= {.data = &ev_f32_ptr, .size = 1},
+			.field_size = sizeof(f32),
+			.type		= editor_input_field_field_type_e::pod_number,
+		};
+
+		_inspector_event_param_f32_input.init(ui, ev_param_f32_row.right, ev_f32_cfg);
+		fit_inspector_control(_inspector_event_param_f32_input.get_root());
+
+		const editor_property_row_t ev_param_u32_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_event_section, "Value");
+		_inspector_event_param_u32_row				 = ev_param_u32_row.row;
+		u8*							ev_u32_ptr		 = reinterpret_cast<u8*>(&_inspector_event_param_u32_value);
+		editor_input_field_config_t ev_u32_cfg		 = {};
+		ev_u32_cfg.increment						 = 1.0f;
+		ev_u32_cfg.min_value						 = 0.0f;
+		ev_u32_cfg.max_value						 = 1000000000.0f;
+		ev_u32_cfg.is_integer						 = true;
+		ev_u32_cfg.is_clamped						 = true;
+		ev_u32_cfg.callbacks.edit_begin				 = on_inspector_edit_begin;
+		ev_u32_cfg.callbacks.edited					 = on_inspector_event_param_u32_edited;
+		ev_u32_cfg.callbacks.edit_submitted			 = on_inspector_event_param_u32_submitted;
+		ev_u32_cfg.callbacks.user_data				 = this;
+
+		ev_u32_cfg.field = {
+			.fields		= {.data = &ev_u32_ptr, .size = 1},
+			.field_size = sizeof(u32),
+			.type		= editor_input_field_field_type_e::pod_number,
+		};
+
+		_inspector_event_param_u32_input.init(ui, ev_param_u32_row.right, ev_u32_cfg);
+		fit_inspector_control(_inspector_event_param_u32_input.get_root());
+
+		const editor_property_row_t ev_param_str_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_event_section, "Value");
+		_inspector_event_param_str_row				 = ev_param_str_row.row;
+		u8*							ev_str_ptr		 = reinterpret_cast<u8*>(_inspector_event_param_str_buf);
+		editor_input_field_config_t ev_str_cfg		 = {};
+		ev_str_cfg.placeholder						 = "String Value";
+		ev_str_cfg.callbacks.edit_begin				 = on_inspector_edit_begin;
+		ev_str_cfg.callbacks.edit_submitted			 = on_inspector_event_param_str_submitted;
+		ev_str_cfg.callbacks.user_data				 = this;
+
+		ev_str_cfg.field = {
+			.fields		= {.data = &ev_str_ptr, .size = 1},
+			.field_size = sizeof(_inspector_event_param_str_buf),
+			.type		= editor_input_field_field_type_e::char_array,
+		};
+
+		_inspector_event_param_str_input.init(ui, ev_param_str_row.right, ev_str_cfg);
+		fit_inspector_control(_inspector_event_param_str_input.get_root());
+
+		// animation clip inspector section
+		_inspector_anim_section = ui.allocate_widget();
+		ui.set_widget_debug_name(_inspector_anim_section, "sequencer_inspector_anim_section");
+		tree.attach(_inspector_body, _inspector_anim_section);
+
+		ui::layout_in_t& anim_sec_in = tree.in(_inspector_anim_section);
+		anim_sec_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
+		anim_sec_in.size_mode_y		 = ui::axis_mode_e::sum_children;
+		anim_sec_in.size_value		 = {1.0f, 0.0f};
+		anim_sec_in.flow			 = ui::flow_e::column;
+		anim_sec_in.child_spacing	 = 0.0f;
+
+		const ui::widget_id_t anim_title_row = ui.allocate_widget();
+		tree.attach(_inspector_anim_section, anim_title_row);
+
+		ui::layout_in_t& anim_tr_in = tree.in(anim_title_row);
+		anim_tr_in.size_mode_x		= ui::axis_mode_e::parent_relative;
+		anim_tr_in.size_mode_y		= ui::axis_mode_e::fixed;
+		anim_tr_in.size_value		= {1.0f, theme.item_height};
+		anim_tr_in.child_margins	= {0.0f, theme.margin_horizontal, 0.0f, theme.margin_horizontal};
+
+		_inspector_anim_title = ui.allocate_widget();
+		tree.attach(anim_title_row, _inspector_anim_title);
+		tree.in(_inspector_anim_title).pos_mode_y  = ui::pos_mode_e::relative_in_parent;
+		tree.in(_inspector_anim_title).pos_value.y = 0.5f;
+		tree.in(_inspector_anim_title).anchor_y	   = ui::anchor_e::center;
+		ui.set_widget_text(_inspector_anim_title, "Animation Clip");
+		paint.set_text(_inspector_anim_title,
+					   ui.widget_text(_inspector_anim_title),
+					   ui.widget_text_len(_inspector_anim_title),
+					   {
+						   .font		= theme.font_default,
+						   .color		= theme.color_accent0_light,
+						   .point_size	= theme.text_default_px_size,
+						   .raster_mode = editor_text_rasterization_t::get_rasterization_type(),
+					   });
+
+		editor_dividers_t::add_divider_hor(ui, _inspector_anim_section, theme.divider_thickness, theme.color_divider_dark, theme.color_divider_dark, ui::vg_gradient_e::none);
+
+		const editor_property_row_t anim_ref_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_anim_section, "Animation");
+		u64*						anim_ref_ptr = &_inspector_anim_resource_value;
+		_inspector_anim_ref.init(ui,
+								 anim_ref_row.right,
+								 {
+									 .callbacks =
+										 {
+											 .edit_begin	 = on_inspector_edit_begin,
+											 .edit_submitted = on_inspector_anim_ref_submitted,
+											 .user_data		 = this,
+										 },
+									 .fields	 = {.data = &anim_ref_ptr, .size = 1},
+									 .asset_type = editor_asset_descriptor_from_reflection_sub_type_id(BRC_REFLECTION_RESOURCE_SUB_TYPE_ID_ANIMATION),
+									 .type		 = editor_widget_reference_type_e::asset,
+								 });
+
+		fit_inspector_control(_inspector_anim_ref.get_root());
+
+		const auto add_anim_float_row = [&](const char* label, f32* backing, f32 min_v, f32 max_v, f32 inc, editor_widget_callback_fn edited_fn, editor_widget_callback_fn submitted_fn, editor_input_field_t& field) {
+			const editor_property_row_t row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_anim_section, label);
+			u8*							ptr = reinterpret_cast<u8*>(backing);
+			editor_input_field_config_t cfg = {};
+			cfg.increment					= inc;
+			cfg.min_value					= min_v;
+			cfg.max_value					= max_v;
+			cfg.is_clamped					= true;
+			cfg.callbacks.edit_begin		= on_inspector_edit_begin;
+			cfg.callbacks.edited			= edited_fn;
+			cfg.callbacks.edit_submitted	= submitted_fn;
+			cfg.callbacks.user_data			= this;
+			cfg.field						= {
+				.fields		= {.data = &ptr, .size = 1},
+				.field_size = sizeof(f32),
+				.type		= editor_input_field_field_type_e::pod_number,
+			};
+
+			field.init(ui, row.right, cfg);
+			fit_inspector_control(field.get_root());
+		};
+
+		add_anim_float_row("Time", &_inspector_anim_time_value, 0.0f, 3600.0f, 0.05f, on_inspector_anim_time_edited, on_inspector_anim_time_submitted, _inspector_anim_time_input);
+
+		const editor_property_row_t anim_dur_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_anim_section, "Duration");
+		u8*							anim_dur_ptr = reinterpret_cast<u8*>(&_inspector_anim_dur_value);
+		editor_input_field_config_t anim_dur_cfg = {};
+		anim_dur_cfg.increment					 = 0.05f;
+		anim_dur_cfg.min_value					 = 0.05f;
+		anim_dur_cfg.max_value					 = 3600.0f;
+		anim_dur_cfg.is_clamped					 = true;
+		anim_dur_cfg.callbacks.edit_begin		 = on_inspector_edit_begin;
+		anim_dur_cfg.callbacks.edited			 = on_inspector_anim_dur_edited;
+		anim_dur_cfg.callbacks.edit_submitted	 = on_inspector_anim_dur_submitted;
+		anim_dur_cfg.callbacks.user_data		 = this;
+
+		anim_dur_cfg.field = {
+			.fields		= {.data = &anim_dur_ptr, .size = 1},
+			.field_size = sizeof(f32),
+			.type		= editor_input_field_field_type_e::pod_number,
+		};
+
+		_inspector_anim_dur_input.init(ui, anim_dur_row.right, anim_dur_cfg);
+		fit_inspector_control(_inspector_anim_dur_input.get_root());
+
+		_inspector_anim_dur_reset_btn = editor_icon_widgets_t::add_toolbar_icon_button(ui, anim_dur_row.right, ICON_RESET, theme.item_height, theme.text_small_px_size);
+		ui.set_widget_debug_name(_inspector_anim_dur_reset_btn, "sequencer_anim_dur_reset_btn");
+		tree.in(_inspector_anim_dur_reset_btn).pos_mode_y  = ui::pos_mode_e::relative_in_parent;
+		tree.in(_inspector_anim_dur_reset_btn).pos_value.y = 0.5f;
+		tree.in(_inspector_anim_dur_reset_btn).anchor_y	   = ui::anchor_e::center;
+		ui.get_input().set_listener(_inspector_anim_dur_reset_btn, {.on_click = on_inspector_anim_dur_reset_clicked, .user_data = this});
+
+		add_anim_float_row("Speed", &_inspector_anim_speed_value, 0.05f, 10.0f, 0.05f, on_inspector_anim_speed_edited, on_inspector_anim_speed_submitted, _inspector_anim_speed_input);
+		add_anim_float_row("Blend In", &_inspector_anim_blend_in_value, 0.0f, 10.0f, 0.05f, on_inspector_anim_blend_in_edited, on_inspector_anim_blend_in_submitted, _inspector_anim_blend_in_input);
+		add_anim_float_row("Blend Out", &_inspector_anim_blend_out_value, 0.0f, 10.0f, 0.05f, on_inspector_anim_blend_out_edited, on_inspector_anim_blend_out_submitted, _inspector_anim_blend_out_input);
+		add_anim_float_row("Start Trim", &_inspector_anim_trim_value, 0.0f, 60.0f, 0.05f, on_inspector_anim_trim_edited, on_inspector_anim_trim_submitted, _inspector_anim_trim_input);
+
+		const editor_property_row_t anim_loop_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_anim_section, "Loop");
+		u8*							anim_loop_ptr = &_inspector_anim_loop_value;
+		_inspector_anim_loop_checkbox.init(ui,
+										   anim_loop_row.right,
+										   {
+											   .field = {.fields = {.data = &anim_loop_ptr, .size = 1}, .field_size = sizeof(u8)},
+											   .callbacks =
+												   {
+													   .edit_begin	   = on_inspector_edit_begin,
+													   .edit_submitted = on_inspector_anim_loop_submitted,
+													   .user_data	   = this,
+												   },
+										   });
+
+		tree.in(_inspector_anim_loop_checkbox.get_root()).pos_mode_y  = ui::pos_mode_e::relative_in_parent;
+		tree.in(_inspector_anim_loop_checkbox.get_root()).anchor_y	  = ui::anchor_e::center;
+		tree.in(_inspector_anim_loop_checkbox.get_root()).pos_value.y = 0.5f;
+
+		const editor_property_row_t anim_inplace_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_anim_section, "In-Place Root");
+		u8*							anim_inplace_ptr = &_inspector_anim_inplace_value;
+		_inspector_anim_inplace_checkbox.init(ui,
+											  anim_inplace_row.right,
+											  {
+												  .field = {.fields = {.data = &anim_inplace_ptr, .size = 1}, .field_size = sizeof(u8)},
+												  .callbacks =
+													  {
+														  .edit_begin	  = on_inspector_edit_begin,
+														  .edit_submitted = on_inspector_anim_inplace_submitted,
+														  .user_data	  = this,
+													  },
+											  });
+
+		tree.in(_inspector_anim_inplace_checkbox.get_root()).pos_mode_y	 = ui::pos_mode_e::relative_in_parent;
+		tree.in(_inspector_anim_inplace_checkbox.get_root()).anchor_y	 = ui::anchor_e::center;
+		tree.in(_inspector_anim_inplace_checkbox.get_root()).pos_value.y = 0.5f;
+
+		// general keyframe inspector section
+		_inspector_key_section = ui.allocate_widget();
+		ui.set_widget_debug_name(_inspector_key_section, "sequencer_inspector_key_section");
+		tree.attach(_inspector_body, _inspector_key_section);
+
+		ui::layout_in_t& key_sec_in = tree.in(_inspector_key_section);
+		key_sec_in.size_mode_x		= ui::axis_mode_e::parent_relative;
+		key_sec_in.size_mode_y		= ui::axis_mode_e::sum_children;
+		key_sec_in.size_value		= {1.0f, 0.0f};
+		key_sec_in.flow				= ui::flow_e::column;
+		key_sec_in.child_spacing	= 0.0f;
+
+		const ui::widget_id_t key_title_row = ui.allocate_widget();
+		tree.attach(_inspector_key_section, key_title_row);
+
+		ui::layout_in_t& key_tr_in = tree.in(key_title_row);
+		key_tr_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
+		key_tr_in.size_mode_y	   = ui::axis_mode_e::fixed;
+		key_tr_in.size_value	   = {1.0f, theme.item_height};
+		key_tr_in.child_margins	   = {0.0f, theme.margin_horizontal, 0.0f, theme.margin_horizontal};
+
+		_inspector_key_title = ui.allocate_widget();
+		tree.attach(key_title_row, _inspector_key_title);
+		tree.in(_inspector_key_title).pos_mode_y  = ui::pos_mode_e::relative_in_parent;
+		tree.in(_inspector_key_title).pos_value.y = 0.5f;
+		tree.in(_inspector_key_title).anchor_y	  = ui::anchor_e::center;
+		ui.set_widget_text(_inspector_key_title, "Keyframe");
+		paint.set_text(_inspector_key_title,
+					   ui.widget_text(_inspector_key_title),
+					   ui.widget_text_len(_inspector_key_title),
+					   {
+						   .font		= theme.font_default,
+						   .color		= theme.color_accent1_light,
+						   .point_size	= theme.text_default_px_size,
+						   .raster_mode = editor_text_rasterization_t::get_rasterization_type(),
+					   });
+
+		editor_dividers_t::add_divider_hor(ui, _inspector_key_section, theme.divider_thickness, theme.color_divider_dark, theme.color_divider_dark, ui::vg_gradient_e::none);
+
+		const auto add_key_float_row = [&](const char* label, f32* backing, f32 min_v, f32 max_v, f32 inc, bool clamped, editor_widget_callback_fn edited_fn, editor_widget_callback_fn submitted_fn, editor_input_field_t& field) -> ui::widget_id_t {
+			const editor_property_row_t row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, label);
+			u8*							ptr = reinterpret_cast<u8*>(backing);
+			editor_input_field_config_t cfg = {};
+			cfg.increment					= inc;
+			cfg.min_value					= min_v;
+			cfg.max_value					= max_v;
+			cfg.is_clamped					= clamped;
+			cfg.callbacks.edit_begin		= on_inspector_edit_begin;
+			cfg.callbacks.edited			= edited_fn;
+			cfg.callbacks.edit_submitted	= submitted_fn;
+			cfg.callbacks.user_data			= this;
+			cfg.field						= {
+				.fields		= {.data = &ptr, .size = 1},
+				.field_size = sizeof(f32),
+				.type		= editor_input_field_field_type_e::pod_number,
+			};
+
+			field.init(ui, row.right, cfg);
+			fit_inspector_control(field.get_root());
+			return row.row;
+		};
+
+		_inspector_key_time_row = add_key_float_row("Time", &_inspector_key_time_value, 0.0f, 3600.0f, 0.05f, true, on_inspector_key_time_edited, on_inspector_key_time_submitted, _inspector_key_time_input);
+
+		const editor_property_row_t key_ease_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Easing");
+		_inspector_key_ease_row					 = key_ease_row.row;
+		_inspector_key_ease_dropdown.init(ui,
+										  key_ease_row.right,
+										  {
+											  .items		   = INSPECTOR_EASE_ITEMS,
+											  .title		   = "Linear",
+											  .selected		   = on_inspector_key_ease_selected,
+											  .pressed		   = on_inspector_key_ease_pressed,
+											  .user_data	   = this,
+											  .title_user_data = this,
+											  .item_count	   = static_cast<u16>(std::size(INSPECTOR_EASE_ITEMS)),
+											  .width		   = editor_dropdown_width_e::parent_relative,
+											  .pos_y		   = editor_dropdown_pos_y_e::center,
+											  .clip_title	   = true,
+										  });
+
+		const editor_property_row_t key_spline_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Smooth Spline");
+		_inspector_key_spline_row				   = key_spline_row.row;
+		u8* key_spline_ptr						   = &_inspector_key_spline_value;
+		_inspector_key_spline_checkbox.init(ui,
+											key_spline_row.right,
+											{
+												.field = {.fields = {.data = &key_spline_ptr, .size = 1}, .field_size = sizeof(u8)},
+												.callbacks =
+													{
+														.edit_begin		= on_inspector_edit_begin,
+														.edit_submitted = on_inspector_key_spline_submitted,
+														.user_data		= this,
+													},
+											});
+
+		tree.in(_inspector_key_spline_checkbox.get_root()).pos_mode_y  = ui::pos_mode_e::relative_in_parent;
+		tree.in(_inspector_key_spline_checkbox.get_root()).anchor_y	   = ui::anchor_e::center;
+		tree.in(_inspector_key_spline_checkbox.get_root()).pos_value.y = 0.5f;
+
+		const editor_property_row_t key_audio_dur_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Duration");
+		_inspector_key_audio_dur_row				  = key_audio_dur_row.row;
+		u8*							key_audio_dur_ptr = reinterpret_cast<u8*>(&_inspector_key_audio_dur_value);
+		editor_input_field_config_t key_audio_dur_cfg = {};
+		key_audio_dur_cfg.increment					  = 0.05f;
+		key_audio_dur_cfg.min_value					  = 0.05f;
+		key_audio_dur_cfg.max_value					  = 3600.0f;
+		key_audio_dur_cfg.is_clamped				  = true;
+		key_audio_dur_cfg.callbacks.edit_begin		  = on_inspector_edit_begin;
+		key_audio_dur_cfg.callbacks.edited			  = on_inspector_key_audio_dur_edited;
+		key_audio_dur_cfg.callbacks.edit_submitted	  = on_inspector_key_audio_dur_submitted;
+		key_audio_dur_cfg.callbacks.user_data		  = this;
+
+		key_audio_dur_cfg.field = {
+			.fields		= {.data = &key_audio_dur_ptr, .size = 1},
+			.field_size = sizeof(f32),
+			.type		= editor_input_field_field_type_e::pod_number,
+		};
+
+		_inspector_key_audio_dur_input.init(ui, key_audio_dur_row.right, key_audio_dur_cfg);
+		fit_inspector_control(_inspector_key_audio_dur_input.get_root());
+
+		_inspector_key_audio_dur_reset_btn = editor_icon_widgets_t::add_toolbar_icon_button(ui, key_audio_dur_row.right, ICON_RESET, theme.item_height, theme.text_small_px_size);
+		ui.set_widget_debug_name(_inspector_key_audio_dur_reset_btn, "sequencer_audio_dur_reset_btn");
+		tree.in(_inspector_key_audio_dur_reset_btn).pos_mode_y	= ui::pos_mode_e::relative_in_parent;
+		tree.in(_inspector_key_audio_dur_reset_btn).pos_value.y = 0.5f;
+		tree.in(_inspector_key_audio_dur_reset_btn).anchor_y	= ui::anchor_e::center;
+		ui.get_input().set_listener(_inspector_key_audio_dur_reset_btn, {.on_click = on_inspector_key_audio_dur_reset_clicked, .user_data = this});
+
+		static constexpr editor_dropdown_item_t INSPECTOR_PARTICLE_ACTION_ITEMS[] = {
+			{.text = "Play", .value = static_cast<u64>(sequence_trigger_action_e::play)},
+			{.text = "Stop", .value = static_cast<u64>(sequence_trigger_action_e::stop)},
+			{.text = "Burst", .value = static_cast<u64>(sequence_trigger_action_e::burst)},
+		};
+
+		const editor_property_row_t key_part_act_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Action");
+		_inspector_key_particle_action_row			 = key_part_act_row.row;
+		_inspector_key_particle_action_dropdown.init(ui,
+													 key_part_act_row.right,
+													 {
+														 .items			  = INSPECTOR_PARTICLE_ACTION_ITEMS,
+														 .title			  = "Play",
+														 .selected		  = on_inspector_key_particle_action_selected,
+														 .pressed		  = on_inspector_key_particle_action_pressed,
+														 .user_data		  = this,
+														 .title_user_data = this,
+														 .item_count	  = static_cast<u16>(std::size(INSPECTOR_PARTICLE_ACTION_ITEMS)),
+														 .width			  = editor_dropdown_width_e::parent_relative,
+														 .pos_y			  = editor_dropdown_pos_y_e::center,
+														 .clip_title	  = true,
+													 });
+
+		static constexpr editor_dropdown_item_t INSPECTOR_LOOK_AT_DEFAULT_ITEMS[] = {
+			{.text = "Release (None)", .value = SEQUENCE_CAMERA_CUT_NONE_SLOT},
+		};
+
+		const editor_property_row_t key_look_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Target");
+		_inspector_key_look_at_target_row		 = key_look_row.row;
+		_inspector_key_look_at_target_dropdown.init(ui,
+													key_look_row.right,
+													{
+														.items			 = INSPECTOR_LOOK_AT_DEFAULT_ITEMS,
+														.title			 = "Release (None)",
+														.selected		 = on_inspector_key_look_at_target_selected,
+														.pressed		 = on_inspector_key_look_at_target_pressed,
+														.user_data		 = this,
+														.title_user_data = this,
+														.item_count		 = static_cast<u16>(std::size(INSPECTOR_LOOK_AT_DEFAULT_ITEMS)),
+														.width			 = editor_dropdown_width_e::parent_relative,
+														.pos_y			 = editor_dropdown_pos_y_e::center,
+														.clip_title		 = true,
+													});
+
+		const editor_property_row_t key_ref_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Resource");
+		_inspector_key_ref_row					= key_ref_row.row;
+		_inspector_key_ref_label				= key_ref_row.label;
+		u64* key_ref_ptr						= &_inspector_key_resource_value;
+		_inspector_key_ref.init(ui,
+								key_ref_row.right,
+								{
+									.callbacks =
+										{
+											.edit_begin		= on_inspector_edit_begin,
+											.edit_submitted = on_inspector_key_ref_submitted,
+											.user_data		= this,
+										},
+									.fields					 = {.data = &key_ref_ptr, .size = 1},
+									.type					 = editor_widget_reference_type_e::asset,
+									.allow_any_resource_type = true,
+								});
+
+		fit_inspector_control(_inspector_key_ref.get_root());
+
+		_inspector_key_audio_vol_row	  = add_key_float_row("Volume", &_inspector_key_audio_vol_value, 0.0f, 4.0f, 0.05f, true, on_inspector_key_audio_vol_edited, on_inspector_key_audio_vol_submitted, _inspector_key_audio_vol_input);
+		_inspector_key_audio_pitch_row	  = add_key_float_row("Pitch", &_inspector_key_audio_pitch_value, 0.1f, 4.0f, 0.05f, true, on_inspector_key_audio_pitch_edited, on_inspector_key_audio_pitch_submitted, _inspector_key_audio_pitch_input);
+		_inspector_key_look_at_weight_row = add_key_float_row("Aim Weight", &_inspector_key_look_at_weight_value, 0.0f, 1.0f, 0.05f, true, on_inspector_key_look_at_weight_edited, on_inspector_key_look_at_weight_submitted, _inspector_key_look_at_weight_input);
+
+		const editor_property_row_t key_bool_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Value");
+		_inspector_key_bool_row					 = key_bool_row.row;
+		_inspector_key_bool_label				 = key_bool_row.label;
+		u8* key_bool_ptr						 = &_inspector_key_bool_value;
+		_inspector_key_bool_checkbox.init(ui,
+										  key_bool_row.right,
+										  {
+											  .field = {.fields = {.data = &key_bool_ptr, .size = 1}, .field_size = sizeof(u8)},
+											  .callbacks =
+												  {
+													  .edit_begin	  = on_inspector_edit_begin,
+													  .edit_submitted = on_inspector_key_bool_submitted,
+													  .user_data	  = this,
+												  },
+										  });
+
+		tree.in(_inspector_key_bool_checkbox.get_root()).pos_mode_y	 = ui::pos_mode_e::relative_in_parent;
+		tree.in(_inspector_key_bool_checkbox.get_root()).anchor_y	 = ui::anchor_e::center;
+		tree.in(_inspector_key_bool_checkbox.get_root()).pos_value.y = 0.5f;
+
+		_inspector_key_f32_row = add_key_float_row("Value", &_inspector_key_f32_value, 0.0f, 0.0f, 0.1f, false, on_inspector_key_f32_edited, on_inspector_key_f32_submitted, _inspector_key_f32_input);
+
+		const editor_property_row_t key_i32_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Value");
+		_inspector_key_i32_row					= key_i32_row.row;
+		u8*							key_i32_ptr = reinterpret_cast<u8*>(&_inspector_key_i32_value);
+		editor_input_field_config_t key_i32_cfg = {};
+		key_i32_cfg.increment					= 1.0f;
+		key_i32_cfg.is_integer					= true;
+		key_i32_cfg.callbacks.edit_begin		= on_inspector_edit_begin;
+		key_i32_cfg.callbacks.edited			= on_inspector_key_i32_edited;
+		key_i32_cfg.callbacks.edit_submitted	= on_inspector_key_i32_submitted;
+		key_i32_cfg.callbacks.user_data			= this;
+		key_i32_cfg.field						= {
+			.fields		= {.data = &key_i32_ptr, .size = 1},
+			.field_size = sizeof(i32),
+			.type		= editor_input_field_field_type_e::pod_number,
+		};
+
+		_inspector_key_i32_input.init(ui, key_i32_row.right, key_i32_cfg);
+		fit_inspector_control(_inspector_key_i32_input.get_root());
+
+		const editor_property_row_t key_u32_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Value");
+		_inspector_key_u32_row					= key_u32_row.row;
+		_inspector_key_u32_label				= key_u32_row.label;
+		u8*							key_u32_ptr = reinterpret_cast<u8*>(&_inspector_key_u32_value);
+		editor_input_field_config_t key_u32_cfg = {};
+		key_u32_cfg.increment					= 1.0f;
+		key_u32_cfg.min_value					= 0.0f;
+		key_u32_cfg.max_value					= 1000000000.0f;
+		key_u32_cfg.is_integer					= true;
+		key_u32_cfg.is_clamped					= true;
+		key_u32_cfg.callbacks.edit_begin		= on_inspector_edit_begin;
+		key_u32_cfg.callbacks.edited			= on_inspector_key_u32_edited;
+		key_u32_cfg.callbacks.edit_submitted	= on_inspector_key_u32_submitted;
+		key_u32_cfg.callbacks.user_data			= this;
+		key_u32_cfg.field						= {
+			.fields		= {.data = &key_u32_ptr, .size = 1},
+			.field_size = sizeof(u32),
+			.type		= editor_input_field_field_type_e::pod_number,
+		};
+
+		_inspector_key_u32_input.init(ui, key_u32_row.right, key_u32_cfg);
+		fit_inspector_control(_inspector_key_u32_input.get_root());
+
+		const editor_property_row_t key_vec2_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Value");
+		_inspector_key_vec2_row					 = key_vec2_row.row;
+		vec2f_t* key_vec2_ptr					 = &_inspector_key_vec2_value;
+		_inspector_key_vec2_field.init(ui,
+									   key_vec2_row.right,
+									   {
+										   .field = {.fields = {.data = &key_vec2_ptr, .size = 1}},
+										   .callbacks =
+											   {
+												   .edit_begin	   = on_inspector_edit_begin,
+												   .edited		   = on_inspector_key_vec2_edited,
+												   .edit_submitted = on_inspector_key_vec2_submitted,
+												   .user_data	   = this,
+											   },
+									   });
+
+		fit_inspector_control(_inspector_key_vec2_field.get_root());
+
+		const editor_property_row_t key_vec3_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Value");
+		_inspector_key_vec3_row					 = key_vec3_row.row;
+		_inspector_key_vec3_label				 = key_vec3_row.label;
+		vec3f_t* key_vec3_ptr					 = &_inspector_key_vec3_value;
+		_inspector_key_vec3_field.init(ui,
+									   key_vec3_row.right,
+									   {
+										   .field = {.fields = {.data = &key_vec3_ptr, .size = 1}},
+										   .callbacks =
+											   {
+												   .edit_begin	   = on_inspector_edit_begin,
+												   .edited		   = on_inspector_key_vec3_edited,
+												   .edit_submitted = on_inspector_key_vec3_submitted,
+												   .user_data	   = this,
+											   },
+									   });
+
+		fit_inspector_control(_inspector_key_vec3_field.get_root());
+
+		const editor_property_row_t key_vec4_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Value");
+		_inspector_key_vec4_row					 = key_vec4_row.row;
+		vec4f_t* key_vec4_ptr					 = &_inspector_key_vec4_value;
+		_inspector_key_vec4_field.init(ui,
+									   key_vec4_row.right,
+									   {
+										   .field = {.fields = {.data = &key_vec4_ptr, .size = 1}},
+										   .callbacks =
+											   {
+												   .edit_begin	   = on_inspector_edit_begin,
+												   .edited		   = on_inspector_key_vec4_edited,
+												   .edit_submitted = on_inspector_key_vec4_submitted,
+												   .user_data	   = this,
+											   },
+									   });
+
+		fit_inspector_control(_inspector_key_vec4_field.get_root());
+
+		const editor_property_row_t key_quat_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Rotation");
+		_inspector_key_quat_row					 = key_quat_row.row;
+		quat_t* key_quat_ptr					 = &_inspector_key_quat_value;
+		_inspector_key_quat_field.init(ui,
+									   key_quat_row.right,
+									   {
+										   .field = {.fields = {.data = &key_quat_ptr, .size = 1}},
+										   .callbacks =
+											   {
+												   .edit_begin	   = on_inspector_edit_begin,
+												   .edited		   = on_inspector_key_quat_edited,
+												   .edit_submitted = on_inspector_key_quat_submitted,
+												   .user_data	   = this,
+											   },
+									   });
+
+		fit_inspector_control(_inspector_key_quat_field.get_root());
+
+		const editor_property_row_t key_color_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Color");
+		_inspector_key_color_row				  = key_color_row.row;
+		color_t* key_color_ptr					  = &_inspector_key_color_value;
+		_inspector_key_color_field.init(ui,
+										key_color_row.right,
+										{
+											.field = {.fields = {.data = &key_color_ptr, .size = 1}},
+											.callbacks =
+												{
+													.edit_begin		= on_inspector_edit_begin,
+													.edited			= on_inspector_key_color_edited,
+													.edit_submitted = on_inspector_key_color_submitted,
+													.user_data		= this,
+												},
+										});
+
+		fit_inspector_control(_inspector_key_color_field.get_root());
+
+		_inspector_key_live_row = ui.allocate_widget();
+		tree.attach(_inspector_key_section, _inspector_key_live_row);
+
+		ui::layout_in_t& live_row_in = tree.in(_inspector_key_live_row);
+		live_row_in.flow			 = ui::flow_e::column;
+		live_row_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
+		live_row_in.size_mode_y		 = ui::axis_mode_e::sum_children;
+		live_row_in.size_value		 = {1.0f, 0.0f};
+		live_row_in.child_margins	 = {theme.margin_vertical, theme.margin_horizontal, theme.margin_vertical, theme.margin_horizontal};
+
+		_inspector_key_live_button.init(ui,
+										_inspector_key_live_row,
+										{
+											.text  = "Set From Live Entity",
+											.style = editor_widget_button_style_e::accent_subtle,
+										});
+
+		ui.get_input().set_listener(_inspector_key_live_button.get_root(), {.on_click = on_inspector_key_set_live_clicked, .user_data = this});
+
+		const editor_property_row_t batch_scale_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Time Scale");
+		_inspector_batch_scale_row					= batch_scale_row.row;
+		u8*							batch_scale_ptr = reinterpret_cast<u8*>(&_inspector_batch_scale_value);
+		editor_input_field_config_t batch_scale_cfg = {};
+		batch_scale_cfg.increment					= 0.05f;
+		batch_scale_cfg.min_value					= 0.05f;
+		batch_scale_cfg.max_value					= 20.0f;
+		batch_scale_cfg.is_clamped					= true;
+		batch_scale_cfg.callbacks.edit_begin		= on_inspector_batch_begin;
+		batch_scale_cfg.callbacks.edited			= on_inspector_batch_scale_edited;
+		batch_scale_cfg.callbacks.edit_submitted	= on_inspector_batch_scale_submitted;
+		batch_scale_cfg.callbacks.user_data			= this;
+		batch_scale_cfg.field						= {
+			.fields		= {.data = &batch_scale_ptr, .size = 1},
+			.field_size = sizeof(f32),
+			.type		= editor_input_field_field_type_e::pod_number,
+		};
+
+		_inspector_batch_scale_input.init(ui, batch_scale_row.right, batch_scale_cfg);
+		fit_inspector_control(_inspector_batch_scale_input.get_root());
+
+		const editor_property_row_t batch_shift_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Time Shift");
+		_inspector_batch_shift_row					= batch_shift_row.row;
+		u8*							batch_shift_ptr = reinterpret_cast<u8*>(&_inspector_batch_shift_value);
+		editor_input_field_config_t batch_shift_cfg = {};
+		batch_shift_cfg.increment					= 0.05f;
+		batch_shift_cfg.min_value					= -3600.0f;
+		batch_shift_cfg.max_value					= 3600.0f;
+		batch_shift_cfg.is_clamped					= true;
+		batch_shift_cfg.callbacks.edit_begin		= on_inspector_batch_begin;
+		batch_shift_cfg.callbacks.edited			= on_inspector_batch_shift_edited;
+		batch_shift_cfg.callbacks.edit_submitted	= on_inspector_batch_shift_submitted;
+		batch_shift_cfg.callbacks.user_data			= this;
+		batch_shift_cfg.field						= {
+			.fields		= {.data = &batch_shift_ptr, .size = 1},
+			.field_size = sizeof(f32),
+			.type		= editor_input_field_field_type_e::pod_number,
+		};
+
+		_inspector_batch_shift_input.init(ui, batch_shift_row.right, batch_shift_cfg);
+		fit_inspector_control(_inspector_batch_shift_input.get_root());
+
+		_inspector_batch_reverse_row = ui.allocate_widget();
+		tree.attach(_inspector_key_section, _inspector_batch_reverse_row);
+
+		ui::layout_in_t& rev_row_in = tree.in(_inspector_batch_reverse_row);
+		rev_row_in.flow				= ui::flow_e::column;
+		rev_row_in.size_mode_x		= ui::axis_mode_e::parent_relative;
+		rev_row_in.size_mode_y		= ui::axis_mode_e::sum_children;
+		rev_row_in.size_value		= {1.0f, 0.0f};
+		rev_row_in.child_margins	= {theme.margin_vertical, theme.margin_horizontal, theme.margin_vertical, theme.margin_horizontal};
+
+		_inspector_batch_reverse_button.init(ui,
+											 _inspector_batch_reverse_row,
+											 {
+												 .text	= "Reverse Timing",
+												 .style = editor_widget_button_style_e::accent_subtle,
+											 });
+
+		ui.get_input().set_listener(_inspector_batch_reverse_button.get_root(), {.on_click = on_inspector_batch_reverse_clicked, .user_data = this});
+
+		editor_payload_controller_t::get().register_listener(on_payload_drop, nullptr, nullptr, this);
+		ui.set_pre_layout_tick(_root, on_tick, this);
+
+		ui.get_tree().set_visible(_root, false);
+		set_inspector_visible(_inspector_visible);
+		apply_split();
+	}
+
+	void editor_widget_sequencer_t::uninit()
+	{
+		close_context_menu();
+
+		editor_payload_controller_t::get().unregister_listener(this);
+
+		if (_ui != nullptr)
+		{
+			if (editor_tooltip_controller_t* tc = editor_tooltip_controller_t::find(*_ui))
+			{
+				if (_inspector_anim_dur_reset_btn != NULL_WIDGET)
+					tc->clear_tooltip(_inspector_anim_dur_reset_btn);
+
+				if (_inspector_key_audio_dur_reset_btn != NULL_WIDGET)
+					tc->clear_tooltip(_inspector_key_audio_dur_reset_btn);
+			}
+
+			_ui->clear_pre_layout_tick(_root);
+		}
+
+		clear_rows();
+		_search_input.uninit();
+		_inspector_batch_reverse_button.uninit();
+		_inspector_batch_shift_input.uninit();
+		_inspector_batch_scale_input.uninit();
+		_inspector_key_live_button.uninit();
+		_inspector_key_color_field.uninit();
+		_inspector_key_quat_field.uninit();
+		_inspector_key_vec4_field.uninit();
+		_inspector_key_vec3_field.uninit();
+		_inspector_key_vec2_field.uninit();
+		_inspector_key_u32_input.uninit();
+		_inspector_key_i32_input.uninit();
+		_inspector_key_f32_input.uninit();
+		_inspector_key_bool_checkbox.uninit();
+		_inspector_key_ref.uninit();
+		_inspector_key_particle_action_dropdown.uninit();
+		_inspector_key_look_at_weight_input.uninit();
+		_inspector_key_look_at_target_dropdown.uninit();
+		_inspector_key_audio_pitch_input.uninit();
+		_inspector_key_audio_vol_input.uninit();
+		_inspector_key_audio_dur_input.uninit();
+		_inspector_key_spline_checkbox.uninit();
+		_inspector_key_ease_dropdown.uninit();
+		_inspector_key_time_input.uninit();
+		_inspector_anim_inplace_checkbox.uninit();
+		_inspector_anim_loop_checkbox.uninit();
+		_inspector_anim_trim_input.uninit();
+		_inspector_anim_blend_out_input.uninit();
+		_inspector_anim_blend_in_input.uninit();
+		_inspector_anim_speed_input.uninit();
+		_inspector_anim_dur_input.uninit();
+		_inspector_anim_time_input.uninit();
+		_inspector_anim_ref.uninit();
+		_inspector_event_param_str_input.uninit();
+		_inspector_event_param_u32_input.uninit();
+		_inspector_event_param_f32_input.uninit();
+		_inspector_event_param_bool_checkbox.uninit();
+		_inspector_event_param_type_dropdown.uninit();
+		_inspector_event_time_input.uninit();
+		_inspector_event_name_input.uninit();
+		_inspector_cut_ease_dropdown.uninit();
+		_inspector_cut_blend_dur_input.uninit();
+		_inspector_cut_time_input.uninit();
+		_inspector_split_border.uninit();
+		_inspector_toggle_button.uninit();
+		_right_scrollbar.uninit();
+		_split_border.uninit();
+		_zoom_in_button.uninit();
+		_zoom_out_button.uninit();
+		_pilot_cam_button.uninit();
+		_auto_key_button.uninit();
+		_snap_button.uninit();
+		_loop_button.uninit();
+		_next_key_button.uninit();
+		_play_button.uninit();
+		_prev_key_button.uninit();
+		_jump_start_button.uninit();
+		_add_entity_button.uninit();
+		_player_dropdown.uninit();
+
+		if (_ui != nullptr && _root != NULL_WIDGET)
+			_ui->deallocate_widget(_root);
+
+		_ui			= nullptr;
+		_root		= NULL_WIDGET;
+		_edit_world = {};
+		_controller = nullptr;
+		clear_selection();
+		_search_filter.clear();
+		_hover_scale_handle		 = scale_handle_e::none;
+		_drag_scale_handle		 = scale_handle_e::none;
+		_active					 = false;
+		_scrubbing				 = false;
+		_dragging_duration		 = false;
+		_hovering_duration_notch = false;
+		_dragging_keys			 = false;
+		_dragging_clip_edge		 = false;
+		_drag_edge_snapped_cycle = false;
+		_drag_snapped_to_element = false;
+		_hovering_clip_edge		 = false;
+		_panning				 = false;
+		_marquee_selecting		 = false;
+	}
+
+	void editor_widget_sequencer_t::set_edit_world(editor_world_handle_t world)
+	{
+		editor_world_t* editor = world.is_null() ? nullptr : editor_world_controller_t::get().get_editor_world(world);
+		_edit_world			   = world;
+		_controller			   = editor == nullptr ? nullptr : &editor->get_sequence_controller();
+		_last_model_revision   = 0;
+		_last_visual_revision  = 0;
+		clear_selection();
+		clear_rows();
+		_slot_expanded.resize(0);
+		_ui->get_tree().set_visible(_root, _controller != nullptr);
+
+		if (_active && _controller != nullptr)
+		{
+			_controller->set_active(true);
+			sync_controller();
+		}
+	}
+
+	void editor_widget_sequencer_t::set_active(bool active)
+	{
+		if (_active == active)
+			return;
+
+		_active = active;
+
+		if (_controller != nullptr)
+			_controller->set_active(active);
+
+		if (!_active)
+		{
+			_scrubbing				 = false;
+			_dragging_duration		 = false;
+			_hovering_duration_notch = false;
+			_dragging_keys			 = false;
+			_dragging_clip_edge		 = false;
+			_drag_edge_snapped_cycle = false;
+			_drag_snapped_to_element = false;
+			_hovering_clip_edge		 = false;
+			_hover_scale_handle		 = scale_handle_e::none;
+			_drag_scale_handle		 = scale_handle_e::none;
+			_panning				 = false;
+			_marquee_selecting		 = false;
+			close_context_menu();
+			return;
+		}
+
+		sync_controller();
+	}
+
+	world_t* editor_widget_sequencer_t::get_world() const
+	{
+		if (_edit_world.is_null())
+			return nullptr;
+
+		editor_world_t* editor_world = editor_world_controller_t::get().get_editor_world(_edit_world);
+		return editor_world != nullptr ? &editor_world->get_world() : nullptr;
+	}
+
+	void editor_widget_sequencer_t::refresh_players()
+	{
+		_player_options.resize(0);
+		_player_dropdown_items.resize(0);
+		_selected_player_index = UINT16_MAX;
+
+		world_t* world = get_world();
+
+		if (world != nullptr)
+		{
+			const ecs_component_table_t& alive_table  = world->get_component_table<component_alive_t>();
+			const ecs_component_table_t& player_table = world->get_component_table<component_sequence_player_t>();
+
+			const ecs_component_table_ref_t refs[] = {
+				alive_table.ref(),
+				player_table.ref(),
+			};
+
+			const editor_asset_manager_t& assets = editor_asset_manager_t::get();
+
+			for (const ecs_query_row_t& row : ecs_t::inner_join({.data = refs, .size = std::size(refs)}))
+			{
+				const component_sequence_player_t& player = row.get<component_sequence_player_t>(1);
+
+				if (player.sequence == NULL_RESOURCE_HANDLE)
+					continue;
+
+				const editor_asset_t* asset = assets.find_asset(player.sequence);
+
+				if (asset == nullptr || asset->descriptor != "sequence"_hs || !asset->runtime.has_source)
+					continue;
+
+				if (row.id == _controller->get_active_player_entity() && player.sequence == _controller->get_active_sequence_guid())
+					_selected_player_index = static_cast<u16>(_player_options.size());
+
+				const char* entity_name = world->get_entity_name(row.id);
+				string_t	label		= file_system_t::get_filename_from_path(asset->runtime.relative_path);
+
+				if (entity_name != nullptr && entity_name[0] != '\0')
+				{
+					label += " (";
+					label += entity_name;
+					label += ")";
+				}
+
+				_player_options.push_back({
+					.label		   = std::move(label),
+					.entity		   = row.id,
+					.sequence_guid = player.sequence,
+				});
+			}
+		}
+
+		for (size_t i = 0; i < _player_options.size() && _player_dropdown_items.size() < editor_popup_controller_t::MAX_ITEMS; ++i)
+		{
+			_player_dropdown_items.push_back({
+				.text  = _player_options[i].label.c_str(),
+				.value = static_cast<u64>(i),
+			});
+		}
+
+		if (_player_dropdown_items.empty())
+		{
+			_player_dropdown_items.push_back({
+				.text  = "No Sequence",
+				.value = UINT16_MAX,
+			});
+		}
+
+		_player_dropdown.set_items(_player_dropdown_items.data(), static_cast<u16>(_player_dropdown_items.size()));
+		_player_dropdown.refresh_title();
+	}
+
+	void editor_widget_sequencer_t::jump_to_adjacent_key(bool next)
+	{
+		f32	 best_time = next ? _controller->get_sequence().duration : 0.0f;
+		bool found	   = false;
+
+		for (const sequence_track_def_t& track : _controller->get_sequence().tracks)
+		{
+			for (const sequence_key_t& key : track.keys)
+			{
+				if (next && key.time > _controller->get_cursor_time() + SEQUENCER_KEY_TIME_EPS)
+				{
+					if (!found || key.time < best_time)
+					{
+						best_time = key.time;
+						found	  = true;
+					}
+				}
+				else if (!next && key.time < _controller->get_cursor_time() - SEQUENCER_KEY_TIME_EPS)
+				{
+					if (!found || key.time > best_time)
+					{
+						best_time = key.time;
+						found	  = true;
+					}
+				}
+			}
+		}
+
+		_controller->set_cursor_time(best_time);
+	}
+
+	void editor_widget_sequencer_t::update_timecode_label()
+	{
+		if (_ui == nullptr || _timecode_label == NULL_WIDGET)
+			return;
+
+		const editor_theme_t& theme = editor_theme_t::get();
+		const f32			  fps	= math::max(_controller->get_sequence().fps, 1.0f);
+		const u32			  frame = static_cast<u32>(math::round(_controller->get_cursor_time() * fps));
+
+		const ui::vg_text_style_t style{
+			.font		 = theme.font_default_mono,
+			.color		 = theme.color_text0,
+			.point_size	 = theme.text_small_px_size,
+			.raster_mode = editor_text_rasterization_t::get_rasterization_type(),
+		};
+
+		char time_text[32] = {};
+		std::snprintf(time_text, sizeof(time_text), "%.2fs / %.2fs", _controller->get_cursor_time(), _controller->get_sequence().duration);
+		_ui->set_widget_text(_timecode_label, time_text);
+		_ui->get_paint().set_text(_timecode_label, _ui->widget_text(_timecode_label), _ui->widget_text_len(_timecode_label), style);
+
+		if (_frame_label != NULL_WIDGET)
+		{
+			char frame_text[16] = {};
+			std::snprintf(frame_text, sizeof(frame_text), "%uf", frame);
+			_ui->set_widget_text(_frame_label, frame_text);
+			_ui->get_paint().set_text(_frame_label, _ui->widget_text(_frame_label), _ui->widget_text_len(_frame_label), style);
+		}
+
+		if (_fps_label != NULL_WIDGET)
+		{
+			char fps_text[16] = {};
+			std::snprintf(fps_text, sizeof(fps_text), "%.0f fps", fps);
+			_ui->set_widget_text(_fps_label, fps_text);
+			_ui->get_paint().set_text(_fps_label, _ui->widget_text(_fps_label), _ui->widget_text_len(_fps_label), style);
+		}
+	}
+
+	void editor_widget_sequencer_t::apply_split()
+	{
+		if (_ui == nullptr || _left_pane == NULL_WIDGET)
+			return;
+
+		const f32 insp_ratio = _inspector_visible ? math::clamp(_inspector_split_ratio, SEQUENCER_INSPECTOR_SPLIT_MIN_RATIO, SEQUENCER_INSPECTOR_SPLIT_MAX_RATIO) : 0.0f;
+		const f32 max_left	 = math::min(SEQUENCER_SPLIT_MAX_RATIO, 0.78f - insp_ratio);
+
+		_split_ratio								= math::clamp(_split_ratio, SEQUENCER_SPLIT_MIN_RATIO, math::max(max_left, SEQUENCER_SPLIT_MIN_RATIO));
+		_ui->get_tree().in(_left_pane).size_value.x = _split_ratio;
+
+		if (_inspector_pane != NULL_WIDGET)
+		{
+			_inspector_split_ratio							 = math::clamp(_inspector_split_ratio, SEQUENCER_INSPECTOR_SPLIT_MIN_RATIO, SEQUENCER_INSPECTOR_SPLIT_MAX_RATIO);
+			_ui->get_tree().in(_inspector_pane).size_value.x = _inspector_split_ratio;
+		}
+	}
+
+	void editor_widget_sequencer_t::serialize(nlohmann::json& j) const
+	{
+		j						   = nlohmann::json::object();
+		j["split_ratio"]		   = _split_ratio;
+		j["inspector_split_ratio"] = _inspector_split_ratio;
+		j["inspector_visible"]	   = _inspector_visible;
+	}
+
+	void editor_widget_sequencer_t::deserialize(const nlohmann::json& j)
+	{
+		_split_ratio		   = math::clamp(j.value<f32>("split_ratio", _split_ratio), SEQUENCER_SPLIT_MIN_RATIO, SEQUENCER_SPLIT_MAX_RATIO);
+		_inspector_split_ratio = math::clamp(j.value<f32>("inspector_split_ratio", _inspector_split_ratio), SEQUENCER_INSPECTOR_SPLIT_MIN_RATIO, SEQUENCER_INSPECTOR_SPLIT_MAX_RATIO);
+		_inspector_visible	   = j.value<bool>("inspector_visible", _inspector_visible);
+	}
+
+	void editor_widget_sequencer_t::set_inspector_visible(bool visible)
+	{
+		_inspector_visible = visible;
+
+		if (_ui == nullptr)
+			return;
+
+		_inspector_toggle_button.set_toggled(_inspector_visible);
+
+		ui::layout_tree_t& tree = _ui->get_tree();
+
+		if (_inspector_split_border.get_root() != NULL_WIDGET)
+			tree.set_visible(_inspector_split_border.get_root(), _inspector_visible);
+
+		if (_inspector_pane != NULL_WIDGET)
+			tree.set_visible(_inspector_pane, _inspector_visible);
+
+		apply_split();
+	}
+
+	void editor_widget_sequencer_t::refresh_inspector()
+	{
+		if (_controller == nullptr || _ui == nullptr || _inspector_body == NULL_WIDGET)
+			return;
+
+		ui::layout_tree_t&	  tree		= _ui->get_tree();
+		ui::paint_layer_t&	  paint		= _ui->get_paint();
+		const editor_theme_t& theme		= editor_theme_t::get();
+		const bool			  has_seq	= _controller->get_active_sequence_guid() != NULL_SID;
+		const u32			  total_sel = get_total_selection_count();
+		const sequence_def_t& sequence	= _controller->get_sequence();
+		const bool			  show_cut	= has_seq && total_sel == 1 && _selected_cuts.size() == 1 && _selected_cuts[0] < sequence.camera_cuts.size();
+		const bool			  show_ev	= has_seq && total_sel == 1 && _selected_events.size() == 1 && _selected_events[0] < sequence.events.size();
+		bool				  show_anim = false;
+		bool				  show_key	= false;
+		u32					  anim_trk	= UINT32_MAX;
+		u32					  anim_key	= UINT32_MAX;
+		u32					  sel_trk	= UINT32_MAX;
+		u32					  sel_key	= UINT32_MAX;
+		bool				  multi_sel = false;
+
+		if (has_seq && !show_cut && !show_ev && total_sel >= 1)
+		{
+			if (total_sel == 1 && _selected_keys.size() == 1)
+			{
+				const selected_key_t sel = _selected_keys[0];
+
+				if (sel.track_index < sequence.tracks.size() && sel.key_index < sequence.tracks[sel.track_index].keys.size())
+				{
+					if (sequence.tracks[sel.track_index].kind == sequence_track_kind_e::animation_clip)
+					{
+						show_anim = true;
+						anim_trk  = sel.track_index;
+						anim_key  = sel.key_index;
+					}
+					else
+					{
+						show_key = true;
+						sel_trk	 = sel.track_index;
+						sel_key	 = sel.key_index;
+					}
+				}
+			}
+			else if (total_sel >= 2)
+			{
+				show_key  = true;
+				multi_sel = true;
+			}
+		}
+
+		const bool is_empty = !show_cut && !show_ev && !show_anim && !show_key;
+
+		tree.set_visible(_inspector_cut_section, show_cut, false);
+		tree.set_visible(_inspector_event_section, show_ev, false);
+		tree.set_visible(_inspector_anim_section, show_anim, false);
+		tree.set_visible(_inspector_key_section, show_key, false);
+		tree.set_visible(_inspector_empty_label, is_empty, false);
+
+		if (show_cut)
+		{
+			const sequence_camera_cut_t& cut	  = sequence.camera_cuts[_selected_cuts[0]];
+			const char*					 cam_name = "Gameplay Cam";
+
+			if (cut.slot_index < sequence.slots.size())
+				cam_name = sequence.slots[cut.slot_index].name[0] != '\0' ? sequence.slots[cut.slot_index].name : "Camera";
+
+			char title_buf[96] = {};
+			std::snprintf(title_buf, sizeof(title_buf), "Camera Cut: %s", cam_name);
+			_ui->set_widget_text(_inspector_cut_title, title_buf);
+			paint.set_text(_inspector_cut_title,
+						   _ui->widget_text(_inspector_cut_title),
+						   _ui->widget_text_len(_inspector_cut_title),
+						   {
+							   .font		= theme.font_default,
+							   .color		= theme.color_accent1_light,
+							   .point_size	= theme.text_default_px_size,
+							   .raster_mode = editor_text_rasterization_t::get_rasterization_type(),
+						   });
+
+			_inspector_cut_time_value = cut.time;
+
+			if (!_inspector_cut_time_input.is_editing())
+				_inspector_cut_time_input.refresh_field_data();
+
+			_inspector_cut_blend_dur_value = cut.blend_duration;
+
+			if (!_inspector_cut_blend_dur_input.is_editing())
+				_inspector_cut_blend_dur_input.refresh_field_data();
+
+			_inspector_cut_ease_dropdown.refresh_title();
+			editor_misc_widgets_t::apply_alternating_row_backgrounds(*_ui, _inspector_cut_section);
+			return;
+		}
+
+		if (show_ev)
+		{
+			const sequence_event_t& ev = sequence.events[_selected_events[0]];
+			BRC_MEMSET(_inspector_event_name_buf, 0, sizeof(_inspector_event_name_buf));
+			const size_t len = math::min(std::strlen(ev.name), sizeof(_inspector_event_name_buf) - 1);
+			BRC_MEMCPY(_inspector_event_name_buf, ev.name, len);
+
+			if (!_inspector_event_name_input.is_editing())
+				_inspector_event_name_input.refresh_field_data();
+
+			_inspector_event_time_value = ev.time;
+
+			if (!_inspector_event_time_input.is_editing())
+				_inspector_event_time_input.refresh_field_data();
+
+			_inspector_event_param_type_dropdown.refresh_title();
+
+			tree.set_visible(_inspector_event_param_bool_row, ev.param_type == sequence_event_param_type_e::boolean, false);
+			tree.set_visible(_inspector_event_param_f32_row, ev.param_type == sequence_event_param_type_e::f32, false);
+			tree.set_visible(_inspector_event_param_u32_row, ev.param_type == sequence_event_param_type_e::u32, false);
+			tree.set_visible(_inspector_event_param_str_row, ev.param_type == sequence_event_param_type_e::string, false);
+
+			_inspector_event_param_bool_value = ev.param_bool ? 1u : 0u;
+			_inspector_event_param_bool_checkbox.refresh_field_data();
+
+			_inspector_event_param_f32_value = ev.param_f32;
+
+			if (!_inspector_event_param_f32_input.is_editing())
+				_inspector_event_param_f32_input.refresh_field_data();
+
+			_inspector_event_param_u32_value = ev.param_u32;
+
+			if (!_inspector_event_param_u32_input.is_editing())
+				_inspector_event_param_u32_input.refresh_field_data();
+
+			BRC_MEMSET(_inspector_event_param_str_buf, 0, sizeof(_inspector_event_param_str_buf));
+			const size_t str_len = math::min(std::strlen(ev.param_string), sizeof(_inspector_event_param_str_buf) - 1);
+			BRC_MEMCPY(_inspector_event_param_str_buf, ev.param_string, str_len);
+
+			if (!_inspector_event_param_str_input.is_editing())
+				_inspector_event_param_str_input.refresh_field_data();
+
+			editor_misc_widgets_t::apply_alternating_row_backgrounds(*_ui, _inspector_event_section);
+			return;
+		}
+
+		if (show_anim)
+		{
+			const sequence_key_t& key	   = sequence.tracks[anim_trk].keys[anim_key];
+			_inspector_anim_resource_value = key.raw_value;
+
+			u64* anim_ref_ptr = &_inspector_anim_resource_value;
+			_inspector_anim_ref.set_reference({
+				.callbacks =
+					{
+						.edit_begin		= on_inspector_edit_begin,
+						.edit_submitted = on_inspector_anim_ref_submitted,
+						.user_data		= this,
+					},
+				.fields		= {.data = &anim_ref_ptr, .size = 1},
+				.asset_type = editor_asset_descriptor_from_reflection_sub_type_id(BRC_REFLECTION_RESOURCE_SUB_TYPE_ID_ANIMATION),
+				.type		= editor_widget_reference_type_e::asset,
+			});
+
+			const sequence_animation_clip_t clip = key.get_animation_clip();
+			_inspector_anim_time_value			 = key.time;
+			_inspector_anim_dur_value			 = _controller->resolve_anim_clip_duration(key);
+			_inspector_anim_speed_value			 = clip.speed;
+			_inspector_anim_blend_in_value		 = clip.blend_in;
+			_inspector_anim_blend_out_value		 = clip.blend_out;
+			_inspector_anim_trim_value			 = clip.trim;
+			_inspector_anim_loop_value			 = clip.loop ? 1u : 0u;
+			_inspector_anim_inplace_value		 = clip.in_place ? 1u : 0u;
+
+			if (!_inspector_anim_time_input.is_editing())
+				_inspector_anim_time_input.refresh_field_data();
+
+			if (!_inspector_anim_dur_input.is_editing())
+				_inspector_anim_dur_input.refresh_field_data();
+
+			if (!_inspector_anim_speed_input.is_editing())
+				_inspector_anim_speed_input.refresh_field_data();
+
+			if (!_inspector_anim_blend_in_input.is_editing())
+				_inspector_anim_blend_in_input.refresh_field_data();
+
+			if (!_inspector_anim_blend_out_input.is_editing())
+				_inspector_anim_blend_out_input.refresh_field_data();
+
+			if (!_inspector_anim_trim_input.is_editing())
+				_inspector_anim_trim_input.refresh_field_data();
+
+			_inspector_anim_loop_checkbox.refresh_field_data();
+			_inspector_anim_inplace_checkbox.refresh_field_data();
+
+			f32		   first_cycle = 0.0f;
+			f32		   loop_period = 0.0f;
+			const bool has_natural = _controller->get_anim_clip_cycle_durations(key, first_cycle, loop_period);
+			tree.set_visible(_inspector_anim_dur_reset_btn, has_natural);
+
+			if (editor_tooltip_controller_t* tc = editor_tooltip_controller_t::find(*_ui))
+			{
+				if (has_natural)
+				{
+					std::snprintf(_inspector_anim_dur_reset_tooltip, sizeof(_inspector_anim_dur_reset_tooltip), "Reset to clip length (%.2fs)", first_cycle);
+					tc->set_tooltip(_inspector_anim_dur_reset_btn, {.text = _inspector_anim_dur_reset_tooltip});
+				}
+				else
+					tc->clear_tooltip(_inspector_anim_dur_reset_btn);
+			}
+
+			editor_misc_widgets_t::apply_alternating_row_backgrounds(*_ui, _inspector_anim_section);
+			return;
+		}
+
+		if (show_key)
+		{
+			const auto set_row_label = [&](ui::widget_id_t label_id, const char* text) {
+				_ui->set_widget_text(label_id, text);
+				paint.set_text(label_id,
+							   _ui->widget_text(label_id),
+							   _ui->widget_text_len(label_id),
+							   {
+								   .font		= theme.font_default,
+								   .color		= theme.color_text1,
+								   .point_size	= theme.text_default_px_size,
+								   .raster_mode = editor_text_rasterization_t::get_rasterization_type(),
+							   });
+			};
+
+			const auto set_key_title = [&](const char* text, const vec4f_t& col) {
+				_ui->set_widget_text(_inspector_key_title, text);
+				paint.set_text(_inspector_key_title,
+							   _ui->widget_text(_inspector_key_title),
+							   _ui->widget_text_len(_inspector_key_title),
+							   {
+								   .font		= theme.font_default,
+								   .color		= col,
+								   .point_size	= theme.text_default_px_size,
+								   .raster_mode = editor_text_rasterization_t::get_rasterization_type(),
+							   });
+			};
+
+			// hide all dynamic rows before enabling only those relevant to current selection
+			tree.set_visible(_inspector_key_time_row, false, false);
+			tree.set_visible(_inspector_key_ease_row, false, false);
+			tree.set_visible(_inspector_key_spline_row, false, false);
+			tree.set_visible(_inspector_key_audio_dur_row, false, false);
+			tree.set_visible(_inspector_key_audio_vol_row, false, false);
+			tree.set_visible(_inspector_key_audio_pitch_row, false, false);
+			tree.set_visible(_inspector_key_look_at_target_row, false, false);
+			tree.set_visible(_inspector_key_look_at_weight_row, false, false);
+			tree.set_visible(_inspector_key_particle_action_row, false, false);
+			tree.set_visible(_inspector_key_ref_row, false, false);
+			tree.set_visible(_inspector_key_bool_row, false, false);
+			tree.set_visible(_inspector_key_f32_row, false, false);
+			tree.set_visible(_inspector_key_i32_row, false, false);
+			tree.set_visible(_inspector_key_u32_row, false, false);
+			tree.set_visible(_inspector_key_vec2_row, false, false);
+			tree.set_visible(_inspector_key_vec3_row, false, false);
+			tree.set_visible(_inspector_key_vec4_row, false, false);
+			tree.set_visible(_inspector_key_quat_row, false, false);
+			tree.set_visible(_inspector_key_color_row, false, false);
+			tree.set_visible(_inspector_key_live_row, false, false);
+			tree.set_visible(_inspector_batch_scale_row, false, false);
+			tree.set_visible(_inspector_batch_shift_row, false, false);
+			tree.set_visible(_inspector_batch_reverse_row, false, false);
+
+			if (multi_sel)
+			{
+				char title_buf[64] = {};
+
+				if (_selected_cuts.empty() && _selected_events.empty())
+					std::snprintf(title_buf, sizeof(title_buf), "%u Keyframes Selected", total_sel);
+				else
+					std::snprintf(title_buf, sizeof(title_buf), "%u Items Selected", total_sel);
+
+				set_key_title(title_buf, theme.color_accent1_light);
+
+				if (!_selected_keys.empty())
+				{
+					tree.set_visible(_inspector_key_ease_row, true, false);
+					_inspector_key_ease_dropdown.refresh_title();
+				}
+
+				tree.set_visible(_inspector_batch_scale_row, true, false);
+				tree.set_visible(_inspector_batch_shift_row, true, false);
+				tree.set_visible(_inspector_batch_reverse_row, true, false);
+
+				if (!_inspector_batch_scale_input.is_editing())
+				{
+					_inspector_batch_scale_value = 1.0f;
+					_inspector_batch_scale_input.refresh_field_data();
+				}
+
+				if (!_inspector_batch_shift_input.is_editing())
+				{
+					_inspector_batch_shift_value = 0.0f;
+					_inspector_batch_shift_input.refresh_field_data();
+				}
+
+				editor_misc_widgets_t::apply_alternating_row_backgrounds(*_ui, _inspector_key_section);
+				return;
+			}
+
+			const sequence_track_def_t& track = sequence.tracks[sel_trk];
+			const sequence_key_t&		key	  = track.keys[sel_key];
+
+			tree.set_visible(_inspector_key_time_row, true, false);
+			_inspector_key_time_value = key.time;
+
+			if (!_inspector_key_time_input.is_editing())
+				_inspector_key_time_input.refresh_field_data();
+
+			if (track.kind == sequence_track_kind_e::audio_trigger)
+			{
+				set_key_title("Audio Clip", theme.color_accent1_light);
+
+				tree.set_visible(_inspector_key_ref_row, true, false);
+				set_row_label(_inspector_key_ref_label, "Audio");
+				_inspector_key_resource_value = key.raw_value;
+
+				u64* ref_ptr = &_inspector_key_resource_value;
+				_inspector_key_ref.set_reference({
+					.callbacks =
+						{
+							.edit_begin		= on_inspector_edit_begin,
+							.edit_submitted = on_inspector_key_ref_submitted,
+							.user_data		= this,
+						},
+					.fields		= {.data = &ref_ptr, .size = 1},
+					.asset_type = editor_asset_descriptor_from_reflection_sub_type_id(BRC_REFLECTION_RESOURCE_SUB_TYPE_ID_AUDIO),
+					.type		= editor_widget_reference_type_e::asset,
+				});
+
+				tree.set_visible(_inspector_key_audio_dur_row, true, false);
+				tree.set_visible(_inspector_key_audio_vol_row, true, false);
+				tree.set_visible(_inspector_key_audio_pitch_row, true, false);
+
+				_inspector_key_audio_dur_value	  = _controller->resolve_audio_clip_duration(track, key);
+				const sequence_audio_clip_t audio = key.get_audio_clip(NULL_RESOURCE_HANDLE, 1.0f, 1.0f);
+				_inspector_key_audio_vol_value	  = audio.volume;
+				_inspector_key_audio_pitch_value  = audio.pitch;
+
+				if (!_inspector_key_audio_dur_input.is_editing())
+					_inspector_key_audio_dur_input.refresh_field_data();
+
+				if (!_inspector_key_audio_vol_input.is_editing())
+					_inspector_key_audio_vol_input.refresh_field_data();
+
+				if (!_inspector_key_audio_pitch_input.is_editing())
+					_inspector_key_audio_pitch_input.refresh_field_data();
+
+				f32		   nat_dur	   = 0.0f;
+				const bool has_natural = _controller->get_audio_clip_natural_duration(track, key, nat_dur);
+				tree.set_visible(_inspector_key_audio_dur_reset_btn, has_natural);
+
+				if (editor_tooltip_controller_t* tc = editor_tooltip_controller_t::find(*_ui))
+				{
+					if (has_natural)
+					{
+						std::snprintf(_inspector_audio_dur_reset_tooltip, sizeof(_inspector_audio_dur_reset_tooltip), "Reset to clip length (%.2fs)", nat_dur);
+						tc->set_tooltip(_inspector_key_audio_dur_reset_btn, {.text = _inspector_audio_dur_reset_tooltip});
+					}
+					else
+						tc->clear_tooltip(_inspector_key_audio_dur_reset_btn);
+				}
+			}
+			else if (track.kind == sequence_track_kind_e::look_at)
+			{
+				set_key_title("Look-At", theme.color_accent_green);
+				tree.set_visible(_inspector_key_ease_row, true, false);
+				_inspector_key_ease_dropdown.refresh_title();
+
+				_inspector_look_at_target_labels.resize(0);
+				_inspector_look_at_target_items.resize(0);
+				_inspector_look_at_target_labels.reserve(sequence.slots.size() + 1);
+				_inspector_look_at_target_items.reserve(sequence.slots.size() + 1);
+
+				_inspector_look_at_target_labels.push_back("Release (None)");
+				_inspector_look_at_target_items.push_back({.text = _inspector_look_at_target_labels.back().c_str(), .value = SEQUENCE_CAMERA_CUT_NONE_SLOT});
+
+				for (u16 s = 0; s < static_cast<u16>(sequence.slots.size()); ++s)
+				{
+					if (s == track.slot_index)
+						continue;
+
+					_inspector_look_at_target_labels.push_back(sequence.slots[s].name[0] != '\0' ? sequence.slots[s].name : "Slot");
+					_inspector_look_at_target_items.push_back({.text = _inspector_look_at_target_labels.back().c_str(), .value = s});
+				}
+
+				tree.set_visible(_inspector_key_look_at_target_row, true, false);
+				_inspector_key_look_at_target_dropdown.set_items(_inspector_look_at_target_items.data(), static_cast<u16>(_inspector_look_at_target_items.size()));
+
+				const u16 target_slot = static_cast<u16>(key.raw_value);
+
+				if (target_slot != SEQUENCE_CAMERA_CUT_NONE_SLOT)
+				{
+					tree.set_visible(_inspector_key_vec3_row, true, false);
+					set_row_label(_inspector_key_vec3_label, "Target Offset");
+					_inspector_key_vec3_value = {key.float_value.x, key.float_value.y, key.float_value.z};
+
+					if (!_inspector_key_vec3_field.is_editing())
+						_inspector_key_vec3_field.refresh_field_data();
+
+					tree.set_visible(_inspector_key_look_at_weight_row, true, false);
+					_inspector_key_look_at_weight_value = key.float_value.w;
+
+					if (!_inspector_key_look_at_weight_input.is_editing())
+						_inspector_key_look_at_weight_input.refresh_field_data();
+				}
+			}
+			else if (track.kind == sequence_track_kind_e::particle_trigger)
+			{
+				set_key_title("Particle Trigger", theme.color_accent0_light);
+				tree.set_visible(_inspector_key_particle_action_row, true, false);
+				_inspector_key_particle_action_dropdown.refresh_title();
+
+				const sequence_trigger_action_e action = static_cast<sequence_trigger_action_e>(key.flags);
+
+				if (action == sequence_trigger_action_e::burst)
+				{
+					tree.set_visible(_inspector_key_u32_row, true, false);
+					set_row_label(_inspector_key_u32_label, "Burst Count");
+					_inspector_key_u32_value = static_cast<u32>(key.raw_value);
+
+					if (!_inspector_key_u32_input.is_editing())
+						_inspector_key_u32_input.refresh_field_data();
+				}
+				else if (action == sequence_trigger_action_e::stop)
+				{
+					tree.set_visible(_inspector_key_bool_row, true, false);
+					set_row_label(_inspector_key_bool_label, "Clear Existing");
+					_inspector_key_bool_value = key.raw_value != 0 ? 1u : 0u;
+					_inspector_key_bool_checkbox.refresh_field_data();
+				}
+			}
+			else if (track.kind == sequence_track_kind_e::entity_enabled)
+			{
+				set_key_title("Entity Enabled", theme.color_accent_green);
+				tree.set_visible(_inspector_key_bool_row, true, false);
+				set_row_label(_inspector_key_bool_label, "Enabled");
+				_inspector_key_bool_value = key.raw_value != 0 ? 1u : 0u;
+				_inspector_key_bool_checkbox.refresh_field_data();
+			}
+			else
+			{
+				const char* title = "Keyframe";
+
+				if (track.kind == sequence_track_kind_e::transform_pos)
+					title = "Position Key";
+				else if (track.kind == sequence_track_kind_e::transform_rot)
+					title = "Rotation Key";
+				else if (track.kind == sequence_track_kind_e::transform_scale)
+					title = "Scale Key";
+				else
+					title = "Property Key";
+
+				set_key_title(title, theme.color_accent1_light);
+
+				tree.set_visible(_inspector_key_ease_row, true, false);
+				_inspector_key_ease_dropdown.refresh_title();
+
+				if (track.kind == sequence_track_kind_e::transform_pos)
+				{
+					tree.set_visible(_inspector_key_spline_row, true, false);
+					_inspector_key_spline_value = track.use_spline ? 1u : 0u;
+					_inspector_key_spline_checkbox.refresh_field_data();
+				}
+
+				if (track.kind == sequence_track_kind_e::transform_pos || track.kind == sequence_track_kind_e::transform_scale || track.value_type == sequence_value_type_e::vec3f)
+				{
+					tree.set_visible(_inspector_key_vec3_row, true, false);
+					set_row_label(_inspector_key_vec3_label, track.kind == sequence_track_kind_e::transform_pos ? "Position" : (track.kind == sequence_track_kind_e::transform_scale ? "Scale" : "Value"));
+					_inspector_key_vec3_value = {key.float_value.x, key.float_value.y, key.float_value.z};
+
+					if (!_inspector_key_vec3_field.is_editing())
+						_inspector_key_vec3_field.refresh_field_data();
+				}
+				else if (track.kind == sequence_track_kind_e::transform_rot || track.value_type == sequence_value_type_e::quat)
+				{
+					tree.set_visible(_inspector_key_quat_row, true, false);
+					_inspector_key_quat_value = quat_t(key.float_value.x, key.float_value.y, key.float_value.z, key.float_value.w);
+
+					if (!_inspector_key_quat_field.is_editing())
+						_inspector_key_quat_field.refresh_field_data();
+				}
+				else if (track.value_type == sequence_value_type_e::f32)
+				{
+					tree.set_visible(_inspector_key_f32_row, true, false);
+					_inspector_key_f32_value = key.float_value.x;
+
+					if (!_inspector_key_f32_input.is_editing())
+						_inspector_key_f32_input.refresh_field_data();
+				}
+				else if (track.value_type == sequence_value_type_e::vec2f)
+				{
+					tree.set_visible(_inspector_key_vec2_row, true, false);
+					_inspector_key_vec2_value = {key.float_value.x, key.float_value.y};
+
+					if (!_inspector_key_vec2_field.is_editing())
+						_inspector_key_vec2_field.refresh_field_data();
+				}
+				else if (track.value_type == sequence_value_type_e::vec4f)
+				{
+					tree.set_visible(_inspector_key_vec4_row, true, false);
+					_inspector_key_vec4_value = key.float_value;
+
+					if (!_inspector_key_vec4_field.is_editing())
+						_inspector_key_vec4_field.refresh_field_data();
+				}
+				else if (track.value_type == sequence_value_type_e::color)
+				{
+					tree.set_visible(_inspector_key_color_row, true, false);
+					_inspector_key_color_value = {key.float_value.x, key.float_value.y, key.float_value.z, key.float_value.w};
+					_inspector_key_color_field.refresh_field_data();
+				}
+				else if (track.value_type == sequence_value_type_e::boolean)
+				{
+					tree.set_visible(_inspector_key_bool_row, true, false);
+					set_row_label(_inspector_key_bool_label, "Value");
+					_inspector_key_bool_value = key.raw_value != 0 ? 1u : 0u;
+					_inspector_key_bool_checkbox.refresh_field_data();
+				}
+				else if (track.value_type == sequence_value_type_e::i8 || track.value_type == sequence_value_type_e::i16 || track.value_type == sequence_value_type_e::i32 || track.value_type == sequence_value_type_e::i64)
+				{
+					tree.set_visible(_inspector_key_i32_row, true, false);
+					_inspector_key_i32_value = static_cast<i32>(static_cast<i64>(key.raw_value));
+
+					if (!_inspector_key_i32_input.is_editing())
+						_inspector_key_i32_input.refresh_field_data();
+				}
+				else if (track.value_type == sequence_value_type_e::u8 || track.value_type == sequence_value_type_e::u16 || track.value_type == sequence_value_type_e::u32 || track.value_type == sequence_value_type_e::u64)
+				{
+					tree.set_visible(_inspector_key_u32_row, true, false);
+					set_row_label(_inspector_key_u32_label, "Value");
+					_inspector_key_u32_value = static_cast<u32>(key.raw_value);
+
+					if (!_inspector_key_u32_input.is_editing())
+						_inspector_key_u32_input.refresh_field_data();
+				}
+				else if (track.value_type == sequence_value_type_e::resource_handle)
+				{
+					tree.set_visible(_inspector_key_ref_row, true, false);
+					set_row_label(_inspector_key_ref_label, "Resource");
+					_inspector_key_resource_value = key.raw_value;
+
+					const sid_t desc	= editor_asset_descriptor_from_reflection_sub_type_id(track.resource_sub_type_id);
+					u64*		ref_ptr = &_inspector_key_resource_value;
+					_inspector_key_ref.set_reference({
+						.callbacks =
+							{
+								.edit_begin		= on_inspector_edit_begin,
+								.edit_submitted = on_inspector_key_ref_submitted,
+								.user_data		= this,
+							},
+						.fields					 = {.data = &ref_ptr, .size = 1},
+						.asset_type				 = desc,
+						.type					 = editor_widget_reference_type_e::asset,
+						.allow_any_resource_type = desc == NULL_SID,
+					});
+				}
+
+				tree.set_visible(_inspector_key_live_row, true, false);
+			}
+
+			editor_misc_widgets_t::apply_alternating_row_backgrounds(*_ui, _inspector_key_section);
+		}
+	}
+
+	void editor_widget_sequencer_t::update_timeline_content_width()
+	{
+		if (_ui == nullptr || _right_content == NULL_WIDGET)
+			return;
+
+		const f32 desired								= SEQUENCER_TIMELINE_PADDING * 2.0f + math::max(_controller->get_sequence().duration, 1.0f) * _pixels_per_second + 160.0f;
+		_ui->get_tree().in(_right_content).size_value.x = math::max(desired, 400.0f);
+	}
+
+	f32 editor_widget_sequencer_t::time_to_local_x(f32 time) const
+	{
+		return SEQUENCER_TIMELINE_PADDING + time * _pixels_per_second;
+	}
+
+	f32 editor_widget_sequencer_t::local_x_to_time(f32 local_x) const
+	{
+		return math::max((local_x - SEQUENCER_TIMELINE_PADDING) / _pixels_per_second, 0.0f);
+	}
+
+	void editor_widget_sequencer_t::on_tick(ui::ui_context_t& ui, ui::widget_id_t id, f32 dt_seconds, void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (!self._active || self._controller == nullptr)
+			return;
+
+		self.sync_controller();
+		ui::layout_tree_t& tree					 = ui.get_tree();
+		tree.in(self._left_body).scroll_offset.y = tree.in(self._right_body).scroll_offset.y;
+	}
+
+	void editor_widget_sequencer_t::sync_controller()
+	{
+		if (_controller == nullptr)
+			return;
+
+		const sequence_def_t& sequence = _controller->get_sequence();
+
+		if (_last_model_revision != _controller->get_model_revision())
+		{
+			_last_model_revision = _controller->get_model_revision();
+
+			if (_selected_player_index >= _player_options.size() || _player_options[_selected_player_index].entity != _controller->get_active_player_entity() || _player_options[_selected_player_index].sequence_guid != _controller->get_active_sequence_guid())
+			{
+				clear_selection();
+				_slot_expanded.resize(0);
+			}
+
+			for (size_t i = _selected_keys.size(); i > 0; --i)
+			{
+				const selected_key_t& sel = _selected_keys[i - 1];
+
+				if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+					_selected_keys.erase(_selected_keys.begin() + static_cast<ptrdiff_t>(i - 1));
+			}
+
+			for (size_t i = _selected_cuts.size(); i > 0; --i)
+			{
+				if (_selected_cuts[i - 1] >= sequence.camera_cuts.size())
+					_selected_cuts.erase(_selected_cuts.begin() + static_cast<ptrdiff_t>(i - 1));
+			}
+
+			for (size_t i = _selected_events.size(); i > 0; --i)
+			{
+				if (_selected_events[i - 1] >= sequence.events.size())
+					_selected_events.erase(_selected_events.begin() + static_cast<ptrdiff_t>(i - 1));
+			}
+
+			if (_slot_expanded.size() != sequence.slots.size())
+				_slot_expanded.resize(sequence.slots.size(), 1);
+
+			refresh_players();
+			rebuild_rows();
+			refresh_inspector();
+			update_timeline_content_width();
+		}
+
+		if (_last_visual_revision != _controller->get_visual_revision())
+		{
+			_last_visual_revision = _controller->get_visual_revision();
+			_play_button.set_toggled(_controller->is_playing());
+			_loop_button.set_toggled(_controller->is_loop_enabled());
+			_snap_button.set_toggled(_controller->is_snap_enabled());
+			_auto_key_button.set_toggled(_controller->is_auto_key_enabled());
+			_pilot_cam_button.set_toggled(_controller->is_pilot_camera_enabled());
+			update_timecode_label();
+		}
+	}
+
+	void editor_widget_sequencer_t::on_split_drag(editor_split_border_t& border, const vec2f_t& pos, const vec2f_t& delta, void* user_data)
+	{
+		editor_widget_sequencer_t& self		  = *static_cast<editor_widget_sequencer_t*>(user_data);
+		const ui::layout_out_t&	   body_out	  = self._ui->get_tree().out(self._body);
+		const f32				   body_width = body_out.size.x;
+
+		if (body_width <= 1.0f)
+			return;
+
+		self._split_ratio = math::clamp((pos.x - body_out.pos.x) / body_width, SEQUENCER_SPLIT_MIN_RATIO, SEQUENCER_SPLIT_MAX_RATIO);
+		self.apply_split();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_split_drag(editor_split_border_t& border, const vec2f_t& pos, const vec2f_t& delta, void* user_data)
+	{
+		editor_widget_sequencer_t& self		  = *static_cast<editor_widget_sequencer_t*>(user_data);
+		const ui::layout_out_t&	   body_out	  = self._ui->get_tree().out(self._body);
+		const f32				   body_width = body_out.size.x;
+
+		if (body_width <= 1.0f)
+			return;
+
+		const f32 max_insp			= math::min(SEQUENCER_INSPECTOR_SPLIT_MAX_RATIO, 0.78f - self._split_ratio);
+		self._inspector_split_ratio = math::clamp((body_out.pos.x + body_width - pos.x) / body_width, SEQUENCER_INSPECTOR_SPLIT_MIN_RATIO, math::max(max_insp, SEQUENCER_INSPECTOR_SPLIT_MIN_RATIO));
+		self.apply_split();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_toggled(bool toggled, void* user_data)
+	{
+		static_cast<editor_widget_sequencer_t*>(user_data)->set_inspector_visible(toggled);
+	}
+
+	void editor_widget_sequencer_t::on_inspector_edit_begin(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+		self._controller->begin_edit();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_cut_time_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (self._selected_cuts.size() != 1 || self._selected_cuts[0] >= sequence.camera_cuts.size())
+			return;
+
+		sequence.camera_cuts[self._selected_cuts[0]].time = math::clamp(self._inspector_cut_time_value, 0.0f, math::max(sequence.duration, 0.0f));
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_cut_time_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (self._selected_cuts.size() != 1 || self._selected_cuts[0] >= sequence.camera_cuts.size())
+			return;
+
+		sequence.camera_cuts[self._selected_cuts[0]].time = math::clamp(self._inspector_cut_time_value, 0.0f, math::max(sequence.duration, 0.0f));
+		self.sort_and_remap_selection();
+		self._controller->commit_edit("Move Camera Cut");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_cut_blend_dur_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_cuts.size() != 1 || self._selected_cuts[0] >= self._controller->get_sequence().camera_cuts.size())
+			return;
+
+		self._controller->get_sequence().camera_cuts[self._selected_cuts[0]].blend_duration = math::clamp(self._inspector_cut_blend_dur_value, 0.0f, 30.0f);
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_cut_blend_dur_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_cuts.size() != 1 || self._selected_cuts[0] >= self._controller->get_sequence().camera_cuts.size())
+			return;
+
+		self._controller->get_sequence().camera_cuts[self._selected_cuts[0]].blend_duration = math::clamp(self._inspector_cut_blend_dur_value, 0.0f, 30.0f);
+		self._controller->commit_edit("Edit Camera Cut Blend Duration");
+		self.refresh_inspector();
+	}
+
+	u16 editor_widget_sequencer_t::on_inspector_cut_ease_selected(void* user_data)
+	{
+		const editor_widget_sequencer_t& self = *static_cast<const editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_cuts.size() != 1 || self._selected_cuts[0] >= self._controller->get_sequence().camera_cuts.size())
+			return 0;
+
+		return static_cast<u16>(self._controller->get_sequence().camera_cuts[self._selected_cuts[0]].blend_ease);
+	}
+
+	void editor_widget_sequencer_t::on_inspector_cut_ease_pressed(u16 value, void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_cuts.size() != 1 || self._selected_cuts[0] >= self._controller->get_sequence().camera_cuts.size())
+			return;
+
+		self._controller->begin_edit();
+		self._controller->get_sequence().camera_cuts[self._selected_cuts[0]].blend_ease = static_cast<sequence_ease_e>(value);
+		self._controller->commit_edit("Edit Camera Cut Blend Easing");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_event_name_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_events.size() != 1 || self._selected_events[0] >= self._controller->get_sequence().events.size())
+			return;
+
+		sequence_event_t& ev  = self._controller->get_sequence().events[self._selected_events[0]];
+		const size_t	  len = math::min(std::strlen(self._inspector_event_name_buf), sizeof(ev.name) - 1);
+		BRC_MEMSET(ev.name, 0, sizeof(ev.name));
+		BRC_MEMCPY(ev.name, self._inspector_event_name_buf, len);
+		ev.event_id = hashing_t::to_sid(static_cast<const char*>(ev.name));
+		self._controller->commit_edit("Rename Sequence Event");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_event_time_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (self._selected_events.size() != 1 || self._selected_events[0] >= sequence.events.size())
+			return;
+
+		sequence.events[self._selected_events[0]].time = math::clamp(self._inspector_event_time_value, 0.0f, math::max(sequence.duration, 0.0f));
+	}
+
+	void editor_widget_sequencer_t::on_inspector_event_time_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (self._selected_events.size() != 1 || self._selected_events[0] >= sequence.events.size())
+			return;
+
+		sequence.events[self._selected_events[0]].time = math::clamp(self._inspector_event_time_value, 0.0f, math::max(sequence.duration, 0.0f));
+		self.sort_and_remap_selection();
+		self._controller->commit_edit("Move Sequence Event");
+		self.refresh_inspector();
+	}
+
+	u16 editor_widget_sequencer_t::on_inspector_event_param_type_selected(void* user_data)
+	{
+		const editor_widget_sequencer_t& self = *static_cast<const editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_events.size() != 1 || self._selected_events[0] >= self._controller->get_sequence().events.size())
+			return 0;
+
+		return static_cast<u16>(self._controller->get_sequence().events[self._selected_events[0]].param_type);
+	}
+
+	void editor_widget_sequencer_t::on_inspector_event_param_type_pressed(u16 value, void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_events.size() != 1 || self._selected_events[0] >= self._controller->get_sequence().events.size())
+			return;
+
+		self._controller->begin_edit();
+		self._controller->get_sequence().events[self._selected_events[0]].param_type = static_cast<sequence_event_param_type_e>(value);
+		self._controller->commit_edit("Change Sequence Event Param Type");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_event_param_bool_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_events.size() != 1 || self._selected_events[0] >= self._controller->get_sequence().events.size())
+			return;
+
+		self._controller->get_sequence().events[self._selected_events[0]].param_bool = self._inspector_event_param_bool_value != 0;
+		self._controller->commit_edit("Edit Sequence Event Param");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_event_param_f32_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_events.size() != 1 || self._selected_events[0] >= self._controller->get_sequence().events.size())
+			return;
+
+		self._controller->get_sequence().events[self._selected_events[0]].param_f32 = self._inspector_event_param_f32_value;
+	}
+
+	void editor_widget_sequencer_t::on_inspector_event_param_f32_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_events.size() != 1 || self._selected_events[0] >= self._controller->get_sequence().events.size())
+			return;
+
+		self._controller->get_sequence().events[self._selected_events[0]].param_f32 = self._inspector_event_param_f32_value;
+		self._controller->commit_edit("Edit Sequence Event Param");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_event_param_u32_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_events.size() != 1 || self._selected_events[0] >= self._controller->get_sequence().events.size())
+			return;
+
+		self._controller->get_sequence().events[self._selected_events[0]].param_u32 = self._inspector_event_param_u32_value;
+	}
+
+	void editor_widget_sequencer_t::on_inspector_event_param_u32_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_events.size() != 1 || self._selected_events[0] >= self._controller->get_sequence().events.size())
+			return;
+
+		self._controller->get_sequence().events[self._selected_events[0]].param_u32 = self._inspector_event_param_u32_value;
+		self._controller->commit_edit("Edit Sequence Event Param");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_event_param_str_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_events.size() != 1 || self._selected_events[0] >= self._controller->get_sequence().events.size())
+			return;
+
+		sequence_event_t& ev  = self._controller->get_sequence().events[self._selected_events[0]];
+		const size_t	  len = math::min(std::strlen(self._inspector_event_param_str_buf), sizeof(ev.param_string) - 1);
+		BRC_MEMSET(ev.param_string, 0, sizeof(ev.param_string));
+		BRC_MEMCPY(ev.param_string, self._inspector_event_param_str_buf, len);
+		self._controller->commit_edit("Edit Sequence Event Param");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_ref_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sequence.tracks[sel.track_index].kind != sequence_track_kind_e::animation_clip || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&			  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_animation_clip_t clip = key.get_animation_clip();
+		clip.resource				   = self._inspector_anim_resource_value;
+		clip.duration				   = 0.0f;
+		key.set_animation_clip(clip);
+
+		self._controller->commit_edit("Pick Sequence Animation");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_time_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].time = math::clamp(self._inspector_anim_time_value, 0.0f, math::max(sequence.duration, 0.0f));
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_time_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		vector_t<sequence_key_t>& keys		 = sequence.tracks[sel.track_index].keys;
+		const f32				  moved_time = math::clamp(self._inspector_anim_time_value, 0.0f, math::max(sequence.duration, 0.0f));
+		const u64				  moved_raw	 = keys[sel.key_index].raw_value;
+		keys[sel.key_index].time			 = moved_time;
+
+		std::stable_sort(keys.begin(), keys.end(), [](const sequence_key_t& a, const sequence_key_t& b) { return a.time < b.time; });
+
+		for (u32 i = 0; i < static_cast<u32>(keys.size()); ++i)
+		{
+			if (keys[i].raw_value == moved_raw && math::abs(keys[i].time - moved_time) <= 0.0005f)
+			{
+				self._selected_keys[0].key_index = i;
+				break;
+			}
+		}
+
+		self._controller->commit_edit("Move Animation Clip");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_dur_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&			  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_animation_clip_t clip = key.get_animation_clip();
+		clip.duration				   = math::clamp(self._inspector_anim_dur_value, 0.05f, 3600.0f);
+		key.set_animation_clip(clip);
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_dur_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&			  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_animation_clip_t clip = key.get_animation_clip();
+		clip.duration				   = math::clamp(self._inspector_anim_dur_value, 0.05f, 3600.0f);
+		key.set_animation_clip(clip);
+		self._controller->commit_edit("Edit Animation Clip Duration");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_dur_reset_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data)
+	{
+		if (btn != ui::mouse_button_e::left)
+			return;
+
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sequence.tracks[sel.track_index].kind != sequence_track_kind_e::animation_clip || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t& key			= sequence.tracks[sel.track_index].keys[sel.key_index];
+		f32				first_cycle = 0.0f;
+		f32				loop_period = 0.0f;
+
+		if (!self._controller->get_anim_clip_cycle_durations(key, first_cycle, loop_period))
+			return;
+
+		self._controller->begin_edit();
+		key.float_value.x = first_cycle;
+		self._controller->commit_edit("Reset Animation Clip Duration");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_speed_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&			  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_animation_clip_t clip = key.get_animation_clip();
+		clip.speed					   = math::clamp(self._inspector_anim_speed_value, 0.05f, 10.0f);
+		key.set_animation_clip(clip);
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_speed_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&			  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_animation_clip_t clip = key.get_animation_clip();
+		clip.speed					   = math::clamp(self._inspector_anim_speed_value, 0.05f, 10.0f);
+		key.set_animation_clip(clip);
+		self._controller->commit_edit("Edit Animation Clip Speed");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_blend_in_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&			  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_animation_clip_t clip = key.get_animation_clip();
+		clip.blend_in				   = math::clamp(self._inspector_anim_blend_in_value, 0.0f, 10.0f);
+		key.set_animation_clip(clip);
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_blend_in_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&			  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_animation_clip_t clip = key.get_animation_clip();
+		clip.blend_in				   = math::clamp(self._inspector_anim_blend_in_value, 0.0f, 10.0f);
+		key.set_animation_clip(clip);
+		self._controller->commit_edit("Edit Animation Clip Blend In");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_blend_out_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&			  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_animation_clip_t clip = key.get_animation_clip();
+		clip.blend_out				   = math::clamp(self._inspector_anim_blend_out_value, 0.0f, 10.0f);
+		key.set_animation_clip(clip);
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_blend_out_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&			  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_animation_clip_t clip = key.get_animation_clip();
+		clip.blend_out				   = math::clamp(self._inspector_anim_blend_out_value, 0.0f, 10.0f);
+		key.set_animation_clip(clip);
+		self._controller->commit_edit("Edit Animation Clip Blend Out");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_trim_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&			  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_animation_clip_t clip = key.get_animation_clip();
+		clip.trim					   = self._inspector_anim_trim_value;
+		key.set_animation_clip(clip);
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_trim_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&			  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_animation_clip_t clip = key.get_animation_clip();
+		clip.trim					   = self._inspector_anim_trim_value;
+		key.set_animation_clip(clip);
+		self._controller->commit_edit("Edit Animation Clip Start Trim");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_loop_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&			  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_animation_clip_t clip = key.get_animation_clip();
+		clip.loop					   = self._inspector_anim_loop_value != 0;
+		key.set_animation_clip(clip);
+
+		self._controller->commit_edit("Toggle Animation Clip Loop");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_anim_inplace_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&			  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_animation_clip_t clip = key.get_animation_clip();
+		clip.in_place				   = self._inspector_anim_inplace_value != 0;
+		key.set_animation_clip(clip);
+
+		self._controller->commit_edit("Toggle Animation Clip In-Place");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_time_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].time = math::clamp(self._inspector_key_time_value, 0.0f, math::max(sequence.duration, 0.0f));
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_time_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		vector_t<sequence_key_t>& keys		 = sequence.tracks[sel.track_index].keys;
+		const f32				  moved_time = math::clamp(self._inspector_key_time_value, 0.0f, math::max(sequence.duration, 0.0f));
+		const u64				  moved_raw	 = keys[sel.key_index].raw_value;
+		const vec4f_t			  moved_fv	 = keys[sel.key_index].float_value;
+		keys[sel.key_index].time			 = moved_time;
+
+		std::stable_sort(keys.begin(), keys.end(), [](const sequence_key_t& a, const sequence_key_t& b) { return a.time < b.time; });
+
+		for (u32 i = 0; i < static_cast<u32>(keys.size()); ++i)
+		{
+			if (keys[i].raw_value == moved_raw && math::abs(keys[i].time - moved_time) <= 0.0005f && math::abs(keys[i].float_value.x - moved_fv.x) <= 0.0005f)
+			{
+				self._selected_keys[0].key_index = i;
+				break;
+			}
+		}
+
+		self._controller->commit_edit("Move Keyframe");
+		self.refresh_inspector();
+	}
+
+	u16 editor_widget_sequencer_t::on_inspector_key_ease_selected(void* user_data)
+	{
+		const editor_widget_sequencer_t& self = *static_cast<const editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.empty())
+			return 0;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		const sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return 0;
+
+		return static_cast<u16>(sequence.tracks[sel.track_index].keys[sel.key_index].ease);
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_ease_pressed(u16 value, void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.empty())
+			return;
+
+		self._controller->begin_edit();
+		const sequence_ease_e ease = static_cast<sequence_ease_e>(value);
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		for (const selected_key_t& sel : self._selected_keys)
+		{
+			if (sel.track_index < sequence.tracks.size() && sel.key_index < sequence.tracks[sel.track_index].keys.size())
+				sequence.tracks[sel.track_index].keys[sel.key_index].ease = ease;
+		}
+
+		self._controller->commit_edit("Change Keyframe Easing");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_spline_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sequence.tracks[sel.track_index].kind != sequence_track_kind_e::transform_pos)
+			return;
+
+		sequence.tracks[sel.track_index].use_spline = self._inspector_key_spline_value != 0;
+		self._controller->commit_edit("Toggle Position Spline");
+		self.rebuild_rows();
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_audio_dur_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&		  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_audio_clip_t clip = key.get_audio_clip(NULL_RESOURCE_HANDLE, 1.0f, 1.0f);
+		clip.duration			   = math::clamp(self._inspector_key_audio_dur_value, 0.05f, 3600.0f);
+		key.set_audio_clip(clip);
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_audio_dur_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&		  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_audio_clip_t clip = key.get_audio_clip(NULL_RESOURCE_HANDLE, 1.0f, 1.0f);
+		clip.duration			   = math::clamp(self._inspector_key_audio_dur_value, 0.05f, 3600.0f);
+		key.set_audio_clip(clip);
+		self._controller->commit_edit("Edit Audio Clip Duration");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_audio_dur_reset_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data)
+	{
+		if (btn != ui::mouse_button_e::left)
+			return;
+
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sequence.tracks[sel.track_index].kind != sequence_track_kind_e::audio_trigger || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_track_def_t& track	  = sequence.tracks[sel.track_index];
+		sequence_key_t&		  key	  = track.keys[sel.key_index];
+		f32					  nat_dur = 0.0f;
+
+		if (!self._controller->get_audio_clip_natural_duration(track, key, nat_dur))
+			return;
+
+		self._controller->begin_edit();
+		key.float_value.x = nat_dur;
+		self._controller->commit_edit("Reset Audio Clip Duration");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_audio_vol_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&		  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_audio_clip_t clip = key.get_audio_clip(NULL_RESOURCE_HANDLE, 1.0f, 1.0f);
+		clip.volume				   = math::clamp(self._inspector_key_audio_vol_value, 0.0f, 4.0f);
+		key.set_audio_clip(clip);
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_audio_vol_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&		  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_audio_clip_t clip = key.get_audio_clip(NULL_RESOURCE_HANDLE, 1.0f, 1.0f);
+		clip.volume				   = math::clamp(self._inspector_key_audio_vol_value, 0.0f, 4.0f);
+		key.set_audio_clip(clip);
+		self._controller->commit_edit("Edit Audio Clip Volume");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_audio_pitch_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&		  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_audio_clip_t clip = key.get_audio_clip(NULL_RESOURCE_HANDLE, 1.0f, 1.0f);
+		clip.pitch				   = math::clamp(self._inspector_key_audio_pitch_value, 0.1f, 4.0f);
+		key.set_audio_clip(clip);
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_audio_pitch_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t&		  key  = sequence.tracks[sel.track_index].keys[sel.key_index];
+		sequence_audio_clip_t clip = key.get_audio_clip(NULL_RESOURCE_HANDLE, 1.0f, 1.0f);
+		clip.pitch				   = math::clamp(self._inspector_key_audio_pitch_value, 0.1f, 4.0f);
+		key.set_audio_clip(clip);
+		self._controller->commit_edit("Edit Audio Clip Pitch");
+		self.refresh_inspector();
+	}
+
+	u16 editor_widget_sequencer_t::on_inspector_key_look_at_target_selected(void* user_data)
+	{
+		const editor_widget_sequencer_t& self = *static_cast<const editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return SEQUENCE_CAMERA_CUT_NONE_SLOT;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		const sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return SEQUENCE_CAMERA_CUT_NONE_SLOT;
+
+		return static_cast<u16>(sequence.tracks[sel.track_index].keys[sel.key_index].raw_value);
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_look_at_target_pressed(u16 value, void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		self._controller->begin_edit();
+		sequence.tracks[sel.track_index].keys[sel.key_index].raw_value = value;
+		self._controller->commit_edit("Set Look-At Target");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_look_at_weight_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].float_value.w = math::clamp(self._inspector_key_look_at_weight_value, 0.0f, 1.0f);
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_look_at_weight_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].float_value.w = math::clamp(self._inspector_key_look_at_weight_value, 0.0f, 1.0f);
+		self._controller->commit_edit("Edit Look-At Weight");
+		self.refresh_inspector();
+	}
+
+	u16 editor_widget_sequencer_t::on_inspector_key_particle_action_selected(void* user_data)
+	{
+		const editor_widget_sequencer_t& self = *static_cast<const editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return static_cast<u16>(sequence_trigger_action_e::play);
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		const sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return static_cast<u16>(sequence_trigger_action_e::play);
+
+		return static_cast<u16>(sequence.tracks[sel.track_index].keys[sel.key_index].flags);
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_particle_action_pressed(u16 value, void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		self._controller->begin_edit();
+		sequence.tracks[sel.track_index].keys[sel.key_index].set_particle_trigger(static_cast<sequence_trigger_action_e>(value));
+		self._controller->commit_edit("Change Particle Trigger Action");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_ref_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_track_def_t& track = sequence.tracks[sel.track_index];
+		sequence_key_t&		  key	= track.keys[sel.key_index];
+		key.raw_value				= self._inspector_key_resource_value;
+
+		if (track.kind == sequence_track_kind_e::audio_trigger)
+			key.float_value.x = 0.0f;
+
+		self._controller->commit_edit("Pick Sequence Resource");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_bool_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].raw_value = self._inspector_key_bool_value != 0 ? 1 : 0;
+		self._controller->commit_edit("Edit Keyframe Bool");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_f32_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].float_value.x = self._inspector_key_f32_value;
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_f32_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].float_value.x = self._inspector_key_f32_value;
+		self._controller->commit_edit("Edit Keyframe Value");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_i32_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].raw_value = static_cast<u64>(static_cast<i64>(self._inspector_key_i32_value));
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_i32_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].raw_value = static_cast<u64>(static_cast<i64>(self._inspector_key_i32_value));
+		self._controller->commit_edit("Edit Keyframe Value");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_u32_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].raw_value = self._inspector_key_u32_value;
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_u32_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].raw_value = self._inspector_key_u32_value;
+		self._controller->commit_edit("Edit Keyframe Value");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_vec2_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t& key = sequence.tracks[sel.track_index].keys[sel.key_index];
+		key.float_value.x	= self._inspector_key_vec2_value.x;
+		key.float_value.y	= self._inspector_key_vec2_value.y;
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_vec2_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t& key = sequence.tracks[sel.track_index].keys[sel.key_index];
+		key.float_value.x	= self._inspector_key_vec2_value.x;
+		key.float_value.y	= self._inspector_key_vec2_value.y;
+		self._controller->commit_edit("Edit Keyframe Value");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_vec3_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t& key = sequence.tracks[sel.track_index].keys[sel.key_index];
+		key.float_value.x	= self._inspector_key_vec3_value.x;
+		key.float_value.y	= self._inspector_key_vec3_value.y;
+		key.float_value.z	= self._inspector_key_vec3_value.z;
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_vec3_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence_key_t& key = sequence.tracks[sel.track_index].keys[sel.key_index];
+		key.float_value.x	= self._inspector_key_vec3_value.x;
+		key.float_value.y	= self._inspector_key_vec3_value.y;
+		key.float_value.z	= self._inspector_key_vec3_value.z;
+		self._controller->commit_edit("Edit Keyframe Value");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_vec4_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].float_value = self._inspector_key_vec4_value;
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_vec4_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].float_value = self._inspector_key_vec4_value;
+		self._controller->commit_edit("Edit Keyframe Value");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_quat_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		const quat_t& q													 = self._inspector_key_quat_value;
+		sequence.tracks[sel.track_index].keys[sel.key_index].float_value = {q.x, q.y, q.z, q.w};
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_quat_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		const quat_t& q													 = self._inspector_key_quat_value;
+		sequence.tracks[sel.track_index].keys[sel.key_index].float_value = {q.x, q.y, q.z, q.w};
+		self._controller->commit_edit("Edit Keyframe Rotation");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_color_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].float_value = self._inspector_key_color_value.to_vector();
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_color_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		sequence.tracks[sel.track_index].keys[sel.key_index].float_value = self._inspector_key_color_value.to_vector();
+		self._controller->commit_edit("Edit Keyframe Color");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_key_set_live_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data)
+	{
+		if (btn != ui::mouse_button_e::left)
+			return;
+
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._selected_keys.size() != 1)
+			return;
+
+		const selected_key_t sel = self._selected_keys[0];
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (sel.track_index >= sequence.tracks.size() || sel.key_index >= sequence.tracks[sel.track_index].keys.size())
+			return;
+
+		const sequence_track_def_t& track  = sequence.tracks[sel.track_index];
+		const entity_id_t			target = self._controller->resolve_slot_entity(track.slot_index);
+
+		if (target == NULL_ENTITY_ID)
+			return;
+
+		self._controller->begin_edit();
+		sequence_key_t& key = sequence.tracks[sel.track_index].keys[sel.key_index];
+
+		if (self._controller->read_live_key_for_track(track, target, key))
+		{
+			self._controller->commit_edit("Update Keyframe Value");
+			self.refresh_inspector();
+		}
+	}
+
+	void editor_widget_sequencer_t::on_inspector_batch_begin(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+		self._controller->begin_edit();
+
+		f32 min_t = 0.0f;
+		f32 max_t = 0.0f;
+		self.get_selection_time_bounds(min_t, max_t);
+		self._inspector_batch_anchor_time = min_t;
+
+		self._inspector_batch_key_times.resize(0);
+		self._inspector_batch_key_times.reserve(self._selected_keys.size());
+
+		const sequence_def_t& sequence = self._controller->get_sequence();
+
+		for (const selected_key_t& sel : self._selected_keys)
+		{
+			const f32 t = (sel.track_index < sequence.tracks.size() && sel.key_index < sequence.tracks[sel.track_index].keys.size()) ? sequence.tracks[sel.track_index].keys[sel.key_index].time : 0.0f;
+			self._inspector_batch_key_times.push_back(t);
+		}
+
+		self._inspector_batch_cut_times.resize(0);
+		self._inspector_batch_cut_times.reserve(self._selected_cuts.size());
+
+		for (u32 idx : self._selected_cuts)
+			self._inspector_batch_cut_times.push_back(idx < sequence.camera_cuts.size() ? sequence.camera_cuts[idx].time : 0.0f);
+
+		self._inspector_batch_event_times.resize(0);
+		self._inspector_batch_event_times.reserve(self._selected_events.size());
+
+		for (u32 idx : self._selected_events)
+			self._inspector_batch_event_times.push_back(idx < sequence.events.size() ? sequence.events[idx].time : 0.0f);
+	}
+
+	void editor_widget_sequencer_t::on_inspector_batch_scale_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self	  = *static_cast<editor_widget_sequencer_t*>(user_data);
+		const f32				   factor = math::clamp(self._inspector_batch_scale_value, 0.05f, 20.0f);
+		const f32				   anchor = self._inspector_batch_anchor_time;
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		for (size_t i = 0; i < self._selected_keys.size() && i < self._inspector_batch_key_times.size(); ++i)
+		{
+			const selected_key_t& sel = self._selected_keys[i];
+
+			if (sel.track_index < sequence.tracks.size() && sel.key_index < sequence.tracks[sel.track_index].keys.size())
+				sequence.tracks[sel.track_index].keys[sel.key_index].time = self._controller->snap_time(math::max(anchor + (self._inspector_batch_key_times[i] - anchor) * factor, 0.0f));
+		}
+
+		for (size_t i = 0; i < self._selected_cuts.size() && i < self._inspector_batch_cut_times.size(); ++i)
+		{
+			const u32 idx = self._selected_cuts[i];
+
+			if (idx < sequence.camera_cuts.size())
+				sequence.camera_cuts[idx].time = self._controller->snap_time(math::max(anchor + (self._inspector_batch_cut_times[i] - anchor) * factor, 0.0f));
+		}
+
+		for (size_t i = 0; i < self._selected_events.size() && i < self._inspector_batch_event_times.size(); ++i)
+		{
+			const u32 idx = self._selected_events[i];
+
+			if (idx < sequence.events.size())
+				sequence.events[idx].time = self._controller->snap_time(math::max(anchor + (self._inspector_batch_event_times[i] - anchor) * factor, 0.0f));
+		}
+
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_batch_scale_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+		on_inspector_batch_scale_edited(user_data);
+		self.sort_and_remap_selection();
+		self._controller->commit_edit("Time-Scale Selection");
+		self._inspector_batch_scale_value = 1.0f;
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_batch_shift_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self	 = *static_cast<editor_widget_sequencer_t*>(user_data);
+		const f32				   shift = self._inspector_batch_shift_value;
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		for (size_t i = 0; i < self._selected_keys.size() && i < self._inspector_batch_key_times.size(); ++i)
+		{
+			const selected_key_t& sel = self._selected_keys[i];
+
+			if (sel.track_index < sequence.tracks.size() && sel.key_index < sequence.tracks[sel.track_index].keys.size())
+				sequence.tracks[sel.track_index].keys[sel.key_index].time = self._controller->snap_time(math::max(self._inspector_batch_key_times[i] + shift, 0.0f));
+		}
+
+		for (size_t i = 0; i < self._selected_cuts.size() && i < self._inspector_batch_cut_times.size(); ++i)
+		{
+			const u32 idx = self._selected_cuts[i];
+
+			if (idx < sequence.camera_cuts.size())
+				sequence.camera_cuts[idx].time = self._controller->snap_time(math::max(self._inspector_batch_cut_times[i] + shift, 0.0f));
+		}
+
+		for (size_t i = 0; i < self._selected_events.size() && i < self._inspector_batch_event_times.size(); ++i)
+		{
+			const u32 idx = self._selected_events[i];
+
+			if (idx < sequence.events.size())
+				sequence.events[idx].time = self._controller->snap_time(math::max(self._inspector_batch_event_times[i] + shift, 0.0f));
+		}
+
+		self._controller->apply_preview_state();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_batch_shift_submitted(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+		on_inspector_batch_shift_edited(user_data);
+		self.sort_and_remap_selection();
+		self._controller->commit_edit("Shift Selection");
+		self._inspector_batch_shift_value = 0.0f;
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_inspector_batch_reverse_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data)
+	{
+		if (btn != ui::mouse_button_e::left)
+			return;
+
+		editor_widget_sequencer_t& self	 = *static_cast<editor_widget_sequencer_t*>(user_data);
+		f32						   min_t = 0.0f;
+		f32						   max_t = 0.0f;
+
+		if (!self.get_selection_time_bounds(min_t, max_t) || max_t - min_t <= 0.0005f)
+			return;
+
+		self._controller->begin_edit();
+
+		sequence_def_t& sequence = self._controller->get_sequence();
+
+		for (const selected_key_t& sel : self._selected_keys)
+		{
+			if (sel.track_index < sequence.tracks.size() && sel.key_index < sequence.tracks[sel.track_index].keys.size())
+			{
+				f32& t = sequence.tracks[sel.track_index].keys[sel.key_index].time;
+				t	   = self._controller->snap_time(math::max(min_t + (max_t - t), 0.0f));
+			}
+		}
+
+		for (u32 idx : self._selected_cuts)
+		{
+			if (idx < sequence.camera_cuts.size())
+			{
+				f32& t = sequence.camera_cuts[idx].time;
+				t	   = self._controller->snap_time(math::max(min_t + (max_t - t), 0.0f));
+			}
+		}
+
+		for (u32 idx : self._selected_events)
+		{
+			if (idx < sequence.events.size())
+			{
+				f32& t = sequence.events[idx].time;
+				t	   = self._controller->snap_time(math::max(min_t + (max_t - t), 0.0f));
+			}
+		}
+
+		self.sort_and_remap_selection();
+		self._controller->commit_edit("Reverse Selection Timing");
+		self.refresh_inspector();
+	}
+
+	void editor_widget_sequencer_t::on_search_edited(void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._ui != nullptr && self._search_clear_btn != NULL_WIDGET)
+			self._ui->get_tree().set_visible(self._search_clear_btn, !self._search_filter.empty());
+
+		self.rebuild_rows();
+	}
+
+	void editor_widget_sequencer_t::on_search_clear_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data)
+	{
+		if (btn != ui::mouse_button_e::left)
+			return;
+
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+		self._search_filter.clear();
+		self._search_input.refresh_field_data();
+
+		if (self._ui != nullptr && self._search_clear_btn != NULL_WIDGET)
+			self._ui->get_tree().set_visible(self._search_clear_btn, false);
+
+		self.rebuild_rows();
+	}
+
+	u16 editor_widget_sequencer_t::on_player_selected(void* user_data)
+	{
+		const editor_widget_sequencer_t& self = *static_cast<const editor_widget_sequencer_t*>(user_data);
+		return self._selected_player_index;
+	}
+
+	void editor_widget_sequencer_t::on_player_pressed(u16 value, void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (value < self._player_options.size())
+			self._controller->select_player_by_entity(self._player_options[value].entity);
+	}
+
+	const char* editor_widget_sequencer_t::on_player_build_title(u64 value, void* user_data)
+	{
+		const editor_widget_sequencer_t& self = *static_cast<const editor_widget_sequencer_t*>(user_data);
+
+		if (value < self._player_options.size())
+			return self._player_options[value].label.c_str();
+
+		return "No Sequence";
+	}
+
+	void editor_widget_sequencer_t::on_player_dropdown_open(editor_dropdown_t& dropdown, void* user_data)
+	{
+		static_cast<editor_widget_sequencer_t*>(user_data)->refresh_players();
+	}
+
+	void editor_widget_sequencer_t::on_add_selected_entity_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data)
+	{
+		if (btn != ui::mouse_button_e::left)
+			return;
+
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._controller->get_active_sequence_guid() == NULL_SID || self._edit_world.is_null())
+			return;
+
+		editor_world_t* editor_world = editor_world_controller_t::get().get_editor_world(self._edit_world);
+
+		if (editor_world == nullptr)
+			return;
+
+		const span_t<const entity_id_t> selected = editor_world->get_edit_context().get_selected_entities();
+
+		if (selected.size == 0)
+			return;
+
+		if (self._controller->add_entities(selected))
+			self.rebuild_rows();
+	}
+
+	void editor_widget_sequencer_t::on_jump_start_clicked(bool toggled, void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+		self._controller->set_playing(false);
+		self._controller->set_cursor_time(0.0f);
+	}
+
+	void editor_widget_sequencer_t::on_prev_key_clicked(bool toggled, void* user_data)
+	{
+		static_cast<editor_widget_sequencer_t*>(user_data)->jump_to_adjacent_key(false);
+	}
+
+	void editor_widget_sequencer_t::on_play_toggled(bool toggled, void* user_data)
+	{
+		static_cast<editor_widget_sequencer_t*>(user_data)->_controller->set_playing(toggled);
+	}
+
+	void editor_widget_sequencer_t::on_next_key_clicked(bool toggled, void* user_data)
+	{
+		static_cast<editor_widget_sequencer_t*>(user_data)->jump_to_adjacent_key(true);
+	}
+
+	void editor_widget_sequencer_t::on_loop_toggled(bool toggled, void* user_data)
+	{
+		static_cast<editor_widget_sequencer_t*>(user_data)->_controller->set_loop(toggled);
+	}
+
+	void editor_widget_sequencer_t::on_snap_toggled(bool toggled, void* user_data)
+	{
+		static_cast<editor_widget_sequencer_t*>(user_data)->_controller->set_snap(toggled);
+	}
+
+	void editor_widget_sequencer_t::on_auto_key_toggled(bool toggled, void* user_data)
+	{
+		static_cast<editor_widget_sequencer_t*>(user_data)->_controller->set_auto_key(toggled);
+	}
+
+	void editor_widget_sequencer_t::on_pilot_cam_toggled(bool toggled, void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+		self._controller->set_preview_camera(toggled);
+	}
+
+	void editor_widget_sequencer_t::on_zoom_in_clicked(bool toggled, void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+		self._pixels_per_second			= math::clamp(self._pixels_per_second * 1.25f, SEQUENCER_MIN_PIXELS_PER_SEC, SEQUENCER_MAX_PIXELS_PER_SEC);
+		self.update_timeline_content_width();
+	}
+
+	void editor_widget_sequencer_t::on_zoom_out_clicked(bool toggled, void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+		self._pixels_per_second			= math::clamp(self._pixels_per_second * 0.8f, SEQUENCER_MIN_PIXELS_PER_SEC, SEQUENCER_MAX_PIXELS_PER_SEC);
+		self.update_timeline_content_width();
+	}
+
+	void editor_widget_sequencer_t::on_duration_label_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data)
+	{
+		if (btn != ui::mouse_button_e::left)
+			return;
+
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._controller->get_active_sequence_guid() == NULL_SID || self._ui == nullptr)
+			return;
+
+		editor_popup_controller_t* popup = editor_popup_controller_t::find(*self._ui);
+
+		if (popup == nullptr)
+			return;
+
+		char buf[16] = {};
+		std::snprintf(buf, sizeof(buf), "%.2f", self._controller->get_sequence().duration);
+
+		popup->request_input_popup({
+			.submitted	 = on_duration_submitted,
+			.user_data	 = &self,
+			.text		 = buf,
+			.placeholder = "Duration (s)",
+			.pos		 = pos,
+			.width		 = 140.0f,
+		});
+	}
+
+	void editor_widget_sequencer_t::on_fps_label_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data)
+	{
+		if (btn != ui::mouse_button_e::left)
+			return;
+
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (self._controller->get_active_sequence_guid() == NULL_SID || self._ui == nullptr)
+			return;
+
+		editor_popup_controller_t* popup = editor_popup_controller_t::find(*self._ui);
+
+		if (popup == nullptr)
+			return;
+
+		char buf[16] = {};
+		std::snprintf(buf, sizeof(buf), "%.0f", self._controller->get_sequence().fps);
+
+		popup->request_input_popup({
+			.submitted	 = on_fps_submitted,
+			.user_data	 = &self,
+			.text		 = buf,
+			.placeholder = "FPS",
+			.pos		 = pos,
+			.width		 = 120.0f,
+		});
+	}
+
+	void editor_widget_sequencer_t::on_duration_submitted(const char* value, void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (value == nullptr || value[0] == '\0' || self._controller->get_active_sequence_guid() == NULL_SID)
+			return;
+
+		char*	  end	 = nullptr;
+		const f32 parsed = std::strtof(value, &end);
+
+		if (end == value)
+			return;
+
+		self._controller->begin_edit();
+		self._controller->get_sequence().duration = math::clamp(parsed, 0.1f, 3600.0f);
+		self._controller->commit_edit("Edit Sequence Duration");
+		self.update_timeline_content_width();
+		self.update_timecode_label();
+	}
+
+	void editor_widget_sequencer_t::on_fps_submitted(const char* value, void* user_data)
+	{
+		editor_widget_sequencer_t& self = *static_cast<editor_widget_sequencer_t*>(user_data);
+
+		if (value == nullptr || value[0] == '\0' || self._controller->get_active_sequence_guid() == NULL_SID)
+			return;
+
+		char*	  end	 = nullptr;
+		const f32 parsed = std::strtof(value, &end);
+
+		if (end == value)
+			return;
+
+		self._controller->begin_edit();
+		self._controller->get_sequence().fps = math::clamp(parsed, 1.0f, 240.0f);
+		self._controller->commit_edit("Edit Sequence FPS");
+		self.update_timecode_label();
+	}
+}

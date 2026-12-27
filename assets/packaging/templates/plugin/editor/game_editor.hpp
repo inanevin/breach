@@ -1,8 +1,8 @@
 #pragma once
 
-#include <sfg/core/common/size_definitions.hpp>
+#include <brc/core/common/size_definitions.hpp>
 
-namespace sfg
+namespace brc
 {
 	class world_t;
 }
@@ -25,6 +25,6 @@ namespace game
 		static void uninit();
 
 		/// <summary>Invoked on the main thread each editor tick while editing (not playing) <paramref name="world"/>; <paramref name="dt"/> is in seconds.</summary>
-		static void tick(sfg::world_t& world, f32 dt);
+		static void tick(brc::world_t& world, f32 dt);
 	};
 }

@@ -1,19 +1,19 @@
 #include "game_plugin_type_registry.hpp"
 #include "game_components.hpp"
 
-#ifdef SFG_EDITOR
+#ifdef BRC_EDITOR
 #include "editor/game_editor_type_registry.hpp"
 #endif
 
-#include <sfg/core/reflection/plugin_type_schema.hpp>
-#include <sfg/core/reflection/reflection_container_ops.hpp>
-#include <sfg/core/runtime/resources/resource_type.hpp>
+#include <brc/core/reflection/plugin_type_schema.hpp>
+#include <brc/core/reflection/reflection_container_ops.hpp>
+#include <brc/core/runtime/resources/resource_type.hpp>
 
 namespace game
 {
-	void game_plugin_type_registry_t::register_types(sfg::plugin_type_schema_t& schema)
+	void game_plugin_type_registry_t::register_types(brc::plugin_type_schema_t& schema)
 	{
-		using namespace sfg;
+		using namespace brc;
 
 		// Register enum types before any struct or component that references them.
 		schema.register_type<example_mode_e>({
@@ -235,7 +235,7 @@ namespace game
 							{
 								.name		  = "mesh",
 								.display_name = "Mesh",
-								.sub_type_id  = SFG_REFLECTION_RESOURCE_SUB_TYPE_ID_MESH,
+								.sub_type_id  = BRC_REFLECTION_RESOURCE_SUB_TYPE_ID_MESH,
 								.offset		  = offsetof(component_example_t, mesh),
 								.size		  = sizeof(component_example_t::mesh),
 								.type		  = reflected_value_type_e::u64,
@@ -276,7 +276,7 @@ namespace game
 							case 1:
 								return {.name = "Jump", .value = static_cast<u64>(example_ability_e::jump)};
 							default:
-								SFG_ASSERT(false);
+								BRC_ASSERT(false);
 								return {};
 							}
 						},
@@ -297,7 +297,7 @@ namespace game
 					.flags = reflected_type_flag_component,
 				});
 
-#ifdef SFG_EDITOR
+#ifdef BRC_EDITOR
 		// Register any editor-only types or components (stripped from Packaged builds).
 		game_editor_type_registry_t::register_types(schema);
 #endif

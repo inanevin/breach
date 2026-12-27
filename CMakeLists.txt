@@ -1,26 +1,26 @@
 #-------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-# This file is a part of: Stakeforge Engine
-# https://github.com/inanevin/StakeforgeEngine
+# This file is a part of: Breach Engine
+# https://github.com/inanevin/breach
 # 
 # Author: Inan Evin
 # http://www.inanevin.com
 # 
 # Copyright (c) [2025-] [Inan Evin]
 # 
-# Stakeforge is free software: you can redistribute it and/or modify
+# Breach is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, version 3 of the License.
 #
-# Stakeforge is distributed in the hope that it will be useful,
+# Breach is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 # GNU General Public License for more details.
 #
 # You should have received a copy of the GNU General Public License
-# along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+# along with Breach. If not, see <https://www.gnu.org/licenses/>.
 #
 # As an additional permission under section 7 of GPLv3, the copyright
-# holders grant the Stakeforge Game Linking Exception, version 1.0,
+# holders grant the Breach Game Linking Exception, version 1.0,
 # in GAME-LINKING-EXCEPTION.md.
 #-------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -28,7 +28,7 @@ cmake_minimum_required(VERSION 4.0)
 
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 
-project(stakeforge)
+project(breach)
 
 set(CMAKE_CONFIGURATION_TYPES "Debug;Release;Profile;" CACHE STRING "" FORCE)
 
@@ -55,13 +55,13 @@ include("${CMAKE_BINARY_DIR}/packaging/build_info.cmake")
 
 # ------------- TARGETS -------------
 
-add_subdirectory(stakeforge_core)
-add_subdirectory(stakeforge_game)
-add_subdirectory(stakeforge_editor)
-add_subdirectory(stakeforge_mcp)
-add_subdirectory(stakeforge_editor_launcher)
+add_subdirectory(breach_core)
+add_subdirectory(breach_game)
+add_subdirectory(breach_editor)
+add_subdirectory(breach_mcp)
+add_subdirectory(breach_editor_launcher)
 include(assets/packaging/packaging.cmake)
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(GLOBAL PROPERTY PREDEFINED_TARGETS_FOLDER "CustomTargets")
-set_property(DIRECTORY ${CMAKE_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT stakeforge_editor_launcher)
+set_property(DIRECTORY ${CMAKE_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT breach_editor_launcher)

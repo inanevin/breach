@@ -1,0 +1,237 @@
+{
+    "assets": [
+        {
+            "name": "default_shader_line",
+            "template": "editor/templates/shaders/default_shader_line.brc_asset",
+            "source": "shaders/stock_renderer/line/line.hlsl"
+        },
+        {
+            "name": "default_line_material",
+            "template": "editor/templates/materials/default_line_material.brc_asset"
+        },
+        {
+            "name": "default_shader_lit",
+            "template": "editor/templates/shaders/default_shader_lit.brc_asset",
+            "source": "shaders/stock_renderer/object/object_lit.hlsl"
+        },
+        {
+            "name": "default_shader_unlit",
+            "template": "editor/templates/shaders/default_shader_unlit.brc_asset",
+            "source": "shaders/stock_renderer/object/object_unlit.hlsl"
+        },
+        {
+            "name": "default_shader_skybox_cube",
+            "template": "editor/templates/shaders/default_shader_skybox_cube.brc_asset",
+            "source": "shaders/stock_renderer/sky/skybox_cube.hlsl"
+        },
+        {
+            "name": "default_shader_skybox_gradient",
+            "template": "editor/templates/shaders/default_shader_skybox_gradient.brc_asset",
+            "source": "shaders/stock_renderer/sky/skybox_gradient.hlsl"
+        },
+        {
+            "name": "default_shader_sprite_lit",
+            "template": "editor/templates/shaders/default_shader_sprite_lit.brc_asset",
+            "source": "shaders/stock_renderer/sprite/sprite_lit.hlsl"
+        },
+        {
+            "name": "default_shader_sprite_unlit",
+            "template": "editor/templates/shaders/default_shader_sprite_unlit.brc_asset",
+            "source": "shaders/stock_renderer/sprite/sprite_unlit.hlsl"
+        },
+        {
+            "name": "default_shader_particle",
+            "template": "editor/templates/shaders/default_shader_particle.brc_asset",
+            "source": "shaders/stock_renderer/sprite/particle.hlsl"
+        },
+        {
+            "name": "default_shader_particle_lit",
+            "template": "editor/templates/shaders/default_shader_particle_lit.brc_asset",
+            "source": "shaders/stock_renderer/sprite/particle_lit.hlsl"
+        },
+        {
+            "name": "default_sprite_circle",
+            "template": "editor/templates/textures/default_sprite_circle.brc_asset",
+            "source": "editor/templates/textures/default_sprite_circle.png"
+        },
+        {
+            "name": "default_texture_albedo",
+            "template": "editor/templates/textures/default_texture_albedo.brc_asset",
+            "source": "editor/templates/textures/default_texture_albedo.png"
+        },
+        {
+            "name": "default_texture_emissive",
+            "template": "editor/templates/textures/default_texture_emissive.brc_asset",
+            "source": "editor/templates/textures/default_texture_emissive.png"
+        },
+        {
+            "name": "default_texture_grid_dark",
+            "template": "editor/templates/textures/default_texture_grid_dark.brc_asset",
+            "source": "editor/templates/textures/default_texture_grid_dark.png"
+        },
+        {
+            "name": "default_texture_grid_green",
+            "template": "editor/templates/textures/default_texture_grid_green.brc_asset",
+            "source": "editor/templates/textures/default_texture_grid_green.png"
+        },
+        {
+            "name": "default_texture_grid_light",
+            "template": "editor/templates/textures/default_texture_grid_light.brc_asset",
+            "source": "editor/templates/textures/default_texture_grid_light.png"
+        },
+        {
+            "name": "default_texture_grid_orange",
+            "template": "editor/templates/textures/default_texture_grid_orange.brc_asset",
+            "source": "editor/templates/textures/default_texture_grid_orange.png"
+        },
+        {
+            "name": "default_texture_grid_purple",
+            "template": "editor/templates/textures/default_texture_grid_purple.brc_asset",
+            "source": "editor/templates/textures/default_texture_grid_purple.png"
+        },
+        {
+            "name": "default_texture_grid_red",
+            "template": "editor/templates/textures/default_texture_grid_red.brc_asset",
+            "source": "editor/templates/textures/default_texture_grid_red.png"
+        },
+        {
+            "name": "default_texture_normal",
+            "template": "editor/templates/textures/default_texture_normal.brc_asset",
+            "source": "editor/templates/textures/default_texture_normal.png"
+        },
+        {
+            "name": "default_texture_orm",
+            "template": "editor/templates/textures/default_texture_orm.brc_asset",
+            "source": "editor/templates/textures/default_texture_orm.png"
+        },
+        {
+            "name": "default_sky_qwantani_dusk_2",
+            "template": "editor/templates/sky/default_sky_qwantani_dusk_2.brc_asset",
+            "source": "editor/templates/sky/default_sky_qwantani_dusk_2.hdr"
+        },
+        {
+            "name": "default_font",
+            "template": "editor/templates/fonts/default_font.brc_asset",
+            "source": "editor/templates/fonts/IBMPlexMono-Regular.ttf"
+        },
+        {
+            "name": "default_sampler_anisotropic",
+            "template": "editor/templates/samplers/default_sampler_anisotropic.brc_asset"
+        },
+        {
+            "name": "default_sampler_anisotropic_repeat",
+            "template": "editor/templates/samplers/default_sampler_anisotropic_repeat.brc_asset"
+        },
+        {
+            "name": "default_sampler_linear",
+            "template": "editor/templates/samplers/default_sampler_linear.brc_asset"
+        },
+        {
+            "name": "default_sampler_linear_repeat",
+            "template": "editor/templates/samplers/default_sampler_linear_repeat.brc_asset"
+        },
+        {
+            "name": "default_sampler_nearest",
+            "template": "editor/templates/samplers/default_sampler_nearest.brc_asset"
+        },
+        {
+            "name": "default_sampler_nearest_repeat",
+            "template": "editor/templates/samplers/default_sampler_nearest_repeat.brc_asset"
+        },
+        {
+            "name": "default_physical_material",
+            "template": "editor/templates/physical_materials/default_physical_material.brc_asset"
+        },
+        {
+            "name": "default_material_grid",
+            "template": "editor/templates/materials/default_material_grid.brc_asset"
+        },
+        {
+            "name": "default_material_grid_dark",
+            "template": "editor/templates/materials/default_material_grid_dark.brc_asset"
+        },
+        {
+            "name": "default_material_skybox_cube",
+            "template": "editor/templates/materials/default_material_skybox_cube.brc_asset"
+        },
+        {
+            "name": "default_material_skybox_gradient",
+            "template": "editor/templates/materials/default_material_skybox_gradient.brc_asset"
+        },
+        {
+            "name": "default_material_skybox_gradient_dark",
+            "template": "editor/templates/materials/default_material_skybox_gradient_dark.brc_asset"
+        },
+        {
+            "name": "default_opaque_material",
+            "template": "editor/templates/materials/default_opaque_material.brc_asset"
+        },
+        {
+            "name": "default_opaque_unlit_material",
+            "template": "editor/templates/materials/default_opaque_unlit_material.brc_asset"
+        },
+        {
+            "name": "default_particle_material",
+            "template": "editor/templates/materials/default_particle_material.brc_asset"
+        },
+        {
+            "name": "default_particle_lit_material",
+            "template": "editor/templates/materials/default_particle_lit_material.brc_asset"
+        },
+        {
+            "name": "default_sprite_lit_material",
+            "template": "editor/templates/materials/default_sprite_lit_material.brc_asset"
+        },
+        {
+            "name": "default_sprite_unlit_material",
+            "template": "editor/templates/materials/default_sprite_unlit_material.brc_asset"
+        },
+        {
+            "name": "default_transparent_material",
+            "template": "editor/templates/materials/default_transparent_material.brc_asset"
+        },
+        {
+            "name": "default_transparent_unlit_material",
+            "template": "editor/templates/materials/default_transparent_unlit_material.brc_asset"
+        },
+        {
+            "name": "default_shader_canvas_ui",
+            "template": "editor/templates/shaders/default_shader_canvas_ui.brc_asset",
+            "source": "shaders/canvas/canvas_ui.hlsl"
+        },
+        {
+            "name": "default_shader_canvas_ui_text",
+            "template": "editor/templates/shaders/default_shader_canvas_ui_text.brc_asset",
+            "source": "shaders/canvas/canvas_ui_text.hlsl"
+        },
+        {
+            "name": "default_shader_canvas_ui_texture",
+            "template": "editor/templates/shaders/default_shader_canvas_ui_texture.brc_asset",
+            "source": "shaders/canvas/canvas_ui_texture.hlsl"
+        },
+        {
+            "name": "default_lut_neutral",
+            "template": "editor/templates/textures/default_lut_neutral.brc_asset",
+            "source": "editor/templates/textures/default_lut_neutral.png"
+        },
+        {
+            "name": "default_lut_warm",
+            "template": "editor/templates/textures/default_lut_warm.brc_asset",
+            "source": "editor/templates/textures/default_lut_warm.png"
+        },
+        {
+            "name": "default_shader_decal",
+            "template": "editor/templates/shaders/default_shader_decal.brc_asset",
+            "source": "shaders/stock_renderer/decal/decal.hlsl"
+        },
+        {
+            "name": "default_decal",
+            "template": "editor/templates/textures/default_decal.brc_asset",
+            "source": "editor/templates/textures/default_decal.png"
+        },
+        {
+            "name": "default_decal_material",
+            "template": "editor/templates/materials/default_decal_material.brc_asset"
+        }
+    ]
+}

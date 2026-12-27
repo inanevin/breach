@@ -1,0 +1,208 @@
+/*
+This file is a part of breach_engine: https://github.com/inanevin/breach
+Copyright [2025-] Inan Evin
+
+Breach is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, version 3 of the License.
+
+Breach is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
+
+As an additional permission under section 7 of GPLv3, the copyright
+holders grant the Breach Game Linking Exception, version 1.0,
+in GAME-LINKING-EXCEPTION.md.
+
+*/
+
+#include "editor/ui/widgets/editor_widget_physical_material_editor.hpp"
+#include "editor/assets/editor_asset_io.hpp"
+#include "editor/assets/editor_asset_manager.hpp"
+#include "editor/commands/editor_commands_physical_material.hpp"
+#include "editor/ui/panels/editor_theme.hpp"
+#include <brc/core/common/hashing.hpp>
+#include <brc/core/common/type_id.hpp>
+#include <brc/core/data/frame_vector.hpp>
+#include <brc/core/reflection/reflection_registry.hpp>
+#include <brc/core/runtime/ui/ui_context.hpp>
+
+namespace brc
+{
+	void editor_widget_physical_material_editor_t::init(ui::ui_context_t& ui, ui::widget_id_t parent)
+	{
+		_ui = &ui;
+
+		ui::layout_tree_t&	  tree	= ui.get_tree();
+		const editor_theme_t& theme = editor_theme_t::get();
+
+		_root = ui.allocate_widget();
+		ui.set_widget_debug_name(_root, "physical_material_editor");
+		tree.attach(parent, _root);
+
+		ui::layout_in_t& root_in = tree.in(_root);
+		root_in.pos_mode_x		 = ui::pos_mode_e::relative_in_parent;
+		root_in.pos_mode_y		 = ui::pos_mode_e::flow;
+		root_in.pos_value		 = {0.0f, 0.0f};
+		root_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
+		root_in.size_mode_y		 = ui::axis_mode_e::sum_children;
+		root_in.size_value		 = {1.0f, 1.0f};
+		root_in.flow			 = ui::flow_e::column;
+		root_in.child_spacing	 = theme.item_spacing;
+		root_in.child_margins	 = {theme.margin_vertical, 0.0f, theme.margin_vertical, 0.0f};
+
+		_fold.init(ui, _root, {.label = "Physical Material", .folded = false});
+		tree.set_visible(_fold.get_root(), false, false);
+	}
+
+	void editor_widget_physical_material_editor_t::uninit()
+	{
+		clear_display();
+		_fold.uninit();
+		_ui->deallocate_widget(_root);
+
+		_physical_materials.resize(0);
+		_physical_material_ids.resize(0);
+		_edit_previous_physical_materials.resize(0);
+		_edit_physical_material_ids.resize(0);
+		_field_states.resize(0);
+		_ui						= nullptr;
+		_root					= NULL_WIDGET;
+		_reflection_initialized = false;
+		_edit_active			= false;
+	}
+
+	void editor_widget_physical_material_editor_t::set_physical_materials(span_t<const sid_t> physical_materials)
+	{
+		clear_physical_material_edit();
+		clear_display();
+		_physical_materials.resize(0);
+		_physical_material_ids.resize(0);
+		_physical_materials.reserve(physical_materials.size);
+		_physical_material_ids.reserve(physical_materials.size);
+
+		const editor_asset_manager_t& assets = editor_asset_manager_t::get();
+
+		for (size_t i = 0; i < physical_materials.size; ++i)
+		{
+			const sid_t			  physical_material_id = physical_materials.data[i];
+			const editor_asset_t* asset				   = assets.find_asset(physical_material_id);
+
+			if (asset == nullptr || asset->descriptor != "physical_material"_hs || !asset->runtime.has_source)
+				continue;
+
+			physical_material_def_t material = {};
+
+			if (!editor_asset_io_t::load_source(asset->guid, material))
+				continue;
+
+			_physical_material_ids.push_back(physical_material_id);
+			_physical_materials.push_back(material);
+		}
+
+		refresh_display();
+	}
+
+	void editor_widget_physical_material_editor_t::refresh_display()
+	{
+		if (_physical_materials.empty())
+			return;
+
+		_ui->get_tree().set_visible(_fold.get_root(), true, false);
+
+		editor_widget_callbacks_t callbacks = {};
+		callbacks.edit_begin				= on_physical_material_edit_begin;
+		callbacks.edited					= on_physical_material_edited;
+		callbacks.edit_submitted			= on_physical_material_edit_submitted;
+		callbacks.user_data					= this;
+
+		frame_vector_t<void*> objects = {};
+		objects.reserve(_physical_materials.size());
+
+		for (physical_material_def_t& material : _physical_materials)
+			objects.push_back(&material);
+
+		_reflection.init(*_ui,
+						 _fold.get_body(),
+						 {
+							 .fold_states = &_field_states,
+							 .callbacks	  = callbacks,
+							 .objects	  = {.data = objects.data(), .size = objects.size()},
+							 .type_id	  = type_id_t<physical_material_def_t>::value,
+						 });
+
+		_reflection_initialized = true;
+	}
+
+	void editor_widget_physical_material_editor_t::clear_display()
+	{
+		if (_reflection_initialized)
+		{
+			_reflection.uninit();
+			_reflection_initialized = false;
+		}
+
+		if (_ui != nullptr && _fold.get_root() != NULL_WIDGET)
+			_ui->get_tree().set_visible(_fold.get_root(), false, false);
+	}
+
+	void editor_widget_physical_material_editor_t::begin_physical_material_edit()
+	{
+		clear_physical_material_edit();
+		_edit_previous_physical_materials.assign(_physical_materials.begin(), _physical_materials.end());
+		_edit_physical_material_ids.assign(_physical_material_ids.begin(), _physical_material_ids.end());
+		_edit_active = true;
+	}
+
+	void editor_widget_physical_material_editor_t::submit_physical_material_edit()
+	{
+		if (!_edit_active)
+			return;
+
+		editor_command_physical_material_edit_t::edit({.data = _edit_physical_material_ids.data(), .size = _edit_physical_material_ids.size()},
+													  {.data = _edit_previous_physical_materials.data(), .size = _edit_previous_physical_materials.size()},
+													  {.data = _physical_materials.data(), .size = _physical_materials.size()});
+		clear_physical_material_edit();
+	}
+
+	void editor_widget_physical_material_editor_t::clear_physical_material_edit()
+	{
+		_edit_previous_physical_materials.resize(0);
+		_edit_physical_material_ids.resize(0);
+		_edit_active = false;
+	}
+
+	void editor_widget_physical_material_editor_t::on_physical_material_edit_begin()
+	{
+		begin_physical_material_edit();
+	}
+
+	void editor_widget_physical_material_editor_t::on_physical_material_edited()
+	{
+	}
+
+	void editor_widget_physical_material_editor_t::on_physical_material_edit_submitted()
+	{
+		submit_physical_material_edit();
+	}
+
+	void editor_widget_physical_material_editor_t::on_physical_material_edit_begin(void* user_data)
+	{
+		static_cast<editor_widget_physical_material_editor_t*>(user_data)->on_physical_material_edit_begin();
+	}
+
+	void editor_widget_physical_material_editor_t::on_physical_material_edited(void* user_data)
+	{
+		static_cast<editor_widget_physical_material_editor_t*>(user_data)->on_physical_material_edited();
+	}
+
+	void editor_widget_physical_material_editor_t::on_physical_material_edit_submitted(void* user_data)
+	{
+		static_cast<editor_widget_physical_material_editor_t*>(user_data)->on_physical_material_edit_submitted();
+	}
+
+}

@@ -1,0 +1,42 @@
+{
+    "cook_options": {},
+    "descriptor": 16236617666659617082,
+    "embedded_source": {
+        "blend_mode": "alpha",
+        "double_sided": true,
+        "parameters": [
+            {
+                "hint": "color_hdr",
+                "name": "tint",
+                "type": "vec4",
+                "value": [
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            }
+        ],
+        "samplers": [
+            {
+                "name": "line",
+                "sampler": 1013
+            }
+        ],
+        "schema": "brc.schema.material",
+        "shader": 1050,
+        "textures": [
+            {
+                "name": "line",
+                "texture": 1002,
+                "type": "texture2d"
+            }
+        ],
+        "use_alpha_cutoff": false,
+        "write_reflections": true,
+        "write_shadows": false
+    },
+    "guid": 1051,
+    "source_guid": 0,
+    "thumbnail_guid": 0
+}

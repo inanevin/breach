@@ -1,0 +1,81 @@
+/*
+This file is a part of breach_engine: https://github.com/inanevin/breach
+Copyright [2025-] Inan Evin
+
+Breach is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, version 3 of the License.
+
+Breach is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
+
+As an additional permission under section 7 of GPLv3, the copyright
+holders grant the Breach Game Linking Exception, version 1.0,
+in GAME-LINKING-EXCEPTION.md.
+
+*/
+
+#include "core/runtime/resources/world_cook_entity_header.hpp"
+
+#include "core/data/istream.hpp"
+#include "core/data/ostream.hpp"
+#include "core/vendor/nhlohmann/json.hpp"
+
+#include <array>
+
+namespace brc
+{
+	void world_cook_entity_header_t::serialize(ostream_t& stream) const
+	{
+		stream << guid << parent_guid << name << local_pos << local_rot << local_scale << prefab;
+	}
+
+	bool world_cook_entity_header_t::deserialize(istream_t& stream)
+	{
+		const size_t remaining = stream.get_size() - stream.tellg();
+
+		if (remaining < MIN_WIRE_SIZE)
+			return false;
+
+		u32 length = 0;
+		stream >> guid >> parent_guid >> length;
+
+		if (length > remaining - MIN_WIRE_SIZE)
+			return false;
+
+		name.assign(reinterpret_cast<const char*>(stream.get_data_current()), length);
+		stream.skip_by(length);
+		stream >> local_pos >> local_rot >> local_scale >> prefab;
+		return true;
+	}
+
+	void to_json(nlohmann::json& j, const world_cook_entity_header_t& header)
+	{
+		j["guid"]		 = header.guid;
+		j["parent_guid"] = header.parent_guid;
+		j["name"]		 = header.name;
+		j["local_pos"]	 = nlohmann::json::array_t({header.local_pos.x, header.local_pos.y, header.local_pos.z});
+		j["local_rot"]	 = nlohmann::json::array_t({header.local_rot.x, header.local_rot.y, header.local_rot.z, header.local_rot.w});
+		j["local_scale"] = nlohmann::json::array_t({header.local_scale.x, header.local_scale.y, header.local_scale.z});
+		j["prefab"]		 = header.prefab;
+	}
+
+	void from_json(const nlohmann::json& j, world_cook_entity_header_t& header)
+	{
+		header.guid			   = j.value<entity_guid_t>("guid", NULL_ENTITY_GUID);
+		header.parent_guid	   = j.value<entity_guid_t>("parent_guid", NULL_ENTITY_GUID);
+		header.name			   = j.value<string_t>("name", "");
+		header.prefab		   = j.value<resource_handle_t>("prefab", NULL_RESOURCE_HANDLE);
+		const auto local_pos   = j.value<std::array<f32, 3>>("local_pos", {0.0f, 0.0f, 0.0f});
+		const auto local_rot   = j.value<std::array<f32, 4>>("local_rot", {0.0f, 0.0f, 0.0f, 1.0f});
+		const auto local_scale = j.value<std::array<f32, 3>>("local_scale", {1.0f, 1.0f, 1.0f});
+		header.local_pos	   = {local_pos[0], local_pos[1], local_pos[2]};
+		header.local_rot	   = {local_rot[0], local_rot[1], local_rot[2], local_rot[3]};
+		header.local_scale	   = {local_scale[0], local_scale[1], local_scale[2]};
+	}
+}

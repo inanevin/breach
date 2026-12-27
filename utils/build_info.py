@@ -16,23 +16,23 @@ Usage:
 --file PATH selects another metadata file; the repository file is the default.
 --cmake-output PATH writes CMake variables (build scripts).
 
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 """
 
@@ -134,7 +134,7 @@ def main(argv=None):
     parser.add_argument("--ensure", action="store_true", help="create metadata only if it is missing")
     parser.add_argument("--file", type=Path, default=REPOSITORY_ROOT / "build_info.txt",
                         help="metadata file (default: repository build_info.txt)")
-    parser.add_argument("--cmake-output", type=Path, help="write the resulting SFG_* CMake variables")
+    parser.add_argument("--cmake-output", type=Path, help="write the resulting BRC_* CMake variables")
     args = parser.parse_args(argv)
     selected = {name: getattr(args, name) for name in VERSION_FIELDS if getattr(args, name) is not None}
 
@@ -170,8 +170,8 @@ def main(argv=None):
         write_if_changed(args.file, info.serialize())
 
         if args.cmake_output:
-            contents = "".join(f"set(SFG_{name.upper()} {getattr(info, name)})\n" for name in VERSION_FIELDS)
-            contents += f'set(SFG_BUILD "{info.build_id}")\n'
+            contents = "".join(f"set(BRC_{name.upper()} {getattr(info, name)})\n" for name in VERSION_FIELDS)
+            contents += f'set(BRC_BUILD "{info.build_id}")\n'
             write_if_changed(args.cmake_output, contents)
 
         print(info.serialize(), end="")

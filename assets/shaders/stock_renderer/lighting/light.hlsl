@@ -1,27 +1,27 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
 
-#ifndef SFG_LIGHT_HLSL
-#define SFG_LIGHT_HLSL
+#ifndef BRC_LIGHT_HLSL
+#define BRC_LIGHT_HLSL
 
 #include "stock_renderer/definitions/definitions.hlsl"
 #include "stock_renderer/lighting/pbr.hlsl"
@@ -40,7 +40,7 @@ float attenuation(float r, float d)
 	return get_range_attenuation(r, d) / max(d * d, 1e-4);
 }
 
-float get_area_light_attenuation(sfg_gpu_light light, float3 world_pos, out float3 L)
+float get_area_light_attenuation(brc_gpu_light light, float3 world_pos, out float3 L)
 {
 	const float3 direction = normalize(light.direction_param0.xyz);
 	const float3 right = normalize(light.right_param1.xyz);
@@ -248,13 +248,13 @@ struct scene_lighting_data
 	uint4 light_counts;
 };
 
-static const uint SFG_COOKIE_POINT = 1u;
-static const uint SFG_COOKIE_SPOT = 2u;
-static const uint SFG_COOKIE_AREA = 3u;
+static const uint BRC_COOKIE_POINT = 1u;
+static const uint BRC_COOKIE_SPOT = 2u;
+static const uint BRC_COOKIE_AREA = 3u;
 
-float3 evaluate_light_cookie(sfg_gpu_light light, surface_lighting_data surface, SamplerState cookie_sampler, uint projection_type)
+float3 evaluate_light_cookie(brc_gpu_light light, surface_lighting_data surface, SamplerState cookie_sampler, uint projection_type)
 {
-	if (light.cookie_texture_index == SFG_INVALID_GPU_INDEX)
+	if (light.cookie_texture_index == BRC_INVALID_GPU_INDEX)
 		return 1.0.xxx;
 
 	const float3 delta = surface.world_pos - light.position_range.xyz;
@@ -266,7 +266,7 @@ float3 evaluate_light_cookie(sfg_gpu_light light, surface_lighting_data surface,
 	float3 projection_forward = forward;
 	float2 scale = light.cookie_projection_scale.xx;
 
-	if (projection_type == SFG_COOKIE_POINT)
+	if (projection_type == BRC_COOKIE_POINT)
 	{
 		const float3 local = float3(dot(delta, right), dot(delta, up), dot(delta, forward));
 		const float3 magnitude = abs(local);
@@ -289,7 +289,7 @@ float3 evaluate_light_cookie(sfg_gpu_light light, surface_lighting_data surface,
 
 		scale = 0.5.xx;
 	}
-	else if (projection_type == SFG_COOKIE_AREA)
+	else if (projection_type == BRC_COOKIE_AREA)
 	{
 		const float2 half_size = abs(float2(light.right_param1.w, light.direction_param0.w));
 
@@ -303,7 +303,7 @@ float3 evaluate_light_cookie(sfg_gpu_light light, surface_lighting_data surface,
 	float2 gradient_x = float2(dot(surface.world_pos_ddx, projection_right), dot(surface.world_pos_ddx, projection_up));
 	float2 gradient_y = float2(dot(surface.world_pos_ddy, projection_right), dot(surface.world_pos_ddy, projection_up));
 
-	if (projection_type != SFG_COOKIE_AREA)
+	if (projection_type != BRC_COOKIE_AREA)
 	{
 		const float depth = dot(delta, projection_forward);
 
@@ -322,7 +322,7 @@ float3 evaluate_light_cookie(sfg_gpu_light light, surface_lighting_data surface,
 	if (any(uv < 0.0) || any(uv > 1.0))
 		return 0.0.xxx;
 
-	Texture2D cookie_texture = sfg_get_texture_non_uniform<Texture2D>(light.cookie_texture_index);
+	Texture2D cookie_texture = brc_get_texture_non_uniform<Texture2D>(light.cookie_texture_index);
 	const float4 cookie = cookie_texture.SampleGrad(cookie_sampler, uv, gradient_x * scale, gradient_y * scale);
 
 	return cookie.rgb * cookie.a;
@@ -333,28 +333,28 @@ float3 rotate_by_quaternion(float3 value, float4 rotation)
 	return value + 2.0 * cross(rotation.xyz, cross(rotation.xyz, value) + rotation.w * value);
 }
 
-float3 world_to_reflection_probe_direction(float3 direction, sfg_gpu_reflection_probe probe)
+float3 world_to_reflection_probe_direction(float3 direction, brc_gpu_reflection_probe probe)
 {
 	return rotate_by_quaternion(direction, float4(-probe.rotation.xyz, probe.rotation.w));
 }
 
 uint find_reflection_probe(
 	float3 world_position,
-	StructuredBuffer<sfg_gpu_reflection_probe> reflection_probe_buffer,
+	StructuredBuffer<brc_gpu_reflection_probe> reflection_probe_buffer,
 	uint reflection_probe_count)
 {
-	uint global_probe_index = SFG_INVALID_GPU_INDEX;
-	uint local_probe_index = SFG_INVALID_GPU_INDEX;
+	uint global_probe_index = BRC_INVALID_GPU_INDEX;
+	uint local_probe_index = BRC_INVALID_GPU_INDEX;
 	float local_probe_distance = 3.402823466e+38;
 
 	[loop]
 	for (uint i = 0; i < reflection_probe_count; ++i)
 	{
-		const sfg_gpu_reflection_probe probe = reflection_probe_buffer[i];
+		const brc_gpu_reflection_probe probe = reflection_probe_buffer[i];
 
-		if ((probe.flags & SFG_REFLECTION_PROBE_FLAG_GLOBAL) != 0)
+		if ((probe.flags & BRC_REFLECTION_PROBE_FLAG_GLOBAL) != 0)
 		{
-			if (global_probe_index == SFG_INVALID_GPU_INDEX)
+			if (global_probe_index == BRC_INVALID_GPU_INDEX)
 				global_probe_index = i;
 
 			continue;
@@ -375,7 +375,7 @@ uint find_reflection_probe(
 		}
 	}
 
-	return local_probe_index != SFG_INVALID_GPU_INDEX ? local_probe_index : global_probe_index;
+	return local_probe_index != BRC_INVALID_GPU_INDEX ? local_probe_index : global_probe_index;
 }
 
 // Christophe Schlick, Fresnel approximation (roughness variant here) - https://onlinelibrary.wiley.com/doi/10.1111/1467-8659.1330233
@@ -389,12 +389,12 @@ float3 fresnel_schlick_roughness(float cos_theta, float3 f0, float roughness)
 }
 
 // Ravi Ramamoorthi and Pat Hanrahan, irradiance SH - https://graphics.stanford.edu/papers/envmap/
-float3 evaluate_reflection_probe_diffuse(sfg_gpu_reflection_probe probe, float3 normal)
+float3 evaluate_reflection_probe_diffuse(brc_gpu_reflection_probe probe, float3 normal)
 {
-	if (probe.diffuse_sh_buffer_index == SFG_INVALID_GPU_INDEX || probe.diffuse_sh_coefficient_offset == SFG_INVALID_GPU_INDEX)
+	if (probe.diffuse_sh_buffer_index == BRC_INVALID_GPU_INDEX || probe.diffuse_sh_coefficient_offset == BRC_INVALID_GPU_INDEX)
 		return 0.0.xxx;
 
-	StructuredBuffer<float4> diffuse_sh_buffer = sfg_get_ssbo<float4>(NonUniformResourceIndex(probe.diffuse_sh_buffer_index));
+	StructuredBuffer<float4> diffuse_sh_buffer = brc_get_ssbo<float4>(NonUniformResourceIndex(probe.diffuse_sh_buffer_index));
 	float3 probe_normal = world_to_reflection_probe_direction(normal, probe);
 	probe_normal.z = -probe_normal.z;
 	const float basis[9] = {
@@ -419,16 +419,16 @@ float3 evaluate_reflection_probe_diffuse(sfg_gpu_reflection_probe probe, float3 
 
 float2 sample_environment_brdf(surface_lighting_data surface, uint brdf_lut_index, SamplerState reflection_sampler)
 {
-	if (brdf_lut_index == SFG_INVALID_GPU_INDEX)
+	if (brdf_lut_index == BRC_INVALID_GPU_INDEX)
 		return 0.0.xx;
 
-	Texture2D<float2> brdf_lut = sfg_get_texture<Texture2D<float2> >(brdf_lut_index);
+	Texture2D<float2> brdf_lut = brc_get_texture<Texture2D<float2> >(brdf_lut_index);
 	return brdf_lut.SampleLevel(reflection_sampler, float2(saturate(dot(surface.normal, surface.view_direction)), surface.roughness), 0.0);
 }
 
 lighting_result evaluate_reflection_probe_lighting(
 	surface_lighting_data surface,
-	StructuredBuffer<sfg_gpu_reflection_probe> reflection_probe_buffer,
+	StructuredBuffer<brc_gpu_reflection_probe> reflection_probe_buffer,
 	uint reflection_probe_count,
 	uint brdf_lut_index,
 	float2 environment_brdf,
@@ -436,15 +436,15 @@ lighting_result evaluate_reflection_probe_lighting(
 	SamplerState reflection_sampler)
 {
 	lighting_result result = (lighting_result)0;
-	if (reflection_probe_count == 0 || brdf_lut_index == SFG_INVALID_GPU_INDEX)
+	if (reflection_probe_count == 0 || brdf_lut_index == BRC_INVALID_GPU_INDEX)
 		return result;
 
 	const uint probe_index = find_reflection_probe(surface.world_pos, reflection_probe_buffer, reflection_probe_count);
 
-	if (probe_index == SFG_INVALID_GPU_INDEX)
+	if (probe_index == BRC_INVALID_GPU_INDEX)
 		return result;
 
-	const sfg_gpu_reflection_probe probe = reflection_probe_buffer[probe_index];
+	const brc_gpu_reflection_probe probe = reflection_probe_buffer[probe_index];
 	const float ndotv = saturate(dot(surface.normal, surface.view_direction));
 	const float3 f0 = lerp(0.04.xxx, surface.albedo, surface.metallic);
 	const float3 fresnel = fresnel_schlick_roughness(ndotv, f0, surface.roughness);
@@ -453,12 +453,12 @@ lighting_result evaluate_reflection_probe_lighting(
 	const float3 diffuse = diffuse_weight * surface.albedo * irradiance * (surface.ambient_occlusion * probe.extents_diffuse_intensity.w / PI);
 	float3 specular = 0.0.xxx;
 
-	if (probe.specular_texture_index != SFG_INVALID_GPU_INDEX && probe.specular_mip_count != 0)
+	if (probe.specular_texture_index != BRC_INVALID_GPU_INDEX && probe.specular_mip_count != 0)
 	{
-		TextureCube<float4> specular_texture = sfg_get_texture_non_uniform<TextureCube<float4> >(probe.specular_texture_index);
+		TextureCube<float4> specular_texture = brc_get_texture_non_uniform<TextureCube<float4> >(probe.specular_texture_index);
 		float3 reflection_direction = world_to_reflection_probe_direction(reflect(-surface.view_direction, surface.normal), probe);
 
-		if ((probe.flags & SFG_REFLECTION_PROBE_FLAG_GLOBAL) == 0)
+		if ((probe.flags & BRC_REFLECTION_PROBE_FLAG_GLOBAL) == 0)
 		{
 			const float3 local_position = world_to_reflection_probe_direction(surface.world_pos - probe.position.xyz, probe);
 			const float3 extents = probe.extents_diffuse_intensity.xyz;
@@ -491,14 +491,14 @@ lighting_result evaluate_reflection_probe_lighting(
 }
 
 float evaluate_directional_shadow(
-	sfg_gpu_light light,
+	brc_gpu_light light,
 	surface_lighting_data surface,
 	float4x4 view,
-	StructuredBuffer<sfg_gpu_shadow_view> shadow_buffer,
+	StructuredBuffer<brc_gpu_shadow_view> shadow_buffer,
 	SamplerComparisonState shadow_sampler,
 	float3 light_direction)
 {
-	if (light.shadow.x == SFG_INVALID_GPU_INDEX)
+	if (light.shadow.x == BRC_INVALID_GPU_INDEX)
 		return 1.0;
 
 	const float3 view_position = mul(view, float4(surface.world_pos, 1.0)).xyz;
@@ -510,9 +510,9 @@ float evaluate_directional_shadow(
 	for (uint i = 0; i + 1 < light.shadow.y && depth_linear > shadow_buffer[light.shadow.x + i].params0.y; ++i)
 		cascade = i + 1;
 
-	const sfg_gpu_shadow_view shadow_view = shadow_buffer[light.shadow.x + cascade];
-	const sfg_gpu_shadow_view last_shadow_view = shadow_buffer[light.shadow.x + light.shadow.y - 1];
-	Texture2DArray shadow_map = sfg_get_texture<Texture2DArray>(shadow_view.texture_index);
+	const brc_gpu_shadow_view shadow_view = shadow_buffer[light.shadow.x + cascade];
+	const brc_gpu_shadow_view last_shadow_view = shadow_buffer[light.shadow.x + light.shadow.y - 1];
+	Texture2DArray shadow_map = brc_get_texture<Texture2DArray>(shadow_view.texture_index);
 
 	float shadow = sample_cascade_shadow(
 		shadow_map,
@@ -536,7 +536,7 @@ float evaluate_directional_shadow(
 
 		if (blend > 0.0)
 		{
-			const sfg_gpu_shadow_view next_shadow_view = shadow_buffer[light.shadow.x + cascade + 1];
+			const brc_gpu_shadow_view next_shadow_view = shadow_buffer[light.shadow.x + cascade + 1];
 			const float next_shadow = sample_cascade_shadow(
 				shadow_map,
 				shadow_sampler,
@@ -562,17 +562,17 @@ float evaluate_directional_shadow(
 }
 
 float evaluate_point_shadow(
-	sfg_gpu_light light,
+	brc_gpu_light light,
 	surface_lighting_data surface,
-	StructuredBuffer<sfg_gpu_shadow_view> shadow_buffer,
+	StructuredBuffer<brc_gpu_shadow_view> shadow_buffer,
 	SamplerComparisonState shadow_sampler,
 	float3 light_direction)
 {
-	if (light.shadow.x == SFG_INVALID_GPU_INDEX)
+	if (light.shadow.x == BRC_INVALID_GPU_INDEX)
 		return 1.0;
 
-	const sfg_gpu_shadow_view shadow_view = shadow_buffer[light.shadow.x];
-	TextureCube shadow_map = sfg_get_texture<TextureCube>(shadow_view.texture_index);
+	const brc_gpu_shadow_view shadow_view = shadow_buffer[light.shadow.x];
+	TextureCube shadow_map = brc_get_texture<TextureCube>(shadow_view.texture_index);
 	const float shadow = sample_shadow_cube(
 		shadow_map,
 		shadow_sampler,
@@ -591,19 +591,19 @@ float evaluate_point_shadow(
 }
 
 float evaluate_spot_shadow(
-	sfg_gpu_light light,
+	brc_gpu_light light,
 	surface_lighting_data surface,
-	StructuredBuffer<sfg_gpu_shadow_view> shadow_buffer,
+	StructuredBuffer<brc_gpu_shadow_view> shadow_buffer,
 	SamplerComparisonState shadow_sampler,
 	float3 light_direction,
 	float3 spot_direction,
 	float cos_outer)
 {
-	if (light.shadow.x == SFG_INVALID_GPU_INDEX)
+	if (light.shadow.x == BRC_INVALID_GPU_INDEX)
 		return 1.0;
 
-	const sfg_gpu_shadow_view shadow_view = shadow_buffer[light.shadow.x];
-	Texture2D shadow_map = sfg_get_texture<Texture2D>(shadow_view.texture_index);
+	const brc_gpu_shadow_view shadow_view = shadow_buffer[light.shadow.x];
+	Texture2D shadow_map = brc_get_texture<Texture2D>(shadow_view.texture_index);
 	const float shadow = sample_shadow_cone(
 		shadow_map,
 		shadow_sampler,
@@ -622,18 +622,18 @@ float evaluate_spot_shadow(
 }
 
 float evaluate_area_shadow(
-	sfg_gpu_light light,
+	brc_gpu_light light,
 	surface_lighting_data surface,
-	StructuredBuffer<sfg_gpu_shadow_view> shadow_buffer,
+	StructuredBuffer<brc_gpu_shadow_view> shadow_buffer,
 	SamplerComparisonState shadow_sampler)
 {
-	if (light.shadow.x == SFG_INVALID_GPU_INDEX)
+	if (light.shadow.x == BRC_INVALID_GPU_INDEX)
 		return 1.0;
 
 	const float3 light_vector = light.position_range.xyz - surface.world_pos;
 	const float3 light_direction = light_vector / max(length(light_vector), 1e-4);
 	const uint slice = light.shadow.y > 1 && dot(-light_vector, light.direction_param0.xyz) < 0.0 ? 1 : 0;
-	const sfg_gpu_shadow_view shadow_view = shadow_buffer[light.shadow.x + slice];
+	const brc_gpu_shadow_view shadow_view = shadow_buffer[light.shadow.x + slice];
 	const float4 clip = mul(shadow_view.view_proj, float4(surface.world_pos, 1.0));
 	if (clip.w <= 0.0)
 		return 1.0;
@@ -650,12 +650,12 @@ float evaluate_area_shadow(
 	float shadow = 1.0;
 	if (light.shadow.y > 1)
 	{
-		Texture2DArray shadow_map = sfg_get_texture<Texture2DArray>(shadow_view.texture_index);
+		Texture2DArray shadow_map = brc_get_texture<Texture2DArray>(shadow_view.texture_index);
 		shadow = pcf_cascade(shadow_view.filter_radius, shadow_map, shadow_sampler, uv, shadow_view.slice, compare_depth, shadow_view.params1.xy);
 	}
 	else
 	{
-		Texture2D shadow_map = sfg_get_texture<Texture2D>(shadow_view.texture_index);
+		Texture2D shadow_map = brc_get_texture<Texture2D>(shadow_view.texture_index);
 		shadow = pcf(shadow_view.filter_radius, shadow_map, shadow_sampler, uv, compare_depth, shadow_view.params1.xy);
 	}
 
@@ -663,10 +663,10 @@ float evaluate_area_shadow(
 }
 
 lighting_result evaluate_directional_light(
-	sfg_gpu_light light,
+	brc_gpu_light light,
 	surface_lighting_data surface,
 	float4x4 view,
-	StructuredBuffer<sfg_gpu_shadow_view> shadow_buffer,
+	StructuredBuffer<brc_gpu_shadow_view> shadow_buffer,
 	SamplerComparisonState shadow_sampler)
 {
 	const float3 light_direction = normalize(-light.direction_param0.xyz);
@@ -684,18 +684,18 @@ lighting_result evaluate_directional_light(
 }
 
 lighting_result evaluate_point_light(
-	sfg_gpu_light light,
+	brc_gpu_light light,
 	surface_lighting_data surface,
-	StructuredBuffer<sfg_gpu_shadow_view> shadow_buffer,
+	StructuredBuffer<brc_gpu_shadow_view> shadow_buffer,
 	SamplerComparisonState shadow_sampler,
-	SamplerState cookie_sampler = sfg_smp_linear)
+	SamplerState cookie_sampler = brc_smp_linear)
 {
 	const float3 light_vector = light.position_range.xyz - surface.world_pos;
 	const float distance_to_light = max(length(light_vector), 1e-4);
 	const float3 light_direction = light_vector / distance_to_light;
 	const float light_attenuation = attenuation(light.position_range.w, distance_to_light);
 	const float shadow = evaluate_point_shadow(light, surface, shadow_buffer, shadow_sampler, light_direction);
-	const float3 cookie = evaluate_light_cookie(light, surface, cookie_sampler, SFG_COOKIE_POINT);
+	const float3 cookie = evaluate_light_cookie(light, surface, cookie_sampler, BRC_COOKIE_POINT);
 	const float3 radiance = light.color_intensity.xyz * (light.color_intensity.w * light_attenuation * shadow) * cookie;
 
 	return calculate_pbr(
@@ -709,11 +709,11 @@ lighting_result evaluate_point_light(
 }
 
 lighting_result evaluate_spot_light(
-	sfg_gpu_light light,
+	brc_gpu_light light,
 	surface_lighting_data surface,
-	StructuredBuffer<sfg_gpu_shadow_view> shadow_buffer,
+	StructuredBuffer<brc_gpu_shadow_view> shadow_buffer,
 	SamplerComparisonState shadow_sampler,
-	SamplerState cookie_sampler = sfg_smp_linear)
+	SamplerState cookie_sampler = brc_smp_linear)
 {
 	const float3 light_vector = light.position_range.xyz - surface.world_pos;
 	const float distance_to_light = max(length(light_vector), 1e-4);
@@ -724,7 +724,7 @@ lighting_result evaluate_spot_light(
 	const float cone = smoothstep(cos_outer, cos_inner, dot(-light_direction, spot_direction));
 	const float light_attenuation = attenuation(light.position_range.w, distance_to_light) * cone;
 	const float shadow = evaluate_spot_shadow(light, surface, shadow_buffer, shadow_sampler, light_direction, spot_direction, cos_outer);
-	const float3 cookie = evaluate_light_cookie(light, surface, cookie_sampler, SFG_COOKIE_SPOT);
+	const float3 cookie = evaluate_light_cookie(light, surface, cookie_sampler, BRC_COOKIE_SPOT);
 	const float3 radiance = light.color_intensity.xyz * (light.color_intensity.w * light_attenuation * shadow) * cookie;
 
 	return calculate_pbr(
@@ -738,16 +738,16 @@ lighting_result evaluate_spot_light(
 }
 
 lighting_result evaluate_area_light(
-	sfg_gpu_light light,
+	brc_gpu_light light,
 	surface_lighting_data surface,
-	StructuredBuffer<sfg_gpu_shadow_view> shadow_buffer,
+	StructuredBuffer<brc_gpu_shadow_view> shadow_buffer,
 	SamplerComparisonState shadow_sampler,
-	SamplerState cookie_sampler = sfg_smp_linear)
+	SamplerState cookie_sampler = brc_smp_linear)
 {
 	float3 light_direction = 0.0.xxx;
 	const float light_attenuation = get_area_light_attenuation(light, surface.world_pos, light_direction);
 	const float shadow = evaluate_area_shadow(light, surface, shadow_buffer, shadow_sampler);
-	const float3 cookie = evaluate_light_cookie(light, surface, cookie_sampler, SFG_COOKIE_AREA);
+	const float3 cookie = evaluate_light_cookie(light, surface, cookie_sampler, BRC_COOKIE_AREA);
 	const float3 radiance = light.color_intensity.xyz * (light.color_intensity.w * light_attenuation * shadow) * cookie;
 
 	return calculate_pbr(
@@ -763,14 +763,14 @@ lighting_result evaluate_area_light(
 lighting_result evaluate_clustered_scene_lighting(
 	surface_lighting_data surface,
 	scene_lighting_data scene,
-	StructuredBuffer<sfg_gpu_light> light_buffer,
-	StructuredBuffer<sfg_gpu_shadow_view> shadow_buffer,
+	StructuredBuffer<brc_gpu_light> light_buffer,
+	StructuredBuffer<brc_gpu_shadow_view> shadow_buffer,
 	StructuredBuffer<uint> cluster_light_indices,
 	uint cluster_light_offset,
 	uint cluster_light_count,
 	SamplerComparisonState shadow_sampler,
 	SamplerComparisonState shadow_cube_sampler,
-	SamplerState cookie_sampler = sfg_smp_linear)
+	SamplerState cookie_sampler = brc_smp_linear)
 {
 	surface.world_pos_ddx = ddx(surface.world_pos);
 	surface.world_pos_ddy = ddy(surface.world_pos);
@@ -792,7 +792,7 @@ lighting_result evaluate_clustered_scene_lighting(
 	for (uint i = 0; i < cluster_light_count; ++i)
 	{
 		const uint light_index = cluster_light_indices[cluster_light_offset + i];
-		const sfg_gpu_light light = light_buffer[light_index];
+		const brc_gpu_light light = light_buffer[light_index];
 
 		lighting_result contribution = (lighting_result)0;
 		if (light_index < point_light_end)

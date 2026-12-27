@@ -1,36 +1,36 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
 
 #include "stock_renderer/definitions/definitions.hlsl"
 
-SFG_MATERIAL_TEXTURE("cubemap", sfg_texturecube)
-SFG_MATERIAL_SAMPLER("cubemap")
-SFG_MATERIAL_PARAM_VEC4("tint", sfg_color, 1.0, 1.0, 1.0, 1.0)
-SFG_MATERIAL_PARAM_F32("exposure", 0.0, -16.0, 16.0)
-SFG_MATERIAL_PARAM_F32("saturation", 1.0, 0.0, 2.0)
-SFG_MATERIAL_PARAM_F32("blur", 0.0, 0.0, 1.0)
-SFG_MATERIAL_PARAM_F32("rotation_x", 0.0, -180.0, 180.0)
-SFG_MATERIAL_PARAM_F32("rotation_y", 0.0, -180.0, 180.0)
-SFG_MATERIAL_PARAM_F32("rotation_z", 0.0, -180.0, 180.0)
+BRC_MATERIAL_TEXTURE("cubemap", brc_texturecube)
+BRC_MATERIAL_SAMPLER("cubemap")
+BRC_MATERIAL_PARAM_VEC4("tint", brc_color, 1.0, 1.0, 1.0, 1.0)
+BRC_MATERIAL_PARAM_F32("exposure", 0.0, -16.0, 16.0)
+BRC_MATERIAL_PARAM_F32("saturation", 1.0, 0.0, 2.0)
+BRC_MATERIAL_PARAM_F32("blur", 0.0, 0.0, 1.0)
+BRC_MATERIAL_PARAM_F32("rotation_x", 0.0, -180.0, 180.0)
+BRC_MATERIAL_PARAM_F32("rotation_y", 0.0, -180.0, 180.0)
+BRC_MATERIAL_PARAM_F32("rotation_z", 0.0, -180.0, 180.0)
 
 struct material_data
 {
@@ -43,7 +43,7 @@ struct material_data
 	float rotation_z;
 };
 
-float3 sfg_eval_sky(float3 direction, sfg_gpu_material mat, material_data mat_data)
+float3 brc_eval_sky(float3 direction, brc_gpu_material mat, material_data mat_data)
 {
 	const float3 angles = -radians(float3(mat_data.rotation_x, mat_data.rotation_y, mat_data.rotation_z));
 	const float3 s = sin(angles);
@@ -54,8 +54,8 @@ float3 sfg_eval_sky(float3 direction, sfg_gpu_material mat, material_data mat_da
 	sample_dir.xz = float2(c.y * sample_dir.x + s.y * sample_dir.z, -s.y * sample_dir.x + c.y * sample_dir.z);
 	sample_dir.yz = float2(c.x * sample_dir.y - s.x * sample_dir.z, s.x * sample_dir.y + c.x * sample_dir.z);
 
-	TextureCube cubemap = sfg_get_texture_non_uniform<TextureCube>(mat.texture_indices[0]);
-	SamplerState cubemap_sampler = sfg_get_sampler_state_non_uniform(sfg_get_material_sampler_index(mat, 0));
+	TextureCube cubemap = brc_get_texture_non_uniform<TextureCube>(mat.texture_indices[0]);
+	SamplerState cubemap_sampler = brc_get_sampler_state_non_uniform(brc_get_material_sampler_index(mat, 0));
 
 	uint width = 0;
 	uint height = 0;

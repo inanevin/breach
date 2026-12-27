@@ -1,21 +1,21 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
@@ -57,10 +57,10 @@ float hash11(float v)
 
 float4 PSMain(VSOutput IN) : SV_TARGET
 {
-	ConstantBuffer<sfg_globals> globals = sfg_get_cbv<sfg_globals>(sfg_constant_global0);
-	Texture2D atlas						= sfg_get_texture_non_uniform<Texture2D>(IN.constants.x);
+	ConstantBuffer<brc_globals> globals = brc_get_cbv<brc_globals>(brc_constant_global0);
+	Texture2D atlas						= brc_get_texture_non_uniform<Texture2D>(IN.constants.x);
 
-	const float t			 = globals.sfg_global_elapsed * GLITCH_TIME_SCALE;
+	const float t			 = globals.brc_global_elapsed * GLITCH_TIME_SCALE;
 	const float scan		 = lerp(GLITCH_SCANLINE_MIN, GLITCH_SCANLINE_MAX, step(0.42f, frac(IN.pixel.y * GLITCH_SCANLINE_SCALE)));
 	const float major_band	 = step(GLITCH_MAJOR_BAND_CUTOFF, hash11(floor(IN.pixel.y * GLITCH_MAJOR_BAND_SCALE) + floor(t * GLITCH_MAJOR_BAND_SPEED) * 17.0f));
 	const float minor_band	 = step(GLITCH_MINOR_BAND_CUTOFF, hash11(floor(IN.pixel.y * GLITCH_MINOR_BAND_SCALE) + floor(t * GLITCH_MINOR_BAND_SPEED) * 31.0f));

@@ -1,21 +1,21 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
@@ -59,8 +59,8 @@ float3 importance_sample_ggx(float2 xi, float3 normal, float roughness)
 [numthreads(8, 8, 1)]
 void CSMain(uint3 dispatch_id : SV_DispatchThreadID)
 {
-	TextureCube<float4> source = sfg_get_texture<TextureCube<float4> >(SFG_PASS0);
-	RWTexture2DArray<float4> destination = sfg_get_texture<RWTexture2DArray<float4> >(SFG_PASS1);
+	TextureCube<float4> source = brc_get_texture<TextureCube<float4> >(BRC_PASS0);
+	RWTexture2DArray<float4> destination = brc_get_texture<RWTexture2DArray<float4> >(BRC_PASS1);
 
 	uint dst_width = 0;
 	uint dst_height = 0;
@@ -77,9 +77,9 @@ void CSMain(uint3 dispatch_id : SV_DispatchThreadID)
 	source.GetDimensions(0, src_width, src_height, src_mips);
 	const uint source_size = src_width;
 
-	const float roughness = asfloat(SFG_PASS2);
-	const uint sample_count = SFG_PASS3 & 0xFFFFu;
-	const uint downsample_mip = SFG_PASS3 >> 16u;
+	const float roughness = asfloat(BRC_PASS2);
+	const uint sample_count = BRC_PASS3 & 0xFFFFu;
+	const uint downsample_mip = BRC_PASS3 >> 16u;
 
 	const float2 uv = (float2(dispatch_id.xy) + 0.5) / float(destination_size);
 	const float3 normal = cubemap_direction(dispatch_id.z, uv);
@@ -91,7 +91,7 @@ void CSMain(uint3 dispatch_id : SV_DispatchThreadID)
 
 		if (source_mip_size == destination_size * 2)
 		{
-			destination[dispatch_id] = float4(source.SampleLevel(sfg_smp_linear, normal, float(source_mip)).rgb, 1.0);
+			destination[dispatch_id] = float4(source.SampleLevel(brc_smp_linear, normal, float(source_mip)).rgb, 1.0);
 			return;
 		}
 
@@ -109,7 +109,7 @@ void CSMain(uint3 dispatch_id : SV_DispatchThreadID)
 				const float2 texel = float2(x, y);
 				const float2 overlap = min(texel + 1.0, footprint_max) - max(texel, footprint_min);
 				const float3 direction = cubemap_direction(dispatch_id.z, (texel + 0.5) / float(source_mip_size));
-				color += source.SampleLevel(sfg_smp_linear, direction, float(source_mip)).rgb * overlap.x * overlap.y;
+				color += source.SampleLevel(brc_smp_linear, direction, float(source_mip)).rgb * overlap.x * overlap.y;
 			}
 		}
 
@@ -119,7 +119,7 @@ void CSMain(uint3 dispatch_id : SV_DispatchThreadID)
 
 	if (roughness == 0.0)
 	{
-		destination[dispatch_id] = float4(source.SampleLevel(sfg_smp_linear, normal, 0.0).rgb, 1.0);
+		destination[dispatch_id] = float4(source.SampleLevel(brc_smp_linear, normal, 0.0).rgb, 1.0);
 		return;
 	}
 
@@ -147,7 +147,7 @@ void CSMain(uint3 dispatch_id : SV_DispatchThreadID)
 		const float sample_solid_angle = 1.0 / (float(sample_count) * pdf);
 		const float mip_level = 0.5 * log2(sample_solid_angle / texel_solid_angle);
 
-		color += source.SampleLevel(sfg_smp_linear, light, mip_level).rgb * ndotl;
+		color += source.SampleLevel(brc_smp_linear, light, mip_level).rgb * ndotl;
 		weight += ndotl;
 	}
 

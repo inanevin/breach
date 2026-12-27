@@ -26,12 +26,12 @@ struct editor_gizmo_data
 vs_output VSMain(vs_input input)
 {
 	vs_output output;
-	editor_world_view_data view_data = sfg_get_cbv<editor_world_view_data>(sfg_constant_rp0);
-	editor_gizmo_data gizmo_data = sfg_get_cbv<editor_gizmo_data>(sfg_constant_rp4);
-	uint axis = sfg_constant_rp1;
+	editor_world_view_data view_data = brc_get_cbv<editor_world_view_data>(brc_constant_rp0);
+	editor_gizmo_data gizmo_data = brc_get_cbv<editor_gizmo_data>(brc_constant_rp4);
+	uint axis = brc_constant_rp1;
 	float3 pivot = mul(gizmo_data.models[axis], float4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float4 pivot_clip = mul(view_data.view_proj, float4(pivot, 1.0));
-	float world_scale = max(gizmo_data.params.x * 2.0 * pivot_clip.w / (gizmo_data.params.y * gizmo_data.params.z), gizmo_data.params.w) * float(sfg_constant_rp2) * 0.01;
+	float world_scale = max(gizmo_data.params.x * 2.0 * pivot_clip.w / (gizmo_data.params.y * gizmo_data.params.z), gizmo_data.params.w) * float(brc_constant_rp2) * 0.01;
 	float3 world_pos = mul(gizmo_data.models[axis], float4(input.pos * world_scale, 1.0)).xyz + gizmo_data.offsets[axis].xyz * world_scale;
 	output.pos = mul(view_data.view_proj, float4(world_pos, 1.0));
 	output.color = gizmo_data.colors[axis];

@@ -1,21 +1,21 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
@@ -64,14 +64,14 @@ struct VSOutput
 
 VSOutput VSMain(VSInput IN)
 {
-    ConstantBuffer<projection_cb> projection = sfg_get_cbv<projection_cb>(sfg_constant_rp0);
-    StructuredBuffer<ui_draw_parameters> parameters = sfg_get_ssbo<ui_draw_parameters>(sfg_constant_rp1);
+    ConstantBuffer<projection_cb> projection = brc_get_cbv<projection_cb>(brc_constant_rp0);
+    StructuredBuffer<ui_draw_parameters> parameters = brc_get_ssbo<ui_draw_parameters>(brc_constant_rp1);
     ui_draw_parameters item = parameters[IN.parameter_index];
     VSOutput OUT = (VSOutput)0;
 #if defined(UI_WORLD_SPACE)
-    StructuredBuffer<ui_canvas_data> canvas_data = sfg_get_ssbo<ui_canvas_data>(sfg_constant_rp2);
-    StructuredBuffer<sfg_gpu_view> views = sfg_get_ssbo<sfg_gpu_view>(sfg_constant_rp3);
-    StructuredBuffer<sfg_gpu_entity> entities = sfg_get_ssbo<sfg_gpu_entity>(sfg_constant_rp4);
+    StructuredBuffer<ui_canvas_data> canvas_data = brc_get_ssbo<ui_canvas_data>(brc_constant_rp2);
+    StructuredBuffer<brc_gpu_view> views = brc_get_ssbo<brc_gpu_view>(brc_constant_rp3);
+    StructuredBuffer<brc_gpu_entity> entities = brc_get_ssbo<brc_gpu_entity>(brc_constant_rp4);
     ui_canvas_data canvas = canvas_data[item.canvas_index];
     float2 local = (canvas.origin - IN.pos) * canvas.units_per_pixel;
     float3 world_position = mul(entities[canvas.entity_index].model, float4(local, 0.0f, 1.0f));

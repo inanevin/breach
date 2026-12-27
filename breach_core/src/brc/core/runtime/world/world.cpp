@@ -1,0 +1,1465 @@
+/*
+This file is a part of breach_engine: https://github.com/inanevin/breach
+Copyright [2025-] Inan Evin
+
+Breach is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, version 3 of the License.
+
+Breach is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
+
+As an additional permission under section 7 of GPLv3, the copyright
+holders grant the Breach Game Linking Exception, version 1.0,
+in GAME-LINKING-EXCEPTION.md.
+
+*/
+
+#include "core/runtime/world/world.hpp"
+#include "core/runtime/world/world_debug_draw.hpp"
+#include "core/runtime/world/world_util.hpp"
+
+#include "core/data/frame_string.hpp"
+#include "core/io/assert.hpp"
+#include "core/input/input_common.hpp"
+#include "core/input/input_mappings.hpp"
+#include "core/math/math.hpp"
+#include "core/math/color.hpp"
+#include "core/memory/memory.hpp"
+#include "core/platform/common_window.hpp"
+#include "core/platform/time.hpp"
+#include "core/runtime/engine/perf_metrics.hpp"
+#include "core/runtime/physics/physics_config.hpp"
+#include "core/runtime/physics/physics_world.hpp"
+#include "core/runtime/world_renderer/world_renderer_camera.hpp"
+#include "core/reflection/reflection_registry.hpp"
+#include "core/runtime/resources/resource_manager.hpp"
+#include "core/runtime/plugin/game_plugin_runtime.hpp"
+#include "core/runtime/world/ecs.hpp"
+#include "core/runtime/world/engine_components.hpp"
+#include "core/runtime/world/system_components.hpp"
+#include "core/runtime/world/world_init_config.hpp"
+#include <tracy/Tracy.hpp>
+
+namespace brc
+{
+#define WORLD_STATS_UPDATE_INTERVAL_US 1000000
+#define WORLD_STATS_METRIC_MAX_AGE_US  5000000
+
+	world_t::world_t()	= default;
+	world_t::~world_t() = default;
+
+	void world_t::init(const world_init_config_t& config)
+	{
+		_debug_draw.init(config.debug_draw);
+
+		_component_tables.reserve(64);
+		_entity_free_list.reserve(1024);
+		_entities_by_guid.reserve(1024);
+		_resource_tables.reserve(32);
+		_resource_fields.reserve(64);
+		_screen.init(config.render_resolution);
+
+		const reflection_registry_t& registry = reflection_registry_t::get();
+
+		for (const vector_t<reflected_type_t>* types : {&registry.get_types(), &registry.get_game_plugin_types()})
+		{
+			for (const reflected_type_t& type : *types)
+			{
+				const bool is_component		   = type.flags.is_set(reflected_type_flag_component);
+				const bool is_tag_component	   = type.flags.is_set(reflected_type_flag_tag_component);
+				const bool is_system_component = type.flags.is_set(reflected_type_flag_system_component);
+
+				if (!is_component && !is_tag_component && !is_system_component)
+					continue;
+
+				add_component_table(ecs_component_table_t::make_component_desc(type.type_id, is_tag_component ? 0 : type.size, is_tag_component ? 1 : type.alignment, is_tag_component ? ecs_component_type_flags_tag : ecs_component_type_flags_none, type.name));
+			}
+		}
+
+		refresh_component_table_cache();
+
+		_animation_processor.init(*this, config.animation_processor_page_size);
+		_audio_controller.init(*this);
+		_canvas_controller.init(*this);
+		_particle_simulation.init(*this, config.particle_simulation);
+		_camera_controller.init(*this);
+		_sequence_controller.init(*this, config.sequence_page_size);
+
+		if (config.physics.physics_enabled)
+			_physics_world.init(*this, config.physics);
+	}
+
+	void world_t::uninit()
+	{
+		BRC_ASSERT(!_is_playing);
+		BRC_ASSERT(_active_component_query_count == 0);
+
+		_sequence_controller.uninit();
+		_camera_controller.uninit();
+		_particle_simulation.uninit();
+		_canvas_controller.uninit();
+		_screen.uninit();
+		_audio_controller.uninit();
+		_animation_processor.uninit();
+
+		if (_physics_world.is_init())
+			_physics_world.uninit();
+
+		_debug_draw.uninit();
+		_stats_debug_type = world_stats_debug_type_e::none;
+		_debug_view		  = environment_debug_view_e::none;
+		_wireframe		  = false;
+		_stats_debug	  = {};
+
+		for (ecs_component_table_t& table : _component_tables)
+			table.uninit();
+
+		for (const auto& [handle, type] : _used_resources)
+			resource_manager_t::get().unload_resource(handle);
+
+		_used_resources.clear();
+		_resource_fields.resize(0);
+		_resource_tables.resize(0);
+		_resource_load_pending = false;
+		_component_tables.resize(0);
+		_entity_free_list.resize(0);
+		_entities_by_guid.clear();
+		_engine_components			  = {};
+		_system_components			  = {};
+		_tick_count					  = 0;
+		_entity_head				  = 0;
+		_main_camera_entity			  = NULL_ENTITY_ID;
+		_camera_cut					  = false;
+		_active_component_query_count = 0;
+		_elapsed_time				  = 0.0f;
+		_real_elapsed_time			  = 0.0f;
+		_is_playing					  = false;
+		_time_scale					  = 1.0f;
+
+		for (key_state_t& state : _key_states)
+			state = {};
+
+		_world_name			  = NULL_SID;
+		_requested_level_load = NULL_SID;
+	}
+
+	void world_t::draw_stats(resource_handle_t font)
+	{
+		if (_stats_debug_type == world_stats_debug_type_e::none)
+			return;
+
+		const i64 now_us = time_t::get_cpu_microseconds();
+
+		if (now_us >= _stats_debug.next_refresh_us)
+		{
+			const perf_metrics_t&			  metrics								= perf_metrics_t::get();
+			const span_t<const perf_metric_t> sources[]								= {metrics.get_main_metrics(), metrics.get_render_metrics()};
+			const char*						  category_names[]						= {"Main thread", "Render thread", "GPU", "Memory", "Draw", "Other"};
+			frame_string_t<char>			  categories[std::size(category_names)] = {};
+			char							  text[160]								= {};
+
+			for (const span_t<const perf_metric_t>& source : sources)
+			{
+				for (const perf_metric_t& metric : source)
+				{
+					if (metric.name[0] == '\0')
+						continue;
+
+					if (now_us - metric._last_update_cpu_microseconds > WORLD_STATS_METRIC_MAX_AGE_US)
+						continue;
+
+					if (_stats_debug_type == world_stats_debug_type_e::light && metric.detail_type == perf_metric_detail_type_e::detailed)
+						continue;
+
+					const char* queue = "";
+
+					switch (metric.queue)
+					{
+					case gpu_timing_queue_e::none:
+						break;
+					case gpu_timing_queue_e::graphics:
+						queue = " [graphics]";
+						break;
+					case gpu_timing_queue_e::compute:
+						queue = " [compute]";
+						break;
+					case gpu_timing_queue_e::transfer:
+						queue = " [transfer]";
+						break;
+					}
+
+					const char* unit_label	 = PERF_METRIC_UNIT_LABELS[static_cast<u8>(metric.unit)];
+					const char* unit_spacing = metric.unit == perf_metric_unit_e::count ? "" : " ";
+
+					switch (metric.unit)
+					{
+					case perf_metric_unit_e::milliseconds:
+						std::snprintf(text, sizeof(text), "\n%s%s: %.2f %s", metric.name, queue, static_cast<double>(metric.value) / 1000.0, unit_label);
+						break;
+					case perf_metric_unit_e::megabyte:
+						std::snprintf(text, sizeof(text), "\n%s%s: %.2f %s", metric.name, queue, static_cast<double>(metric.value) / 1000000.0, unit_label);
+						break;
+					case perf_metric_unit_e::microseconds:
+					case perf_metric_unit_e::count:
+					case perf_metric_unit_e::byte:
+						std::snprintf(text, sizeof(text), "\n%s%s: %lld%s%s", metric.name, queue, static_cast<long long>(metric.value), unit_spacing, unit_label);
+						break;
+					}
+
+					categories[static_cast<u8>(metric.category)] += text;
+				}
+			}
+
+			if (_stats_debug_type == world_stats_debug_type_e::detailed)
+			{
+				const char* unit_label = PERF_METRIC_UNIT_LABELS[static_cast<u8>(perf_metric_unit_e::megabyte)];
+
+				std::snprintf(text, sizeof(text), "\nRAM: %.2f %s\nVRAM: %.2f %s", static_cast<double>(metrics.get_ram_usage_bytes()) / 1000000.0, unit_label, static_cast<double>(metrics.get_vram_usage_bytes()) / 1000000.0, unit_label);
+
+				categories[static_cast<u8>(perf_metric_category_e::memory)] += text;
+			}
+
+			const vec2u16_t resolution = _screen.get_render_size();
+			std::snprintf(text, sizeof(text), "\nResolution: %u x %u", static_cast<u32>(resolution.x), static_cast<u32>(resolution.y));
+			categories[static_cast<u8>(perf_metric_category_e::draw)] += text;
+
+			_stats_debug.text.resize(0);
+
+			for (u32 category = 0; category < std::size(categories); ++category)
+			{
+				if (categories[category].empty())
+					continue;
+
+				if (!_stats_debug.text.empty())
+					_stats_debug.text += "\n\n";
+
+				_stats_debug.text += category_names[category];
+				_stats_debug.text += categories[category].c_str();
+			}
+
+			_stats_debug.next_refresh_us = now_us + WORLD_STATS_UPDATE_INTERVAL_US;
+		}
+
+		const vec2f_t position{static_cast<f32>(_screen.get_render_size().x) - 12.0f, 12.0f};
+		_debug_draw.draw_text_2d(position + vec2f_t(1.0f, 1.0f), _stats_debug.text.c_str(), color_t::black, 16.0f, debug_draw_text_alignment_e::top_right, font);
+		_debug_draw.draw_text_2d(position, _stats_debug.text.c_str(), color_t::white, 16.0f, debug_draw_text_alignment_e::top_right, font);
+	}
+
+	void world_t::begin_play()
+	{
+		BRC_ASSERT(!_is_playing);
+
+		_is_playing		   = true;
+		_elapsed_time	   = 0.0f;
+		_real_elapsed_time = 0.0f;
+
+		update_world_transforms();
+		_audio_controller.set_time_scale(_time_scale);
+		_audio_controller.begin_play();
+		_particle_simulation.begin_play();
+		_canvas_controller.sync_create_destroy_canvases();
+
+		if (_physics_world.is_init())
+			_physics_world.sync_body_create_destroy();
+
+		game_plugin_runtime_t::get().begin_play(*this);
+		_sequence_controller.begin_play();
+	}
+
+	void world_t::end_play()
+	{
+		BRC_ASSERT(_is_playing);
+
+		flush_pressed_keys();
+		game_plugin_runtime_t::get().end_play(*this);
+		_screen.reset_cursor();
+		_canvas_controller.clear_widgets();
+
+		_sequence_controller.end_play();
+		_audio_controller.end_play();
+		_particle_simulation.end_play();
+
+		if (_physics_world.is_init())
+			_physics_world.clear();
+
+		_is_playing = false;
+
+		set_time_scale(1.0f);
+
+		_requested_level_load = NULL_SID;
+	}
+
+	void world_t::pause_audio()
+	{
+		BRC_ASSERT(_is_playing);
+
+		_audio_controller.pause_all();
+	}
+
+	void world_t::resume_audio()
+	{
+		BRC_ASSERT(_is_playing);
+
+		_audio_controller.resume_all();
+	}
+
+	void world_t::set_time_scale(f32 time_scale)
+	{
+		_time_scale = math::max(0.0f, time_scale);
+
+		_audio_controller.set_time_scale(_time_scale);
+	}
+
+	void world_t::load_level(sid_t name_hash)
+	{
+		BRC_ASSERT(name_hash != NULL_SID);
+
+		_requested_level_load = name_hash;
+	}
+
+	sid_t world_t::consume_requested_level_load()
+	{
+		const sid_t requested = _requested_level_load;
+
+		_requested_level_load = NULL_SID;
+
+		return requested;
+	}
+
+	void world_t::reset_world_state()
+	{
+		BRC_ASSERT(!_is_playing);
+		_stats_debug.next_refresh_us = 0;
+
+		if (_physics_world.is_init())
+			_physics_world.clear();
+
+		_sequence_controller.clear();
+		_camera_controller.clear();
+		_particle_simulation.clear();
+		_animation_processor.clear();
+		_audio_controller.clear();
+		_canvas_controller.clear();
+
+		_debug_draw.begin_frame();
+
+		for (ecs_component_table_t& table : _component_tables)
+			table.clear();
+
+		_entity_free_list.resize(0);
+		_entities_by_guid.clear();
+		_tick_count			= 0;
+		_elapsed_time		= 0.0f;
+		_real_elapsed_time	= 0.0f;
+		_time_scale			= 1.0f;
+		_entity_head		= 0;
+		_main_camera_entity = NULL_ENTITY_ID;
+		_camera_cut			= false;
+		_screen.clear_camera();
+		_audio_controller.set_time_scale(_time_scale);
+
+		for (key_state_t& state : _key_states)
+			state = {};
+
+		_requested_level_load = NULL_SID;
+	}
+
+	void world_t::tick_physics(f32 dt)
+	{
+		ZoneScoped;
+
+		const f32 scaled_dt = dt * _time_scale;
+
+		if (_physics_world.is_init())
+		{
+			_physics_world.tick(scaled_dt);
+			update_world_transforms_from_physics();
+		}
+
+		if (!_is_playing)
+			return;
+
+		game_plugin_runtime_t& plugin = game_plugin_runtime_t::get();
+
+		if (_physics_world.is_init())
+		{
+			for (const physics_contact_event_t& contact : _physics_world.get_contact_events())
+				plugin.physics_contact(*this, contact);
+		}
+
+		plugin.tick_post_physics(*this, scaled_dt);
+	}
+
+	void world_t::tick_animation_logic(f32 dt)
+	{
+		ZoneScoped;
+
+		const f32 scaled_dt = dt * _time_scale;
+
+		const animation_view_t* view = _main_camera_entity != NULL_ENTITY_ID ? &_animation_view : nullptr;
+		_animation_processor.tick(scaled_dt, view);
+		_sequence_controller.tick(scaled_dt);
+		_animation_processor.evaluate_poses();
+
+		if (_is_playing)
+			game_plugin_runtime_t::get().tick_post_animation(*this, scaled_dt);
+
+		_animation_processor.finalize_poses();
+	}
+
+	void world_t::on_animation_callback(entity_id_t entity, sid_t event)
+	{
+		if (_is_playing)
+			game_plugin_runtime_t::get().animation_event(*this, entity, event);
+	}
+
+	void world_t::on_sequence_started(entity_id_t entity)
+	{
+		if (_is_playing)
+			game_plugin_runtime_t::get().sequence_started(*this, entity);
+	}
+
+	void world_t::on_sequence_finished(entity_id_t entity)
+	{
+		if (_is_playing)
+			game_plugin_runtime_t::get().sequence_finished(*this, entity);
+	}
+
+	void world_t::on_sequence_callback(entity_id_t entity, const sequence_event_t& event)
+	{
+		if (_is_playing)
+			game_plugin_runtime_t::get().sequence_event(*this, entity, event);
+	}
+
+	void world_t::tick_logic(f32 dt)
+	{
+		ZoneScoped;
+
+		BRC_ASSERT(_is_playing);
+
+		const f32 scaled_dt = dt * _time_scale;
+
+		_elapsed_time += scaled_dt;
+		_real_elapsed_time += dt;
+
+		game_plugin_runtime_t::get().tick_logic(*this, scaled_dt);
+
+		world_util_t::sync_destroyers(*this, scaled_dt);
+		_audio_controller.tick(scaled_dt);
+	}
+
+	void world_t::key_event(u16 key, u16 scan_code, u8 action)
+	{
+		BRC_ASSERT(_is_playing);
+
+		const bool consumed = _canvas_controller.key_event(key, scan_code, action);
+
+		if (consumed)
+			return;
+
+		update_key_state(key, scan_code, action);
+
+		game_plugin_runtime_t::get().key_event(*this, static_cast<input_code_e>(key), scan_code, static_cast<input_action_e>(action));
+	}
+
+	void world_t::focus_event(bool focused)
+	{
+		BRC_ASSERT(_is_playing);
+
+		if (!focused)
+			flush_pressed_keys();
+
+		game_plugin_runtime_t::get().focus_event(*this, focused);
+	}
+
+	void world_t::mouse_button_event(u8 button, u8 action, f32 position_x, f32 position_y)
+	{
+		BRC_ASSERT(_is_playing);
+
+		const bool had_canvas_focus = _canvas_controller.is_keyboard_focus_active();
+		const bool consumed			= _canvas_controller.mouse_button_event(button, action, {position_x, position_y});
+
+		if (!had_canvas_focus && _canvas_controller.is_keyboard_focus_active())
+			flush_pressed_keys();
+
+		if (!consumed)
+		{
+			constexpr input_code_e button_codes[] = {input_code_e::mouse_0, input_code_e::mouse_1, input_code_e::mouse_2, input_code_e::mouse_3, input_code_e::mouse_4};
+			BRC_ASSERT(button < std::size(button_codes));
+
+			game_plugin_runtime_t::get().mouse_button_event(*this, button_codes[button], static_cast<input_action_e>(action), position_x, position_y);
+		}
+	}
+
+	void world_t::mouse_move_event(f32 position_x, f32 position_y, f32 delta_x, f32 delta_y)
+	{
+		BRC_ASSERT(_is_playing);
+
+		const bool consumed = _canvas_controller.mouse_move_event({position_x, position_y});
+
+		if (!consumed)
+			game_plugin_runtime_t::get().mouse_move_event(*this, position_x, position_y, delta_x, delta_y);
+	}
+
+	void world_t::mouse_wheel_event(f32 position_x, f32 position_y, f32 delta)
+	{
+		BRC_ASSERT(_is_playing);
+
+		const bool consumed = _canvas_controller.mouse_wheel_event({position_x, position_y}, delta);
+
+		if (!consumed)
+			game_plugin_runtime_t::get().mouse_wheel_event(*this, position_x, position_y, delta);
+	}
+
+	void world_t::flush_pressed_keys()
+	{
+		for (u16 key = 0; key < std::size(_key_states); ++key)
+		{
+			key_state_t& state = _key_states[key];
+
+			if (!state.pressed)
+				continue;
+
+			state.pressed = false;
+
+			game_plugin_runtime_t::get().key_event(*this, static_cast<input_code_e>(key), state.scan_code, input_action_e::released);
+		}
+	}
+
+	void world_t::update_key_state(u16 key, u16 scan_code, u8 action)
+	{
+		if (key >= std::size(_key_states))
+			return;
+
+		key_state_t& state = _key_states[key];
+
+		if (action == static_cast<u8>(window_event_sub_type_e::press))
+		{
+			state.scan_code = scan_code;
+			state.pressed	= true;
+		}
+		else if (action == static_cast<u8>(window_event_sub_type_e::release))
+			state.pressed = false;
+	}
+
+	void world_t::tick_post(f32 dt)
+	{
+		ZoneScoped;
+
+		++_tick_count;
+
+		const f32 scaled_dt = dt * _time_scale;
+
+		_particle_simulation.tick(scaled_dt);
+		_canvas_controller.tick(dt);
+		_canvas_controller.dispatch_events();
+		world_util_t::sync_reflection_probes(*this, _tick_count);
+
+		if (_is_playing)
+			game_plugin_runtime_t::get().tick_post(*this, scaled_dt);
+	}
+
+	void world_t::update()
+	{
+		ZoneScoped;
+
+		world_util_t::sync_sprite_renderers(*this);
+		world_util_t::sync_aabbs(*this);
+
+		if (_is_playing)
+			game_plugin_runtime_t::get().update(*this);
+	}
+
+	bool world_t::refresh_main_camera(world_renderer_camera_t& out_view, const camera_override_t* request)
+	{
+		const entity_id_t previous_camera = _main_camera_entity;
+		const bool		  resolved		  = request != nullptr ? _camera_controller.resolve_view(*request, out_view) : _camera_controller.resolve_view(out_view);
+		_main_camera_entity				  = out_view.entity;
+
+		if (!resolved)
+			return false;
+
+		_animation_view = {.position = out_view.pos, .forward = out_view.rot.get_forward().normalized()};
+
+		if (previous_camera != _main_camera_entity)
+			_camera_cut = !out_view.blending;
+
+		if (_camera_cut && !out_view.blending)
+		{
+			out_view.prev_pos = out_view.pos;
+			out_view.prev_rot = out_view.rot;
+		}
+
+		return true;
+	}
+
+	entity_guid_t world_t::generate_guid() const
+	{
+		entity_guid_t guid = NULL_ENTITY_GUID;
+		do
+		{
+			guid = hashing_t::generate_guid64();
+		} while (guid == NULL_ENTITY_GUID || find_by_guid(guid) != NULL_ENTITY_ID);
+		return guid;
+	}
+
+	entity_id_t world_t::create_entity(const char* name, entity_guid_t guid)
+	{
+		entity_id_t id = NULL_ENTITY_ID;
+
+		if (!_entity_free_list.empty())
+		{
+			id = _entity_free_list.back();
+			_entity_free_list.pop_back();
+		}
+		else
+		{
+			BRC_ASSERT(_entity_head < ECS_MAX_ENTITIES);
+			id = _entity_head;
+			_entity_head++;
+		}
+
+		if (guid == NULL_ENTITY_GUID)
+			guid = generate_guid();
+
+		const bool inserted = _entities_by_guid.emplace(guid, id).second;
+		BRC_ASSERT(inserted);
+
+		_engine_components.alive_table->add(id);
+		_engine_components.hierarchy_table->add_or_get_as<component_hierarchy_t>(id);
+		_system_components.aabb_table->add_or_get_as<component_system_aabb_t>(id);
+
+		component_guid_t& guid_component = _engine_components.guid_table->add_or_get_as<component_guid_t>(id);
+		guid_component.guid				 = guid;
+
+		_engine_components.transform_table->add_or_get_as<component_transform_t>(id);
+		component_name_t& name_component = _engine_components.name_table->add_or_get_as<component_name_t>(id);
+
+		if (name == nullptr)
+			name_component.text[0] = '\0';
+		else
+		{
+			const size_t name_len  = std::strlen(name);
+			const size_t text_size = sizeof(name_component.text);
+			const size_t copy_len  = name_len < text_size ? name_len : text_size - 1;
+			BRC_MEMCPY((void*)name_component.text, name, copy_len);
+			name_component.text[copy_len] = '\0';
+		}
+
+		component_system_transform_t& system_transform = _system_components.transform_table->add_or_get_as<component_system_transform_t>(id);
+		system_transform.flags |= system_transform_flag_snap_interpolation;
+
+		return id;
+	}
+
+	void world_t::release_entity_runtime(entity_id_t id)
+	{
+		BRC_ASSERT(is_alive(id));
+
+		if (_main_camera_entity == id)
+			_main_camera_entity = NULL_ENTITY_ID;
+
+		_camera_controller.destroy_entity(id);
+		_sequence_controller.destroy_entity(id);
+		_particle_simulation.destroy_entity(id);
+
+		if (_physics_world.is_init())
+			_physics_world.destroy_entity(id);
+
+		_animation_processor.destroy_entity(id);
+		_audio_controller.destroy_entity(id);
+		_canvas_controller.destroy_entity(id);
+	}
+
+	void world_t::reset_prefab_root(entity_id_t id)
+	{
+		while (true)
+		{
+			const entity_id_t child = _engine_components.hierarchy_table->get_as_const<component_hierarchy_t>(id).first_child;
+
+			if (child == NULL_ENTITY_ID)
+				break;
+
+			destroy_entity_tree(child);
+		}
+
+		release_entity_runtime(id);
+		const auto& engine = _engine_components;
+
+		for (ecs_component_table_t& table : _component_tables)
+		{
+			if (&table == engine.alive_table || &table == engine.guid_table || &table == engine.name_table || &table == engine.hierarchy_table || &table == engine.transform_table || &table == engine.prefab_table)
+				continue;
+
+			if (&table != _system_components.transform_table && &table != _system_components.aabb_table)
+				table.remove(id);
+		}
+
+		_system_components.aabb_table->get_as<component_system_aabb_t>(id) = {};
+		mark_entity_teleported(id);
+	}
+
+	void world_t::destroy_entity(entity_id_t id)
+	{
+		release_entity_runtime(id);
+
+		component_hierarchy_t& hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(id);
+		BRC_ASSERT(hierarchy.first_child == NULL_ENTITY_ID);
+
+		detach(id, false);
+		_entities_by_guid.erase(get_entity_guid(id));
+
+		for (ecs_component_table_t& t : _component_tables)
+			t.remove(id);
+
+		_entity_free_list.push_back(id);
+	}
+
+	void world_t::destroy_entity_tree(entity_id_t id)
+	{
+		BRC_ASSERT(is_alive(id));
+
+		const component_hierarchy_t& hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(id);
+
+		for (entity_id_t child = hierarchy.first_child; child != NULL_ENTITY_ID;)
+		{
+			const component_hierarchy_t& child_hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(child);
+			const entity_id_t			 next_child		 = child_hierarchy.next_sibling;
+			destroy_entity_tree(child);
+			child = next_child;
+		}
+
+		destroy_entity(id);
+	}
+
+	void world_t::set_entity_name(entity_id_t id, const char* name)
+	{
+		BRC_ASSERT(is_alive(id));
+
+		component_name_t& name_component = _engine_components.name_table->get_as<component_name_t>(id);
+
+		if (name == nullptr)
+			name_component.text[0] = '\0';
+		else
+		{
+			const size_t name_len  = std::strlen(name);
+			const size_t text_size = sizeof(name_component.text);
+			const size_t copy_len  = name_len < text_size ? name_len : text_size - 1;
+			BRC_MEMCPY((void*)name_component.text, name, copy_len);
+			name_component.text[copy_len] = '\0';
+		}
+	}
+
+	void world_t::set_entity_enabled(entity_id_t id, bool enabled, bool recurse_children)
+	{
+		BRC_ASSERT(is_alive(id));
+
+		if (enabled)
+			_engine_components.disabled_table->remove(id);
+		else
+			_engine_components.disabled_table->add(id);
+
+		if (!recurse_children)
+			return;
+
+		const component_hierarchy_t& hierarchy = _engine_components.hierarchy_table->get_as_const<component_hierarchy_t>(id);
+
+		for (entity_id_t child = hierarchy.first_child; child != NULL_ENTITY_ID;)
+		{
+			const component_hierarchy_t& child_hierarchy = _engine_components.hierarchy_table->get_as_const<component_hierarchy_t>(child);
+			set_entity_enabled(child, enabled, true);
+			child = child_hierarchy.next_sibling;
+		}
+	}
+
+	entity_id_t world_t::get_entity_parent(entity_id_t id) const
+	{
+		BRC_ASSERT(is_alive(id));
+		const component_hierarchy_t& hierarchy = _engine_components.hierarchy_table->get_as_const<component_hierarchy_t>(id);
+		return hierarchy.parent;
+	}
+
+	entity_guid_t world_t::get_entity_guid(entity_id_t id) const
+	{
+		if (id == NULL_ENTITY_ID)
+			return NULL_ENTITY_GUID;
+
+		BRC_ASSERT(is_alive(id));
+		const component_guid_t& guid = _engine_components.guid_table->get_as_const<component_guid_t>(id);
+		return guid.guid;
+	}
+
+	entity_id_t world_t::find_by_guid(entity_guid_t guid) const
+	{
+		if (guid == NULL_ENTITY_GUID)
+			return NULL_ENTITY_ID;
+
+		const auto it = _entities_by_guid.find(guid);
+		return it == _entities_by_guid.end() ? NULL_ENTITY_ID : it->second;
+	}
+
+	entity_id_t world_t::find_by_name(const char* name) const
+	{
+		if (name == nullptr)
+			return NULL_ENTITY_ID;
+
+		const ecs_component_table_ref_t table_refs[] = {
+			_engine_components.alive_table->ref(),
+			_engine_components.name_table->ref(),
+		};
+
+		for (const ecs_query_row_t& row : ecs_t::inner_join({.data = table_refs, .size = std::size(table_refs)}))
+		{
+			if (std::strcmp(row.get<component_name_t>(1).text, name) == 0)
+				return row.id;
+		}
+
+		return NULL_ENTITY_ID;
+	}
+
+	entity_id_t world_t::find_by_tag(u32 tag_index) const
+	{
+		if (tag_index >= ENTITY_TAG_MAX)
+			return NULL_ENTITY_ID;
+
+		const ecs_component_table_t* tags_table = find_component_table<component_entity_tags_t>();
+		if (tags_table == nullptr)
+			return NULL_ENTITY_ID;
+
+		const ecs_component_table_ref_t table_refs[] = {
+			_engine_components.alive_table->ref(),
+			tags_table->ref(),
+		};
+		const u64 tag_bit = 1ull << tag_index;
+
+		for (const ecs_query_row_t& row : ecs_t::inner_join({.data = table_refs, .size = std::size(table_refs)}))
+		{
+			if ((row.get<component_entity_tags_t>(1).tags & tag_bit) != 0)
+				return row.id;
+		}
+
+		return NULL_ENTITY_ID;
+	}
+
+	entity_id_t world_t::find_by_component(sid_t type_id) const
+	{
+		const ecs_component_table_t* component_table = find_component_table(type_id);
+		if (component_table == nullptr)
+			return NULL_ENTITY_ID;
+
+		const ecs_component_table_ref_t table_refs[] = {
+			_engine_components.alive_table->ref(),
+			component_table->ref(),
+		};
+
+		for (const ecs_query_row_t& row : ecs_t::inner_join({.data = table_refs, .size = std::size(table_refs)}))
+			return row.id;
+
+		return NULL_ENTITY_ID;
+	}
+
+	void world_t::attach_to(entity_id_t id, entity_id_t parent, bool keep_world_transform)
+	{
+		BRC_ASSERT(id != parent);
+		BRC_ASSERT(is_alive(id));
+		BRC_ASSERT(is_alive(parent));
+
+		for (entity_id_t current = parent; current != NULL_ENTITY_ID;)
+		{
+			BRC_ASSERT(current != id);
+			const component_hierarchy_t& current_hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(current);
+			current										   = current_hierarchy.parent;
+		}
+
+		component_hierarchy_t& hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(id);
+
+		if (hierarchy.parent == parent)
+			return;
+
+		vec3f_t	 abs_pos	= vec3f_t::zero;
+		quat_t	 abs_rot	= quat_t::identity;
+		vec3f_t	 abs_scale	= vec3f_t::one;
+		mat4x3_t abs_matrix = mat4x3_t::identity;
+
+		if (keep_world_transform)
+			calculate_entity_abs_transform(id, abs_pos, abs_rot, abs_scale, abs_matrix);
+
+		detach(id, false);
+
+		component_hierarchy_t& parent_hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(parent);
+		component_hierarchy_t& child_hierarchy	= _engine_components.hierarchy_table->get_as<component_hierarchy_t>(id);
+
+		_animation_processor.invalidate_skeleton_bindings(id);
+		child_hierarchy.parent		 = parent;
+		child_hierarchy.prev_sibling = NULL_ENTITY_ID;
+		child_hierarchy.next_sibling = NULL_ENTITY_ID;
+
+		if (parent_hierarchy.first_child == NULL_ENTITY_ID)
+			parent_hierarchy.first_child = id;
+		else
+		{
+			entity_id_t last_child = parent_hierarchy.first_child;
+
+			while (true)
+			{
+				component_hierarchy_t& last_child_hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(last_child);
+
+				if (last_child_hierarchy.next_sibling == NULL_ENTITY_ID)
+				{
+					last_child_hierarchy.next_sibling = id;
+					child_hierarchy.prev_sibling	  = last_child;
+					break;
+				}
+
+				last_child = last_child_hierarchy.next_sibling;
+			}
+		}
+
+		if (keep_world_transform)
+		{
+			vec3f_t	 parent_abs_pos	   = vec3f_t::zero;
+			quat_t	 parent_abs_rot	   = quat_t::identity;
+			vec3f_t	 parent_abs_scale  = vec3f_t::one;
+			mat4x3_t parent_abs_matrix = mat4x3_t::identity;
+
+			calculate_entity_abs_transform(parent, parent_abs_pos, parent_abs_rot, parent_abs_scale, parent_abs_matrix);
+
+			component_transform_t& transform = _engine_components.transform_table->get_as<component_transform_t>(id);
+			transform.pos					 = abs_pos_to_local(abs_pos, parent_abs_matrix);
+			transform.rot					 = abs_rot_to_local(abs_rot, parent_abs_rot).normalized();
+			transform.scale					 = abs_scale_to_local(abs_scale, parent_abs_scale);
+		}
+	}
+
+	void world_t::detach(entity_id_t id, bool keep_world_transform)
+	{
+		BRC_ASSERT(is_alive(id));
+
+		component_hierarchy_t& hierarchy	= _engine_components.hierarchy_table->get_as<component_hierarchy_t>(id);
+		const entity_id_t	   parent		= hierarchy.parent;
+		const entity_id_t	   next_sibling = hierarchy.next_sibling;
+		const entity_id_t	   prev_sibling = hierarchy.prev_sibling;
+
+		if (parent != NULL_ENTITY_ID)
+		{
+			_animation_processor.invalidate_skeleton_bindings(id);
+
+			if (keep_world_transform)
+			{
+				vec3f_t	 abs_pos	= vec3f_t::zero;
+				quat_t	 abs_rot	= quat_t::identity;
+				vec3f_t	 abs_scale	= vec3f_t::one;
+				mat4x3_t abs_matrix = mat4x3_t::identity;
+
+				calculate_entity_abs_transform(id, abs_pos, abs_rot, abs_scale, abs_matrix);
+
+				component_transform_t& transform = _engine_components.transform_table->get_as<component_transform_t>(id);
+				transform.pos					 = abs_pos;
+				transform.rot					 = abs_rot;
+				transform.scale					 = abs_scale;
+			}
+
+			component_hierarchy_t& parent_hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(parent);
+
+			if (parent_hierarchy.first_child == id)
+				parent_hierarchy.first_child = next_sibling;
+		}
+
+		if (prev_sibling != NULL_ENTITY_ID)
+		{
+			component_hierarchy_t& prev_hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(prev_sibling);
+			prev_hierarchy.next_sibling			  = next_sibling;
+		}
+
+		if (next_sibling != NULL_ENTITY_ID)
+		{
+			component_hierarchy_t& next_hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(next_sibling);
+			next_hierarchy.prev_sibling			  = prev_sibling;
+		}
+
+		hierarchy.parent	   = NULL_ENTITY_ID;
+		hierarchy.next_sibling = NULL_ENTITY_ID;
+		hierarchy.prev_sibling = NULL_ENTITY_ID;
+
+		component_system_transform_t& system_transform = _system_components.transform_table->get_as<component_system_transform_t>(id);
+		system_transform.flags |= system_transform_flag_dirty;
+	}
+
+	void world_t::set_entity_pos_local(entity_id_t id, const vec3f_t& pos)
+	{
+		BRC_ASSERT(is_alive(id));
+
+		component_transform_t& transform = _engine_components.transform_table->get_as<component_transform_t>(id);
+		transform.pos					 = pos;
+
+		component_system_transform_t& system_transform = _system_components.transform_table->get_as<component_system_transform_t>(id);
+		system_transform.flags |= system_transform_flag_dirty;
+	}
+
+	void world_t::set_entity_rot_local(entity_id_t id, const quat_t& rot)
+	{
+		BRC_ASSERT(is_alive(id));
+
+		component_transform_t& transform = _engine_components.transform_table->get_as<component_transform_t>(id);
+		transform.rot					 = rot;
+
+		component_system_transform_t& system_transform = _system_components.transform_table->get_as<component_system_transform_t>(id);
+		system_transform.flags |= system_transform_flag_dirty;
+	}
+
+	void world_t::set_entity_scale_local(entity_id_t id, const vec3f_t& scale)
+	{
+		BRC_ASSERT(is_alive(id));
+
+		component_transform_t& transform = _engine_components.transform_table->get_as<component_transform_t>(id);
+		transform.scale					 = scale;
+
+		component_system_transform_t& system_transform = _system_components.transform_table->get_as<component_system_transform_t>(id);
+		system_transform.flags |= system_transform_flag_dirty;
+	}
+
+	void world_t::mark_entity_teleported(entity_id_t id)
+	{
+		BRC_ASSERT(is_alive(id));
+		set_entity_snap_interpolation_recursive(id);
+	}
+
+	const vec3f_t& world_t::get_entity_pos_local(entity_id_t id) const
+	{
+		BRC_ASSERT(is_alive(id));
+
+		const component_transform_t& transform = _engine_components.transform_table->get_as_const<component_transform_t>(id);
+		return transform.pos;
+	}
+
+	const quat_t& world_t::get_entity_rot_local(entity_id_t id) const
+	{
+		BRC_ASSERT(is_alive(id));
+
+		const component_transform_t& transform = _engine_components.transform_table->get_as_const<component_transform_t>(id);
+		return transform.rot;
+	}
+
+	const vec3f_t& world_t::get_entity_scale_local(entity_id_t id) const
+	{
+		BRC_ASSERT(is_alive(id));
+
+		const component_transform_t& transform = _engine_components.transform_table->get_as_const<component_transform_t>(id);
+		return transform.scale;
+	}
+
+	void world_t::calculate_entity_abs_transform(entity_id_t id, vec3f_t& out_pos, quat_t& out_rot, vec3f_t& out_scale, mat4x3_t& out_matrix) const
+	{
+		ZoneScoped;
+
+		BRC_ASSERT(is_alive(id));
+
+		out_matrix = mat4x3_t::identity;
+		out_rot	   = quat_t::identity;
+		out_scale  = vec3f_t::one;
+
+		for (entity_id_t current = id; current != NULL_ENTITY_ID;)
+		{
+			const component_transform_t& transform = _engine_components.transform_table->get_as_const<component_transform_t>(current);
+			const component_hierarchy_t& hierarchy = _engine_components.hierarchy_table->get_as_const<component_hierarchy_t>(current);
+
+			out_matrix = mat4x3_t::transform(transform.pos, transform.rot, transform.scale) * out_matrix;
+			out_rot	   = (transform.rot * out_rot).normalized();
+			out_scale  = transform.scale * out_scale;
+			current	   = hierarchy.parent;
+		}
+
+		out_pos = out_matrix.get_translation();
+	}
+
+	void world_t::calculate_entity_parent_abs_transform(entity_id_t id, vec3f_t& out_pos, quat_t& out_rot, vec3f_t& out_scale, mat4x3_t& out_matrix) const
+	{
+		ZoneScoped;
+
+		BRC_ASSERT(is_alive(id));
+
+		const component_hierarchy_t& hierarchy = _engine_components.hierarchy_table->get_as_const<component_hierarchy_t>(id);
+
+		if (hierarchy.parent == NULL_ENTITY_ID)
+		{
+			out_pos	   = vec3f_t::zero;
+			out_rot	   = quat_t::identity;
+			out_scale  = vec3f_t::one;
+			out_matrix = mat4x3_t::identity;
+
+			return;
+		}
+
+		calculate_entity_abs_transform(hierarchy.parent, out_pos, out_rot, out_scale, out_matrix);
+	}
+
+	mat4x3_t world_t::calculate_entity_abs_matrix(entity_id_t id) const
+	{
+		ZoneScoped;
+
+		BRC_ASSERT(is_alive(id));
+
+		mat4x3_t matrix = mat4x3_t::identity;
+
+		for (entity_id_t current = id; current != NULL_ENTITY_ID;)
+		{
+			const component_transform_t& transform = _engine_components.transform_table->get_as_const<component_transform_t>(current);
+			const component_hierarchy_t& hierarchy = _engine_components.hierarchy_table->get_as_const<component_hierarchy_t>(current);
+
+			matrix	= mat4x3_t::transform(transform.pos, transform.rot, transform.scale) * matrix;
+			current = hierarchy.parent;
+		}
+
+		return matrix;
+	}
+
+	mat4x3_t world_t::calculate_entity_parent_abs_matrix(entity_id_t id) const
+	{
+		ZoneScoped;
+
+		BRC_ASSERT(is_alive(id));
+
+		const component_hierarchy_t& hierarchy = _engine_components.hierarchy_table->get_as_const<component_hierarchy_t>(id);
+		return hierarchy.parent == NULL_ENTITY_ID ? mat4x3_t::identity : calculate_entity_abs_matrix(hierarchy.parent);
+	}
+
+	void world_t::update_world_transforms()
+	{
+		ZoneScoped;
+
+		const ecs_component_table_ref_t table_refs[] = {
+			_engine_components.transform_table->ref(),
+			_engine_components.hierarchy_table->ref(),
+			_system_components.transform_table->ref(),
+		};
+
+		for (const ecs_query_row_t& row : ecs_t::inner_join({.data = table_refs, .size = std::size(table_refs)}))
+		{
+			const component_hierarchy_t& hierarchy = row.get<component_hierarchy_t>(1);
+
+			if (hierarchy.parent != NULL_ENTITY_ID)
+				continue;
+
+			update_entity_transform(row.id, hierarchy, quat_t::identity, vec3f_t::one, mat4x3_t::identity, false);
+		}
+	}
+
+	void world_t::update_world_transforms_for_tick()
+	{
+		ZoneScoped;
+
+		_camera_cut = false;
+
+		const ecs_component_table_ref_t table_refs[] = {
+			_engine_components.transform_table->ref(),
+			_engine_components.hierarchy_table->ref(),
+			_system_components.transform_table->ref(),
+		};
+
+		for (const ecs_query_row_t& row : ecs_t::inner_join({.data = table_refs, .size = std::size(table_refs)}))
+		{
+			const component_hierarchy_t& hierarchy = row.get<component_hierarchy_t>(1);
+
+			if (hierarchy.parent != NULL_ENTITY_ID)
+				continue;
+
+			update_entity_transform_for_tick(row.id, hierarchy, quat_t::identity, vec3f_t::one, mat4x3_t::identity, false);
+		}
+	}
+
+	void world_t::update_world_transforms_from_physics()
+	{
+		ZoneScoped;
+
+		const ecs_component_table_ref_t table_refs[] = {
+			_engine_components.transform_table->ref(),
+			_engine_components.hierarchy_table->ref(),
+			_system_components.transform_table->ref(),
+		};
+
+		for (const ecs_query_row_t& row : ecs_t::inner_join({.data = table_refs, .size = std::size(table_refs)}))
+		{
+			const component_hierarchy_t& hierarchy = row.get<component_hierarchy_t>(1);
+
+			if (hierarchy.parent != NULL_ENTITY_ID)
+				continue;
+
+			update_entity_transform_from_physics(row.id, hierarchy, quat_t::identity, vec3f_t::one, mat4x3_t::identity, false);
+		}
+	}
+
+	void world_t::update_entity_transform(entity_id_t id, const component_hierarchy_t& own_hierarchy, const quat_t& parent_abs_rot, const vec3f_t& parent_abs_scale, const mat4x3_t& parent_abs_mat, bool parent_dirty)
+	{
+		component_system_transform_t& system_transform = _system_components.transform_table->get_as<component_system_transform_t>(id);
+		const bool					  dirty			   = parent_dirty || (system_transform.flags & system_transform_flag_dirty) != 0;
+
+		if (dirty)
+		{
+			const component_transform_t& transform = _engine_components.transform_table->get_as<component_transform_t>(id);
+
+			system_transform.abs_rot   = (parent_abs_rot * transform.rot).normalized();
+			system_transform.abs_scale = parent_abs_scale * transform.scale;
+			system_transform.abs_mat   = parent_abs_mat * mat4x3_t::transform(transform.pos, transform.rot, transform.scale);
+			system_transform.abs_pos   = system_transform.abs_mat.get_translation();
+
+			system_transform.flags &= ~system_transform_flag_dirty;
+			system_transform.flags |= system_transform_flag_physics_pose_pending;
+		}
+
+		if ((system_transform.flags & system_transform_flag_snap_interpolation) != 0)
+		{
+			system_transform.prev_abs_mat	= system_transform.abs_mat;
+			system_transform.prev_abs_rot	= system_transform.abs_rot;
+			system_transform.prev_abs_pos	= system_transform.abs_pos;
+			system_transform.prev_abs_scale = system_transform.abs_scale;
+
+			system_transform.flags &= ~system_transform_flag_snap_interpolation;
+		}
+
+		for (entity_id_t child = own_hierarchy.first_child; child != NULL_ENTITY_ID;)
+		{
+			const component_hierarchy_t& child_hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(child);
+			update_entity_transform(child, child_hierarchy, system_transform.abs_rot, system_transform.abs_scale, system_transform.abs_mat, dirty);
+			child = child_hierarchy.next_sibling;
+		}
+	}
+
+	void world_t::update_entity_transform_for_tick(entity_id_t id, const component_hierarchy_t& own_hierarchy, const quat_t& parent_abs_rot, const vec3f_t& parent_abs_scale, const mat4x3_t& parent_abs_mat, bool parent_dirty)
+	{
+		component_system_transform_t& system_transform = _system_components.transform_table->get_as<component_system_transform_t>(id);
+		const bool					  dirty			   = parent_dirty || (system_transform.flags & system_transform_flag_dirty) != 0;
+
+		system_transform.prev_abs_mat	= system_transform.abs_mat;
+		system_transform.prev_abs_rot	= system_transform.abs_rot;
+		system_transform.prev_abs_pos	= system_transform.abs_pos;
+		system_transform.prev_abs_scale = system_transform.abs_scale;
+
+		if (dirty)
+		{
+			const component_transform_t& transform = _engine_components.transform_table->get_as<component_transform_t>(id);
+
+			system_transform.abs_rot   = (parent_abs_rot * transform.rot).normalized();
+			system_transform.abs_scale = parent_abs_scale * transform.scale;
+			system_transform.abs_mat   = parent_abs_mat * mat4x3_t::transform(transform.pos, transform.rot, transform.scale);
+			system_transform.abs_pos   = system_transform.abs_mat.get_translation();
+
+			system_transform.flags &= ~system_transform_flag_dirty;
+			system_transform.flags |= system_transform_flag_physics_pose_pending;
+		}
+
+		if ((system_transform.flags & system_transform_flag_snap_interpolation) != 0)
+		{
+			system_transform.prev_abs_mat	= system_transform.abs_mat;
+			system_transform.prev_abs_rot	= system_transform.abs_rot;
+			system_transform.prev_abs_pos	= system_transform.abs_pos;
+			system_transform.prev_abs_scale = system_transform.abs_scale;
+
+			system_transform.flags &= ~system_transform_flag_snap_interpolation;
+		}
+
+		for (entity_id_t child = own_hierarchy.first_child; child != NULL_ENTITY_ID;)
+		{
+			const component_hierarchy_t& child_hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(child);
+			update_entity_transform_for_tick(child, child_hierarchy, system_transform.abs_rot, system_transform.abs_scale, system_transform.abs_mat, dirty);
+			child = child_hierarchy.next_sibling;
+		}
+	}
+
+	void world_t::update_entity_transform_from_physics(entity_id_t id, const component_hierarchy_t& own_hierarchy, const quat_t& parent_abs_rot, const vec3f_t& parent_abs_scale, const mat4x3_t& parent_abs_mat, bool parent_dirty)
+	{
+		component_system_transform_t& system_transform = _system_components.transform_table->get_as<component_system_transform_t>(id);
+		const bool					  dirty			   = parent_dirty || (system_transform.flags & system_transform_flag_dirty) != 0;
+
+		if (dirty)
+		{
+			const component_transform_t& transform = _engine_components.transform_table->get_as<component_transform_t>(id);
+
+			system_transform.abs_rot   = (parent_abs_rot * transform.rot).normalized();
+			system_transform.abs_scale = parent_abs_scale * transform.scale;
+			system_transform.abs_mat   = parent_abs_mat * mat4x3_t::transform(transform.pos, transform.rot, transform.scale);
+			system_transform.abs_pos   = system_transform.abs_mat.get_translation();
+
+			system_transform.flags &= ~system_transform_flag_dirty;
+		}
+
+		if ((system_transform.flags & system_transform_flag_snap_interpolation) != 0)
+		{
+			system_transform.prev_abs_mat	= system_transform.abs_mat;
+			system_transform.prev_abs_rot	= system_transform.abs_rot;
+			system_transform.prev_abs_pos	= system_transform.abs_pos;
+			system_transform.prev_abs_scale = system_transform.abs_scale;
+
+			system_transform.flags &= ~system_transform_flag_snap_interpolation;
+		}
+
+		for (entity_id_t child = own_hierarchy.first_child; child != NULL_ENTITY_ID;)
+		{
+			const component_hierarchy_t& child_hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(child);
+			update_entity_transform_from_physics(child, child_hierarchy, system_transform.abs_rot, system_transform.abs_scale, system_transform.abs_mat, dirty);
+			child = child_hierarchy.next_sibling;
+		}
+	}
+
+	void world_t::set_entity_snap_interpolation_recursive(entity_id_t id)
+	{
+		component_system_transform_t& system_transform = _system_components.transform_table->get_as<component_system_transform_t>(id);
+		system_transform.flags |= system_transform_flag_snap_interpolation;
+
+		const component_hierarchy_t& hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(id);
+
+		for (entity_id_t child = hierarchy.first_child; child != NULL_ENTITY_ID;)
+		{
+			const component_hierarchy_t& child_hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(child);
+			set_entity_snap_interpolation_recursive(child);
+			child = child_hierarchy.next_sibling;
+		}
+	}
+
+	ecs_component_table_t& world_t::add_component_table(const ecs_component_type_desc_t& desc)
+	{
+		BRC_ASSERT(find_component_table(desc.type_id) == nullptr);
+		BRC_ASSERT(!is_component_query_active());
+
+		ecs_component_table_t& table = _component_tables.emplace_back();
+		table.init(desc);
+		return table;
+	}
+
+	void world_t::refresh_component_table_cache()
+	{
+		++_component_table_revision;
+
+		_engine_components.hierarchy_table = &get_component_table(type_id_t<component_hierarchy_t>::value);
+		_engine_components.guid_table	   = &get_component_table(type_id_t<component_guid_t>::value);
+		_engine_components.transform_table = &get_component_table(type_id_t<component_transform_t>::value);
+		_engine_components.name_table	   = &get_component_table(type_id_t<component_name_t>::value);
+		_engine_components.alive_table	   = &get_component_table(type_id_t<component_alive_t>::value);
+		_engine_components.disabled_table  = &get_component_table(type_id_t<component_disabled_t>::value);
+		_engine_components.prefab_table	   = &get_component_table(type_id_t<component_prefab_reference_t>::value);
+		_system_components.transform_table = &get_component_table(type_id_t<component_system_transform_t>::value);
+		_system_components.aabb_table	   = &get_component_table(type_id_t<component_system_aabb_t>::value);
+
+		_resource_fields.resize(0);
+		_resource_tables.resize(0);
+		const reflection_registry_t& registry = reflection_registry_t::get();
+
+		// flatten object fields and retain nested ranges only for containers
+		const auto collect = [&](const auto& self, const reflected_type_t& type, u32 offset) -> void {
+			for (u32 i = type.fields.start; i < type.fields.end; ++i)
+			{
+				const reflected_field_t& field		  = *registry.get_field(i);
+				const u32				 field_offset = offset + static_cast<u32>(field.offset);
+				const bool				 container	  = field.value_type == reflected_value_type_e::container;
+				const auto				 value		  = container ? field.container_ops.element_value_type : field.value_type;
+				const sid_t				 subtype	  = container ? field.container_ops.element_sub_type_id : field.sub_type_id;
+				const u32				 index		  = static_cast<u32>(_resource_fields.size());
+
+				if (value == reflected_value_type_e::u64)
+				{
+					const resource_type_e resource = resource_type_from_reflection_sub_type_id(subtype);
+
+					if (resource != resource_type_e::invalid)
+						_resource_fields.push_back({.offset = field_offset, .container = container ? i : UINT32_MAX, .end = index + 1, .type = resource});
+				}
+				else if (value == reflected_value_type_e::object)
+				{
+					const reflected_type_t& nested = *registry.find_type(subtype);
+
+					if (!container)
+					{
+						self(self, nested, field_offset);
+						continue;
+					}
+
+					_resource_fields.push_back({.offset = field_offset, .container = i});
+					self(self, nested, 0);
+
+					if (_resource_fields.size() == index + 1)
+						_resource_fields.pop_back();
+					else
+						_resource_fields[index].end = static_cast<u32>(_resource_fields.size());
+				}
+			}
+		};
+
+		for (ecs_component_table_t& table : _component_tables)
+		{
+			const reflected_type_t* type = registry.find_type(table.get_type_id());
+
+			if (type == nullptr || type->flags.is_set(reflected_type_flag_system_component))
+				continue;
+
+			const u32 start = static_cast<u32>(_resource_fields.size());
+			collect(collect, *type, 0);
+			const u32 end = static_cast<u32>(_resource_fields.size());
+
+			if (start != end)
+				_resource_tables.push_back({.table = &table, .start = start, .end = end});
+		}
+	}
+
+	const ecs_component_table_t* world_t::find_component_table(sid_t type_id) const
+	{
+		for (const ecs_component_table_t& table : _component_tables)
+		{
+			if (table.get_type_desc().type_id == type_id)
+				return &table;
+		}
+
+		return nullptr;
+	}
+
+	ecs_component_table_t* world_t::find_component_table(sid_t type_id)
+	{
+		for (ecs_component_table_t& table : _component_tables)
+		{
+			if (table.get_type_desc().type_id == type_id)
+				return &table;
+		}
+
+		return nullptr;
+	}
+
+	const ecs_component_table_t& world_t::get_component_table(sid_t type_id) const
+	{
+		for (const ecs_component_table_t& table : _component_tables)
+		{
+			if (table.get_type_desc().type_id == type_id)
+				return table;
+		}
+
+		BRC_ASSERT(false);
+		return _component_tables[0];
+	}
+
+	ecs_component_table_t& world_t::get_component_table(sid_t type_id)
+	{
+		for (ecs_component_table_t& table : _component_tables)
+		{
+			if (table.get_type_desc().type_id == type_id)
+				return table;
+		}
+
+		BRC_ASSERT(false);
+		return _component_tables[0];
+	}
+
+	const vector_t<ecs_component_table_t>& world_t::get_component_tables() const
+	{
+		return _component_tables;
+	}
+
+	const char* world_t::get_entity_name(entity_id_t id) const
+	{
+		BRC_ASSERT(is_alive(id));
+
+		const component_name_t& name = _engine_components.name_table->get_as_const<component_name_t>(id);
+		return name.text;
+	}
+}

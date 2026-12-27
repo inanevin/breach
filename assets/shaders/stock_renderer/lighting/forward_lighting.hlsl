@@ -1,37 +1,37 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
 
-#ifndef SFG_FORWARD_LIGHTING_HLSL
-#define SFG_FORWARD_LIGHTING_HLSL
+#ifndef BRC_FORWARD_LIGHTING_HLSL
+#define BRC_FORWARD_LIGHTING_HLSL
 
 #include "stock_renderer/definitions/definitions.hlsl"
 #include "stock_renderer/lighting/light.hlsl"
 #include "stock_renderer/lighting/clustered_lighting.hlsl"
 #include "stock_renderer/lighting/fog.hlsl"
 
-float3 sfg_evaluate_forward_lit(
-	sfg_gpu_scene scene,
-	sfg_gpu_view view_data,
-	sfg_gpu_view main_view_data,
+float3 brc_evaluate_forward_lit(
+	brc_gpu_scene scene,
+	brc_gpu_view view_data,
+	brc_gpu_view main_view_data,
 	float2 screen_pos,
 	float3 world_pos,
 	float3 world_normal,
@@ -42,15 +42,15 @@ float3 sfg_evaluate_forward_lit(
 	float3 emissive,
 	bool apply_fog = true)
 {
-	StructuredBuffer<sfg_gpu_light> light_buffer = sfg_get_ssbo<sfg_gpu_light>(scene.lights_buffer);
-	StructuredBuffer<sfg_gpu_shadow_view> shadow_buffer = sfg_get_ssbo<sfg_gpu_shadow_view>(scene.shadow_views_buffer);
-	StructuredBuffer<sfg_gpu_reflection_probe> reflection_probe_buffer = sfg_get_ssbo<sfg_gpu_reflection_probe>(scene.reflection_probes_buffer);
-	StructuredBuffer<sfg_gpu_light_cluster> cluster_buffer = sfg_get_ssbo<sfg_gpu_light_cluster>(scene.cluster_buffer);
-	StructuredBuffer<uint> cluster_light_indices = sfg_get_ssbo<uint>(scene.cluster_light_indices_buffer);
+	StructuredBuffer<brc_gpu_light> light_buffer = brc_get_ssbo<brc_gpu_light>(scene.lights_buffer);
+	StructuredBuffer<brc_gpu_shadow_view> shadow_buffer = brc_get_ssbo<brc_gpu_shadow_view>(scene.shadow_views_buffer);
+	StructuredBuffer<brc_gpu_reflection_probe> reflection_probe_buffer = brc_get_ssbo<brc_gpu_reflection_probe>(scene.reflection_probes_buffer);
+	StructuredBuffer<brc_gpu_light_cluster> cluster_buffer = brc_get_ssbo<brc_gpu_light_cluster>(scene.cluster_buffer);
+	StructuredBuffer<uint> cluster_light_indices = brc_get_ssbo<uint>(scene.cluster_light_indices_buffer);
 
 	float view_depth = abs(mul(view_data.view, float4(world_pos, 1.0)).z);
-	uint cluster_index = view_data.cluster_buffer_offset + sfg_get_light_cluster_index((uint2)screen_pos, view_depth, view_data.cluster_dims, view_data.cluster_depth);
-	sfg_gpu_light_cluster cluster = cluster_buffer[cluster_index];
+	uint cluster_index = view_data.cluster_buffer_offset + brc_get_light_cluster_index((uint2)screen_pos, view_depth, view_data.cluster_dims, view_data.cluster_depth);
+	brc_gpu_light_cluster cluster = cluster_buffer[cluster_index];
 
 	surface_lighting_data surface;
 	surface.world_pos = world_pos;
@@ -74,11 +74,11 @@ float3 sfg_evaluate_forward_lit(
 		cluster_light_indices,
 		cluster.light_offset,
 		cluster.light_count,
-		sfg_smp_shadow,
-		sfg_smp_shadow_cube,
-		sfg_smp_linear).color;
+		brc_smp_shadow,
+		brc_smp_shadow_cube,
+		brc_smp_linear).color;
 
-	if ((view_data.flags & SFG_VIEW_FLAG_SAMPLE_REFLECTIONS) != 0)
+	if ((view_data.flags & BRC_VIEW_FLAG_SAMPLE_REFLECTIONS) != 0)
 	{
 		lighting += evaluate_reflection_probe_lighting(
 			surface,
@@ -87,13 +87,13 @@ float3 sfg_evaluate_forward_lit(
 			scene.brdf_lut_texture,
 			0.0.xx,
 			false,
-			sfg_smp_linear).color;
+			brc_smp_linear).color;
 	}
 
 	float3 final_color = lighting + emissive;
 
-	if (apply_fog && (view_data.flags & SFG_VIEW_FLAG_SAMPLE_FOG) != 0)
-		final_color = sfg_apply_fog(final_color, world_pos, view_data.camera_pos.xyz, scene.fog);
+	if (apply_fog && (view_data.flags & BRC_VIEW_FLAG_SAMPLE_FOG) != 0)
+		final_color = brc_apply_fog(final_color, world_pos, view_data.camera_pos.xyz, scene.fog);
 
 	return final_color;
 }

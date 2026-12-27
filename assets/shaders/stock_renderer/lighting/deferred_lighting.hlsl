@@ -1,21 +1,21 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
@@ -36,7 +36,7 @@ struct vs_output
 struct ps_output
 {
 	float4 color : SV_TARGET0;
-#ifdef SFG_GI_FEEDBACK
+#ifdef BRC_GI_FEEDBACK
 	float4 feedback : SV_TARGET1;
 #endif
 };
@@ -63,22 +63,22 @@ ps_output PSMain(vs_output input)
 	ps_output output = (ps_output)0;
 	output.color.a = 1.0;
 
-	const sfg_gpu_scene scene = sfg_get_cbv<sfg_gpu_scene>(SFG_SCENE_CBV);
-	StructuredBuffer<sfg_gpu_view> views = sfg_get_ssbo<sfg_gpu_view>(scene.views_buffer);
-	const sfg_gpu_view view_data = views[SFG_VIEW_INDEX];
-	const sfg_gpu_view main_view_data = views[scene.main_view_index];
+	const brc_gpu_scene scene = brc_get_cbv<brc_gpu_scene>(BRC_SCENE_CBV);
+	StructuredBuffer<brc_gpu_view> views = brc_get_ssbo<brc_gpu_view>(scene.views_buffer);
+	const brc_gpu_view view_data = views[BRC_VIEW_INDEX];
+	const brc_gpu_view main_view_data = views[scene.main_view_index];
 
-	Texture2D tex_gbuffer_color = sfg_get_texture<Texture2D>(scene.gbuffer_albedo_texture);
-	Texture2D tex_gbuffer_normal = sfg_get_texture<Texture2D>(scene.gbuffer_normal_texture);
-	Texture2D tex_gbuffer_orm = sfg_get_texture<Texture2D>(scene.gbuffer_orm_texture);
-	Texture2D tex_gbuffer_emissive = sfg_get_texture<Texture2D>(scene.gbuffer_emissive_texture);
-	Texture2D tex_gbuffer_depth = sfg_get_texture<Texture2D>(view_data.depth_texture_index);
-	Texture2D tex_ao = sfg_get_texture<Texture2D>(scene.ambient_occlusion_texture);
-	StructuredBuffer<sfg_gpu_light> light_buffer = sfg_get_ssbo<sfg_gpu_light>(scene.lights_buffer);
-	StructuredBuffer<sfg_gpu_shadow_view> shadow_buffer = sfg_get_ssbo<sfg_gpu_shadow_view>(scene.shadow_views_buffer);
-	StructuredBuffer<sfg_gpu_reflection_probe> reflection_probe_buffer = sfg_get_ssbo<sfg_gpu_reflection_probe>(scene.reflection_probes_buffer);
-	StructuredBuffer<sfg_gpu_light_cluster> cluster_buffer = sfg_get_ssbo<sfg_gpu_light_cluster>(scene.cluster_buffer);
-	StructuredBuffer<uint> cluster_light_indices = sfg_get_ssbo<uint>(scene.cluster_light_indices_buffer);
+	Texture2D tex_gbuffer_color = brc_get_texture<Texture2D>(scene.gbuffer_albedo_texture);
+	Texture2D tex_gbuffer_normal = brc_get_texture<Texture2D>(scene.gbuffer_normal_texture);
+	Texture2D tex_gbuffer_orm = brc_get_texture<Texture2D>(scene.gbuffer_orm_texture);
+	Texture2D tex_gbuffer_emissive = brc_get_texture<Texture2D>(scene.gbuffer_emissive_texture);
+	Texture2D tex_gbuffer_depth = brc_get_texture<Texture2D>(view_data.depth_texture_index);
+	Texture2D tex_ao = brc_get_texture<Texture2D>(scene.ambient_occlusion_texture);
+	StructuredBuffer<brc_gpu_light> light_buffer = brc_get_ssbo<brc_gpu_light>(scene.lights_buffer);
+	StructuredBuffer<brc_gpu_shadow_view> shadow_buffer = brc_get_ssbo<brc_gpu_shadow_view>(scene.shadow_views_buffer);
+	StructuredBuffer<brc_gpu_reflection_probe> reflection_probe_buffer = brc_get_ssbo<brc_gpu_reflection_probe>(scene.reflection_probes_buffer);
+	StructuredBuffer<brc_gpu_light_cluster> cluster_buffer = brc_get_ssbo<brc_gpu_light_cluster>(scene.cluster_buffer);
+	StructuredBuffer<uint> cluster_light_indices = brc_get_ssbo<uint>(scene.cluster_light_indices_buffer);
 
 	const int2 pixel = int2(input.pos.xy);
 	const float device_depth = tex_gbuffer_depth.Load(int3(pixel, 0)).r;
@@ -87,8 +87,8 @@ ps_output PSMain(vs_output input)
 
 	const float3 world_pos = reconstruct_world_position(input.uv, device_depth, view_data.inv_view_proj);
 	const float view_depth = abs(mul(view_data.view, float4(world_pos, 1.0)).z);
-	const uint cluster_index = view_data.cluster_buffer_offset + sfg_get_light_cluster_index((uint2)pixel, view_depth, view_data.cluster_dims, view_data.cluster_depth);
-	const sfg_gpu_light_cluster cluster = cluster_buffer[cluster_index];
+	const uint cluster_index = view_data.cluster_buffer_offset + brc_get_light_cluster_index((uint2)pixel, view_depth, view_data.cluster_dims, view_data.cluster_depth);
+	const brc_gpu_light_cluster cluster = cluster_buffer[cluster_index];
 
 	const float4 orm = tex_gbuffer_orm.Load(int3(pixel, 0));
 	const float3 emissive = tex_gbuffer_emissive.Load(int3(pixel, 0)).xyz;
@@ -96,11 +96,11 @@ ps_output PSMain(vs_output input)
 	{
 		float3 unlit_color = tex_gbuffer_color.Load(int3(pixel, 0)).rgb + emissive;
 
-		if ((view_data.flags & SFG_VIEW_FLAG_SAMPLE_FOG) != 0)
-			unlit_color = sfg_apply_fog(unlit_color, world_pos, view_data.camera_pos.xyz, scene.fog);
+		if ((view_data.flags & BRC_VIEW_FLAG_SAMPLE_FOG) != 0)
+			unlit_color = brc_apply_fog(unlit_color, world_pos, view_data.camera_pos.xyz, scene.fog);
 
 		output.color.rgb = unlit_color;
-#ifdef SFG_GI_FEEDBACK
+#ifdef BRC_GI_FEEDBACK
 		output.feedback = float4(0.0, 0.0, 0.0, 1.0);
 #endif
 	}
@@ -109,7 +109,7 @@ ps_output PSMain(vs_output input)
 		const float3 V = normalize(view_data.camera_pos.xyz - world_pos);
 		const float3 albedo = tex_gbuffer_color.Load(int3(pixel, 0)).xyz;
 		const float4 normal = tex_gbuffer_normal.Load(int3(pixel, 0));
-		const float ao = saturate(orm.r) * tex_ao.SampleLevel(sfg_smp_nearest, input.uv, 0).r;
+		const float ao = saturate(orm.r) * tex_ao.SampleLevel(brc_smp_nearest, input.uv, 0).r;
 		const float roughness = saturate(orm.g);
 		const float metallic = saturate(orm.b);
 		const float3 N = oct_decode(normal.xy);
@@ -136,24 +136,24 @@ ps_output PSMain(vs_output input)
 			cluster_light_indices,
 			cluster.light_offset,
 			cluster.light_count,
-			sfg_smp_shadow,
-			sfg_smp_shadow_cube,
-			sfg_smp_linear);
+			brc_smp_shadow,
+			brc_smp_shadow_cube,
+			brc_smp_linear);
 		lighting += direct_lighting.color;
 
 		float2 environment_brdf = 0.0.xx;
-#ifdef SFG_GI_FEEDBACK
-		environment_brdf = sample_environment_brdf(surface, scene.brdf_lut_texture, sfg_smp_linear);
+#ifdef BRC_GI_FEEDBACK
+		environment_brdf = sample_environment_brdf(surface, scene.brdf_lut_texture, brc_smp_linear);
 		const bool has_environment_brdf = true;
 #else
 		const bool has_environment_brdf = false;
 #endif
 
-#ifdef SFG_GI_FEEDBACK
+#ifdef BRC_GI_FEEDBACK
 		float3 feedback = scene.deferred_lighting.gi_ambient_color.rgb * albedo * ao + direct_lighting.diffuse + emissive;
 		{
-			Texture2D<float4> gi_diffuse = sfg_get_texture<Texture2D<float4> >(scene.gi_diffuse_texture);
-			Texture2D<float4> gi_specular = sfg_get_texture<Texture2D<float4> >(scene.gi_specular_texture);
+			Texture2D<float4> gi_diffuse = brc_get_texture<Texture2D<float4> >(scene.gi_diffuse_texture);
+			Texture2D<float4> gi_specular = brc_get_texture<Texture2D<float4> >(scene.gi_specular_texture);
 			const float3 f0 = lerp(float3(0.04, 0.04, 0.04), albedo, metallic);
 			const float n_dot_v = saturate(dot(N, V));
 			const float3 fresnel = fresnel_schlick_roughness(n_dot_v, f0, roughness);
@@ -168,7 +168,7 @@ ps_output PSMain(vs_output input)
 		}
 #endif
 
-		if ((view_data.flags & SFG_VIEW_FLAG_SAMPLE_REFLECTIONS) != 0)
+		if ((view_data.flags & BRC_VIEW_FLAG_SAMPLE_REFLECTIONS) != 0)
 		{
 			const lighting_result probe_lighting = evaluate_reflection_probe_lighting(
 				surface,
@@ -177,32 +177,32 @@ ps_output PSMain(vs_output input)
 				scene.brdf_lut_texture,
 				environment_brdf,
 				has_environment_brdf,
-				sfg_smp_linear);
+				brc_smp_linear);
 			lighting += probe_lighting.color;
-#ifdef SFG_GI_FEEDBACK
+#ifdef BRC_GI_FEEDBACK
 			feedback += probe_lighting.diffuse * scene.deferred_lighting.gi_probe_contribution;
 #endif
 		}
 
 		float3 final_color = lighting + emissive;
 
-		if ((view_data.flags & SFG_VIEW_FLAG_SAMPLE_FOG) != 0)
-			final_color = sfg_apply_fog(final_color, world_pos, view_data.camera_pos.xyz, scene.fog);
+		if ((view_data.flags & BRC_VIEW_FLAG_SAMPLE_FOG) != 0)
+			final_color = brc_apply_fog(final_color, world_pos, view_data.camera_pos.xyz, scene.fog);
 
 		output.color.rgb = final_color;
-#ifdef SFG_GI_FEEDBACK
+#ifdef BRC_GI_FEEDBACK
 		output.feedback = float4(feedback, 1.0);
 #endif
 	}
 
 	switch (scene.deferred_lighting.debug_view)
 	{
-	case SFG_DEBUG_VIEW_GI_DIFFUSE:
-	case SFG_DEBUG_VIEW_GI_SPECULAR:
-#ifdef SFG_GI_FEEDBACK
+	case BRC_DEBUG_VIEW_GI_DIFFUSE:
+	case BRC_DEBUG_VIEW_GI_SPECULAR:
+#ifdef BRC_GI_FEEDBACK
 	{
-		const uint gi_index = scene.deferred_lighting.debug_view == SFG_DEBUG_VIEW_GI_DIFFUSE ? scene.gi_diffuse_texture : scene.gi_specular_texture;
-		Texture2D<float4> gi_texture = sfg_get_texture<Texture2D<float4> >(gi_index);
+		const uint gi_index = scene.deferred_lighting.debug_view == BRC_DEBUG_VIEW_GI_DIFFUSE ? scene.gi_diffuse_texture : scene.gi_specular_texture;
+		Texture2D<float4> gi_texture = brc_get_texture<Texture2D<float4> >(gi_index);
 		output.color.rgb = gi_texture.Load(int3(pixel, 0)).rgb;
 		break;
 	}
@@ -210,37 +210,37 @@ ps_output PSMain(vs_output input)
 		output.color.rgb = 0.0;
 		break;
 #endif
-	case SFG_DEBUG_VIEW_CLUSTER_HEATMAP:
-		output.color.rgb = sfg_get_light_cluster_heatmap(cluster.light_count, cluster.overflow);
+	case BRC_DEBUG_VIEW_CLUSTER_HEATMAP:
+		output.color.rgb = brc_get_light_cluster_heatmap(cluster.light_count, cluster.overflow);
 		break;
-	case SFG_DEBUG_VIEW_ALBEDO:
+	case BRC_DEBUG_VIEW_ALBEDO:
 		output.color.rgb = tex_gbuffer_color.Load(int3(pixel, 0)).rgb;
 		break;
-	case SFG_DEBUG_VIEW_ORM:
+	case BRC_DEBUG_VIEW_ORM:
 		output.color.rgb = orm.rgb;
 		break;
-	case SFG_DEBUG_VIEW_OCCLUSION:
-		output.color.rgb = (saturate(orm.r) * tex_ao.SampleLevel(sfg_smp_nearest, input.uv, 0).r).xxx;
+	case BRC_DEBUG_VIEW_OCCLUSION:
+		output.color.rgb = (saturate(orm.r) * tex_ao.SampleLevel(brc_smp_nearest, input.uv, 0).r).xxx;
 		break;
-	case SFG_DEBUG_VIEW_ROUGHNESS:
+	case BRC_DEBUG_VIEW_ROUGHNESS:
 		output.color.rgb = saturate(orm.g).xxx;
 		break;
-	case SFG_DEBUG_VIEW_METALLIC:
+	case BRC_DEBUG_VIEW_METALLIC:
 		output.color.rgb = saturate(orm.b).xxx;
 		break;
-	case SFG_DEBUG_VIEW_DEPTH:
+	case BRC_DEBUG_VIEW_DEPTH:
 		output.color.rgb = device_depth.xxx;
 		break;
-	case SFG_DEBUG_VIEW_NORMALS_WORLD:
+	case BRC_DEBUG_VIEW_NORMALS_WORLD:
 		output.color.rgb = oct_decode(tex_gbuffer_normal.Load(int3(pixel, 0)).xy) * 0.5 + 0.5;
 		break;
-	case SFG_DEBUG_VIEW_EMISSIVE:
+	case BRC_DEBUG_VIEW_EMISSIVE:
 		output.color.rgb = emissive;
 		break;
-	case SFG_DEBUG_VIEW_MOTION_VECTORS:
-#ifdef SFG_GI_FEEDBACK
+	case BRC_DEBUG_VIEW_MOTION_VECTORS:
+#ifdef BRC_GI_FEEDBACK
 	{
-		Texture2D<float2> motion_texture = sfg_get_texture<Texture2D<float2> >(scene.gi_motion_texture);
+		Texture2D<float2> motion_texture = brc_get_texture<Texture2D<float2> >(scene.gi_motion_texture);
 		const float2 motion_pixels = motion_texture.Load(int3(pixel, 0)) * view_data.viewport_size;
 		output.color.rgb = float3(saturate(0.5 + motion_pixels / 32.0), 0.5);
 		break;

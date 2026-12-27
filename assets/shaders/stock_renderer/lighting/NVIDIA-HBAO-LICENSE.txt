@@ -1,6 +1,6 @@
 HBAO+ adaptations in ssao.hlsl, ssao_common.hlsl and ssao_blur.hlsl are based on NVIDIA HBAOPlus.
 Source: https://github.com/NVIDIAGameWorks/HBAOPlus
-Stakeforge-specific compute dispatch, bindless bindings, reversed-Z conversion and resource management are modifications.
+Breach-specific compute dispatch, bindless bindings, reversed-Z conversion and resource management are modifications.
 
 Nvidia Source Code License (1-Way Commercial)
 

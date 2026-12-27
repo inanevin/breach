@@ -1,21 +1,21 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
@@ -61,19 +61,19 @@ void accumulate_blur_sample(float2 sample_value, float radius, float slope, floa
 [numthreads(8, 8, 1)]
 void CSMain(uint3 dispatch_id : SV_DispatchThreadID)
 {
-	const sfg_gpu_scene scene = sfg_get_cbv<sfg_gpu_scene>(SFG_SCENE_CBV);
-	const sfg_gpu_ssao params = sfg_get_cbv<sfg_gpu_ssao>(scene.ssao_cbv);
+	const brc_gpu_scene scene = brc_get_cbv<brc_gpu_scene>(BRC_SCENE_CBV);
+	const brc_gpu_ssao params = brc_get_cbv<brc_gpu_ssao>(scene.ssao_cbv);
 	const uint2 pixel = dispatch_id.xy;
 	if (any(pixel >= params.full_size))
 		return;
 
-	Texture2D<float2> source = sfg_get_texture<Texture2D<float2> >(SFG_PASS0);
+	Texture2D<float2> source = brc_get_texture<Texture2D<float2> >(BRC_PASS0);
 	const float2 center = source.Load(int3(pixel, 0));
 	float ao_sum = center.x;
 	float weight_sum = 1.0f;
 	if (center.y != 0.0f)
 	{
-		const int2 axis = SFG_PASS2 == 0 ? int2(1, 0) : int2(0, 1);
+		const int2 axis = BRC_PASS2 == 0 ? int2(1, 0) : int2(0, 1);
 		const float2 uv = (float2(pixel) + 0.5f) * params.inv_full;
 		[unroll]
 		for (int side = -1; side <= 1; side += 2)
@@ -89,20 +89,20 @@ void CSMain(uint3 dispatch_id : SV_DispatchThreadID)
 			accumulate_blur_sample(next_sample, 2.0f, slope, center.y, params.blur_sharpness, ao_sum, weight_sum);
 
 			const float2 far_uv = uv + float2(direction) * (3.5f * params.inv_full);
-			const float2 far_sample = source.SampleLevel(sfg_smp_linear, far_uv, 0);
+			const float2 far_sample = source.SampleLevel(brc_smp_linear, far_uv, 0);
 			accumulate_blur_sample(far_sample, 3.0f, slope, center.y, params.blur_sharpness, ao_sum, weight_sum);
 		}
 	}
 
 	const float ao = ao_sum / weight_sum;
-	if (SFG_PASS2 == 0)
+	if (BRC_PASS2 == 0)
 	{
-		RWTexture2D<float2> output = sfg_get_texture<RWTexture2D<float2> >(SFG_PASS1);
+		RWTexture2D<float2> output = brc_get_texture<RWTexture2D<float2> >(BRC_PASS1);
 		output[pixel] = float2(ao, center.y);
 	}
 	else
 	{
-		RWTexture2D<unorm float> output = sfg_get_texture<RWTexture2D<unorm float> >(SFG_PASS1);
+		RWTexture2D<unorm float> output = brc_get_texture<RWTexture2D<unorm float> >(BRC_PASS1);
 		output[pixel] = pow(saturate(ao), params.power);
 	}
 }

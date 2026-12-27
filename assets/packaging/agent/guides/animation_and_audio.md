@@ -1,12 +1,12 @@
-# Stakeforge Animation & Audio Systems Guide
+# Breach Animation & Audio Systems Guide
 
 ---
 
 ## 1. Animation System
 
-Managed per-world by `world.get_animation_processor()` (`sfg::animation_processor_t` in `<sfg/core/runtime/animation/animation_processor.hpp>`). Ticks inside `world_t::tick_animation_logic(scaled_dt)` (after physics, before camera refresh & `tick_post`).
+Managed per-world by `world.get_animation_processor()` (`brc::animation_processor_t` in `<brc/core/runtime/animation/animation_processor.hpp>`). Ticks inside `world_t::tick_animation_logic(scaled_dt)` (after physics, before camera refresh & `tick_post`).
 
-### Core Components (`<sfg/core/runtime/world/engine_components.hpp>`)
+### Core Components (`<brc/core/runtime/world/engine_components.hpp>`)
 - Put `component_skeleton_t` on the character and set its `skeleton` resource. Put the player or library, bone overrides and ragdoll on this same entity. It can animate without a mesh.
 - `component_skinned_mesh_renderer_t` stores `mesh`, `materials` and `cast_shadows`. Each renderer uses the nearest skeleton on itself or an ancestor. Body and armor children share one pose and palette. A nested skeleton starts an independent rig.
 - **`component_animation_player_t`**: Simple single-clip playback (`animation`, `mask`, `scrub_ratio`, `speed_multiplier`, `is_looping`, `is_scrub`, `in_place`).
@@ -18,14 +18,14 @@ Managed per-world by `world.get_animation_processor()` (`sfg::animation_processo
 Obtain `animator_library_handle_t` from the entity's `component_system_animation_library_t` (note: allocated lazily on the first `tick_animation_logic()`, not inside `begin_play()`):
 
 ```cpp
-const auto* sys = world.get_component_table<sfg::component_system_animation_library_t>()
-                      .find_as_const<sfg::component_system_animation_library_t>(entity);
+const auto* sys = world.get_component_table<brc::component_system_animation_library_t>()
+                      .find_as_const<brc::component_system_animation_library_t>(entity);
 if (sys != nullptr && !sys->lib_alloc.is_null())
 {
-    const sfg::animator_library_handle_t lib_hdl{sys->lib_alloc.index, sys->lib_alloc.generation};
-    sfg::animation_processor_t& anim = world.get_animation_processor();
+    const brc::animator_library_handle_t lib_hdl{sys->lib_alloc.index, sys->lib_alloc.generation};
+    brc::animation_processor_t& anim = world.get_animation_processor();
 
-    const sfg::animator_state_handle_t run_state = anim.find_state_handle(lib_hdl, "run"_hs, 0);
+    const brc::animator_state_handle_t run_state = anim.find_state_handle(lib_hdl, "run"_hs, 0);
     if (!run_state.is_null())
     {
         anim.switch_layer_state(lib_hdl, 0, run_state, 0.2f); // 0.0f = instant switch
@@ -48,7 +48,7 @@ if (sys != nullptr && !sys->lib_alloc.is_null())
   - `world.get_animation_processor().attach_entity_to_slot(animated_entity, "hand_r"_hs, weapon_entity)`
   - `world.get_animation_processor().detach_entity_from_slot(weapon_entity)`
 - Pass the skeleton owner as `animated_entity`. During `tick_post_animation`, query `get_bone_transform_model` or `get_bone_transform_abs` with `bone_pose_source_e::animated` for pre-override transforms. The processor updates attachments from the final pose after that callback.
-- **Root Motion**: Stakeforge does **not** automatically extract root-motion deltas to move the entity transform. Setting `in_place = true` on `component_animation_library_t` / `component_animation_player_t` cancels XZ translation of `skeleton_def_t::motion_joint_index` relative to its bind pose so movement stays driven by your physics / character mover.
+- **Root Motion**: Breach does **not** automatically extract root-motion deltas to move the entity transform. Setting `in_place = true` on `component_animation_library_t` / `component_animation_player_t` cancels XZ translation of `skeleton_def_t::motion_joint_index` relative to its bind pose so movement stays driven by your physics / character mover.
 
 ### Animation Gotchas
 1. Library culling and distance throttling use the last resolved camera view. Without a view, only the fixed sampling interval can skip samples.
@@ -62,13 +62,13 @@ if (sys != nullptr && !sys->lib_alloc.is_null())
 
 ## 2. Audio System
 
-Backed by miniaudio (`audio_engine_t::get()`, 48 kHz 16-bit PCM) with per-world management via `world.get_audio_controller()` (`sfg::world_audio_controller_t` in `<sfg/core/runtime/world/world_audio_controller.hpp>`).
+Backed by miniaudio (`audio_engine_t::get()`, 48 kHz 16-bit PCM) with per-world management via `world.get_audio_controller()` (`brc::world_audio_controller_t` in `<brc/core/runtime/world/world_audio_controller.hpp>`).
 
 ### Components & Playback APIs
 - **`component_audio_source_t`**: `audio`, `volume`, `pitch`, `min_distance` (1m), `max_distance` (100m), `rolloff`, `doppler_factor`, `attenuation` (`none`, `inverse`, `linear`, `exponential`), `bus` (`sfx`, `music`, `voice`, `ui`), `play_on_start` (default `true`), `looping`, `spatialized` (default `true`).
 - **`component_audio_listener_t`**: `i8 priority = 0` (highest-priority enabled listener drives listener 0).
 - **World playback**: `world.get_audio_controller().play(entity)`, `pause(entity)`, `stop(entity)`, `pause_all()`, `resume_all()` (also accessible via `world.pause_audio()` / `world.resume_audio()`).
-- **Bus mixing**: `sfg::audio_engine_t::get().set_bus_volume(sfg::audio_bus_e::sfx, 0.8f)` / `get_bus_volume(bus)` (linear gain across `sfx`, `music`, `voice`, `ui`).
+- **Bus mixing**: `brc::audio_engine_t::get().set_bus_volume(brc::audio_bus_e::sfx, 0.8f)` / `get_bus_volume(bus)` (linear gain across `sfx`, `music`, `voice`, `ui`).
 
 ### Resident vs. Streamed (`cook_options.storage`)
 - **`resident`**: Decoded to raw PCM s16 at cook time and played zero-copy from memory. Use for short, frequent SFX.
@@ -80,7 +80,7 @@ Backed by miniaudio (`audio_engine_t::get()`, 48 kHz 16-bit PCM) with per-world 
 
 ### Audio Gotchas
 1. **No automatic camera fallback for the listener**: If a world has no enabled `component_audio_listener_t`, listener 0 resets to `(0, 0, 0)` facing `-Z` (it does NOT follow the main camera automatically). Attach `component_audio_listener_t` to your camera or player entity!
-2. **Play-mode assertions**: `world_audio_controller_t::play`, `pause`, `stop`, `pause_all`, and `resume_all` all `SFG_ASSERT(_is_playing)` — only call them during play mode (`begin_play` .. `end_play`).
+2. **Play-mode assertions**: `world_audio_controller_t::play`, `pause`, `stop`, `pause_all`, and `resume_all` all `BRC_ASSERT(_is_playing)` — only call them during play mode (`begin_play` .. `end_play`).
 3. **`stop(entity)` rewinds, does not destroy**: `stop()` rewinds the voice to frame 0 and keeps `component_system_audio_source_t` alive. Calling `pause(e)` or `stop(e)` on a freshly spawned/disabled entity before its voice has synced logs an error and no-ops.
 4. **Changing `audio` or `bus` at runtime**: Recreates the underlying voice on the next tick, auto-starting only if playback was previously requested.
 5. **Doppler at low `time_scale`**: Source/listener velocity is computed as `(abs_pos - prev_abs_pos) / scaled_dt`, which inflates Doppler shift during slow-motion (`time_scale < 1`). Set `doppler_factor = 0.0f` on sources if you use slow-motion heavily.

@@ -1,36 +1,36 @@
 /*
-This file is a part of stakeforge_engine: https://github.com/inanevin/stakeforge
+This file is a part of breach_engine: https://github.com/inanevin/breach
 Copyright [2025-] Inan Evin
 
-Stakeforge is free software: you can redistribute it and/or modify
+Breach is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, version 3 of the License.
 
-Stakeforge is distributed in the hope that it will be useful,
+Breach is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Stakeforge. If not, see <https://www.gnu.org/licenses/>.
+along with Breach. If not, see <https://www.gnu.org/licenses/>.
 
 As an additional permission under section 7 of GPLv3, the copyright
-holders grant the Stakeforge Game Linking Exception, version 1.0,
+holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 
 */
 
-#ifndef SFG_FOG_HLSL
-#define SFG_FOG_HLSL
+#ifndef BRC_FOG_HLSL
+#define BRC_FOG_HLSL
 
 #include "stock_renderer/definitions/definitions.hlsl"
 
-static const uint SFG_FOG_TYPE_LINEAR = 0u;
-static const uint SFG_FOG_TYPE_EXPONENTIAL = 1u;
-static const uint SFG_FOG_TYPE_EXPONENTIAL_SQUARED = 2u;
-static const uint SFG_FOG_TYPE_EXPONENTIAL_HEIGHT = 3u;
+static const uint BRC_FOG_TYPE_LINEAR = 0u;
+static const uint BRC_FOG_TYPE_EXPONENTIAL = 1u;
+static const uint BRC_FOG_TYPE_EXPONENTIAL_SQUARED = 2u;
+static const uint BRC_FOG_TYPE_EXPONENTIAL_HEIGHT = 3u;
 
-float sfg_evaluate_fog_amount(float3 world_position, float3 camera_position, sfg_gpu_fog fog_data)
+float brc_evaluate_fog_amount(float3 world_position, float3 camera_position, brc_gpu_fog fog_data)
 {
 	const float3 camera_to_surface = world_position - camera_position;
 	const float surface_distance = length(camera_to_surface);
@@ -42,15 +42,15 @@ float sfg_evaluate_fog_amount(float3 world_position, float3 camera_position, sfg
 
 	float fog_amount = 0.0;
 
-	if (fog_data.type == SFG_FOG_TYPE_LINEAR)
+	if (fog_data.type == BRC_FOG_TYPE_LINEAR)
 	{
 		fog_amount = saturate(fog_distance / max(fog_data.distance_height.z - start_distance, 0.0001));
 	}
-	else if (fog_data.type == SFG_FOG_TYPE_EXPONENTIAL)
+	else if (fog_data.type == BRC_FOG_TYPE_EXPONENTIAL)
 	{
 		fog_amount = 1.0 - exp(-fog_data.distance_height.x * fog_distance);
 	}
-	else if (fog_data.type == SFG_FOG_TYPE_EXPONENTIAL_SQUARED)
+	else if (fog_data.type == BRC_FOG_TYPE_EXPONENTIAL_SQUARED)
 	{
 		const float extinction = fog_data.distance_height.x * fog_distance;
 		fog_amount = 1.0 - exp(-(extinction * extinction));
@@ -72,9 +72,9 @@ float sfg_evaluate_fog_amount(float3 world_position, float3 camera_position, sfg
 	return min(saturate(fog_amount * fog_data.color_intensity.w), saturate(fog_data.max_opacity));
 }
 
-float3 sfg_apply_fog(float3 scene_color, float3 world_position, float3 camera_position, sfg_gpu_fog fog_data)
+float3 brc_apply_fog(float3 scene_color, float3 world_position, float3 camera_position, brc_gpu_fog fog_data)
 {
-	return lerp(scene_color, fog_data.color_intensity.rgb, sfg_evaluate_fog_amount(world_position, camera_position, fog_data));
+	return lerp(scene_color, fog_data.color_intensity.rgb, brc_evaluate_fog_amount(world_position, camera_position, fog_data));
 }
 
 #endif

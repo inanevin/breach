@@ -22,7 +22,7 @@ _build
 docs
 [Oo]bj
 *.DS_Store
-_stakeforge_cache
+_breach_cache
 # Build results
 
 [Bb]in-obj/
@@ -80,6 +80,7 @@ artifacts/
 *.vcxproj.user
 *.vcxproj.filters
 AGENTS.md
+!/assets/packaging/templates/project/AGENTS.md
 .agent/
 .agents/
 # Chutzpah Test files

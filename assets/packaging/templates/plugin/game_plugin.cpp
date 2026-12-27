@@ -1,65 +1,65 @@
 #include "game_plugin_type_registry.hpp"
 #include "game_world.hpp"
 
-#ifdef SFG_EDITOR
+#ifdef BRC_EDITOR
 #include "editor/game_editor.hpp"
 #endif
 
-#include <sfg/core/runtime/plugin/game_plugin_api.hpp>
-#include <sfg/core/runtime/resources/shader_cook_variants.hpp>
+#include <brc/core/runtime/plugin/game_plugin_api.hpp>
+#include <brc/core/runtime/resources/shader_cook_variants.hpp>
 
 namespace game
 {
 	// Optional custom shader cooking hook called by the asset cooker for shaders whose cook config
 	// uses shader_type_e::custom_shader. Return true if handled (result.is_valid() must be true);
 	// return false to fall back to the engine's custom fallback shader.
-	bool cook_custom_shader(const sfg::shader_custom_cook_request_t& request, sfg::shader_custom_cook_result_t& result)
+	bool cook_custom_shader(const brc::shader_custom_cook_request_t& request, brc::shader_custom_cook_result_t& result)
 	{
 		/*
 		// Example 1: Reuse a built-in engine recipe for a custom shader type name
 		// (set Type = Custom Shader and Custom Type Name = "my_object_shader" in the shader asset's cook options).
 		if (request.type_name == "my_object_shader")
-			return sfg::shader_cook_variants_t::cook_object_shader(request.source, request.include_paths, result.compiles, result.psos);
+			return brc::shader_cook_variants_t::cook_object_shader(request.source, request.include_paths, result.compiles, result.psos);
 
-		// Example 2: Compile a custom VS/PS permutation and PSO manually via sfg::gfx_backend_t
-		// (requires <sfg/core/gfx/backend/backend.hpp>, <sfg/core/gfx/common/blend_attachments.hpp>, <sfg/core/gfx/common/format.hpp>).
+		// Example 2: Compile a custom VS/PS permutation and PSO manually via brc::gfx_backend_t
+		// (requires <brc/core/gfx/backend/backend.hpp>, <brc/core/gfx/common/blend_attachments.hpp>, <brc/core/gfx/common/format.hpp>).
 		if (request.type_name == "my_custom_pass")
 		{
-			sfg::gfx_backend_t& backend = sfg::gfx_backend_t::get();
+			brc::gfx_backend_t& backend = brc::gfx_backend_t::get();
 
-			sfg::span_t<u8> vs_blob = {};
-			sfg::span_t<u8> ps_blob = {};
-			sfg::span_t<u8> dummy	= {};
+			brc::span_t<u8> vs_blob = {};
+			brc::span_t<u8> ps_blob = {};
+			brc::span_t<u8> dummy	= {};
 
-			if (!backend.compile_shader_vertex_pixel(static_cast<u8>(sfg::shader_stage_e::vertex), request.source, {}, request.include_paths, "VSMain", vs_blob, false, dummy))
+			if (!backend.compile_shader_vertex_pixel(static_cast<u8>(brc::shader_stage_e::vertex), request.source, {}, request.include_paths, "VSMain", vs_blob, false, dummy))
 				return false;
 
-			if (!backend.compile_shader_vertex_pixel(static_cast<u8>(sfg::shader_stage_e::fragment), request.source, {}, request.include_paths, "PSMain", ps_blob, false, dummy))
+			if (!backend.compile_shader_vertex_pixel(static_cast<u8>(brc::shader_stage_e::fragment), request.source, {}, request.include_paths, "PSMain", ps_blob, false, dummy))
 			{
 				delete[] vs_blob.data;
 				return false;
 			}
 
-			sfg::cook_compile_variant_t& compile = result.compiles.emplace_back();
+			brc::cook_compile_variant_t& compile = result.compiles.emplace_back();
 
-			sfg::cook_stage_blob_t& vs_stage = compile.stages.emplace_back();
-			vs_stage.stage					 = static_cast<u8>(sfg::shader_stage_e::vertex);
+			brc::cook_stage_blob_t& vs_stage = compile.stages.emplace_back();
+			vs_stage.stage					 = static_cast<u8>(brc::shader_stage_e::vertex);
 			vs_stage.bytes.assign(vs_blob.data, vs_blob.data + vs_blob.size);
 			delete[] vs_blob.data;
 
-			sfg::cook_stage_blob_t& ps_stage = compile.stages.emplace_back();
-			ps_stage.stage					 = static_cast<u8>(sfg::shader_stage_e::fragment);
+			brc::cook_stage_blob_t& ps_stage = compile.stages.emplace_back();
+			ps_stage.stage					 = static_cast<u8>(brc::shader_stage_e::fragment);
 			ps_stage.bytes.assign(ps_blob.data, ps_blob.data + ps_blob.size);
 			delete[] ps_blob.data;
 
-			sfg::shader_desc_t desc = {};
-			desc.topo				= sfg::topology_e::triangle_list;
-			desc.cull				= sfg::cull_mode_e::back;
-			desc.front				= sfg::front_face_e::cw;
-			desc.fill				= sfg::fill_mode_e::solid;
-			desc.poly_mode			= sfg::polygon_mode_e::fill;
+			brc::shader_desc_t desc = {};
+			desc.topo				= brc::topology_e::triangle_list;
+			desc.cull				= brc::cull_mode_e::back;
+			desc.front				= brc::front_face_e::cw;
+			desc.fill				= brc::fill_mode_e::solid;
+			desc.poly_mode			= brc::polygon_mode_e::fill;
 			desc.samples			= 1;
-			desc.add_attachment({.format = sfg::format_e::r16g16b16a16_sfloat, .blend_attachment = sfg::blend_attachments_t::get_none()});
+			desc.add_attachment({.format = brc::format_e::r16g16b16a16_sfloat, .blend_attachment = brc::blend_attachments_t::get_none()});
 
 			result.psos.push_back({.desc = desc, .variant_flags = 0, .compile_variant_index = 0});
 			return result.is_valid();
@@ -73,7 +73,7 @@ namespace game
 	// (including after an editor hot-reload). Initialize plugin-wide state here.
 	void load()
 	{
-#ifdef SFG_EDITOR
+#ifdef BRC_EDITOR
 		game_editor_t::init();
 #endif
 	}
@@ -82,26 +82,26 @@ namespace game
 	// Release any plugin-wide resources, panels, or callbacks acquired in load().
 	void unload()
 	{
-#ifdef SFG_EDITOR
+#ifdef BRC_EDITOR
 		game_editor_t::uninit();
 #endif
 	}
 
 	// Called on the main thread each editor tick while editing (not playing) a world.
-	// Guarded by SFG_EDITOR so editor-only code is stripped out of Packaged builds.
-	void editor_tick(sfg::world_t& world, f32 dt)
+	// Guarded by BRC_EDITOR so editor-only code is stripped out of Packaged builds.
+	void editor_tick(brc::world_t& world, f32 dt)
 	{
-#ifdef SFG_EDITOR
+#ifdef BRC_EDITOR
 		game_editor_t::tick(world, dt);
 #endif
 	}
 }
 
-// Required DLL entry point queried by Stakeforge to bind the plugin's callbacks.
+// Required DLL entry point queried by Breach to bind the plugin's callbacks.
 // Must reject mismatched API versions by returning false.
-SFG_GAME_PLUGIN_ENTRY bool sfg_get_game_plugin_callbacks(u32 api_version, sfg::game_plugin_callbacks_t& callbacks)
+BRC_GAME_PLUGIN_ENTRY bool brc_get_game_plugin_callbacks(u32 api_version, brc::game_plugin_callbacks_t& callbacks)
 {
-	if (api_version != sfg::GAME_PLUGIN_API_VERSION)
+	if (api_version != brc::GAME_PLUGIN_API_VERSION)
 		return false;
 
 	callbacks = {

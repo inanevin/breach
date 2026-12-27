@@ -1,11 +1,11 @@
-# Stakeforge Sequencer & Cinematics Guide
+# Breach Sequencer & Cinematics Guide
 
-The **World Sequencer** authors and plays cutscenes, camera moves, animated lights/properties, skeletal animation clips, duration-driven audio clips, particle triggers, and custom gameplay events inside any Stakeforge world.
+The **World Sequencer** authors and plays cutscenes, camera moves, animated lights/properties, skeletal animation clips, duration-driven audio clips, particle triggers, and custom gameplay events inside any Breach world.
 
 Headers:
-- `<sfg/core/runtime/resources/sequence_def.hpp>` — Authored asset structs (`sequence_def_t`, `sequence_slot_t`, `sequence_track_def_t`, `sequence_key_t`, `sequence_camera_cut_t`, `sequence_event_t`, easing/track/event enums).
-- `<sfg/core/runtime/world/world_sequence_controller.hpp>` — Runtime playback controller (`world.get_sequence_controller()`).
-- `<sfg/core/runtime/world/engine_components.hpp>` — `component_sequence_player_t` and `sequence_slot_binding_t`.
+- `<brc/core/runtime/resources/sequence_def.hpp>` — Authored asset structs (`sequence_def_t`, `sequence_slot_t`, `sequence_track_def_t`, `sequence_key_t`, `sequence_camera_cut_t`, `sequence_event_t`, easing/track/event enums).
+- `<brc/core/runtime/world/world_sequence_controller.hpp>` — Runtime playback controller (`world.get_sequence_controller()`).
+- `<brc/core/runtime/world/engine_components.hpp>` — `component_sequence_player_t` and `sequence_slot_binding_t`.
 
 ---
 
@@ -13,7 +13,7 @@ Headers:
 
 Sequences split **reusable choreography** from **scene entity references**:
 
-1. **Sequence Asset (`.sfg_asset`, `type: "sequence"`, schema `"sfg.schema.sequence"`)**
+1. **Sequence Asset (`.brc_asset`, `type: "sequence"`, schema `"brc.schema.sequence"`)**
    - Stores `duration` (seconds), `fps`, `slots` (named actor slots with `sid_t slot_id = hashing_t::to_sid(name)`), `tracks`, `camera_cuts`, and `events`.
    - Cooked into a flat contiguous binary `sequence_runtime_t`.
 2. **Player Component (`component_sequence_player_t`)**
@@ -62,7 +62,7 @@ Applied to the outgoing segment from a keyframe to the next keyframe:
 Access the controller via `world.get_sequence_controller()`:
 
 ```cpp
-sfg::world_sequence_controller_t& seq = world.get_sequence_controller();
+brc::world_sequence_controller_t& seq = world.get_sequence_controller();
 
 // Bind a dynamically spawned actor before playing
 seq.rebind_slot(player_entity, "Hero"_hs, hero_entity);
@@ -83,21 +83,21 @@ const f32  t       = seq.get_time(player_entity);
 Implement all three in your game world (`game_world_t`):
 
 ```cpp
-void game_world_t::on_sequence_started(sfg::world_t& world, sfg::entity_id_t player_entity)
+void game_world_t::on_sequence_started(brc::world_t& world, brc::entity_id_t player_entity)
 {
     // Disable player input / hide HUD when a cutscene starts
 }
 
-void game_world_t::on_sequence_finished(sfg::world_t& world, sfg::entity_id_t player_entity)
+void game_world_t::on_sequence_finished(brc::world_t& world, brc::entity_id_t player_entity)
 {
     // Restore player control / trigger next beat when a non-looping cutscene finishes or is skipped
 }
 
-void game_world_t::on_sequence_event(sfg::world_t& world, sfg::entity_id_t player_entity, const sfg::sequence_event_t& event)
+void game_world_t::on_sequence_event(brc::world_t& world, brc::entity_id_t player_entity, const brc::sequence_event_t& event)
 {
-    if (event.event_id == "ShowSubtitle"_hs && event.param_type == sfg::sequence_event_param_type_e::string)
+    if (event.event_id == "ShowSubtitle"_hs && event.param_type == brc::sequence_event_param_type_e::string)
         show_subtitle(event.param_string);
-    else if (event.event_id == "CameraShake"_hs && event.param_type == sfg::sequence_event_param_type_e::f32)
+    else if (event.event_id == "CameraShake"_hs && event.param_type == brc::sequence_event_param_type_e::f32)
         trigger_shake(event.param_f32);
 }
 ```
@@ -112,7 +112,7 @@ void game_world_t::on_sequence_event(sfg::world_t& world, sfg::entity_id_t playe
 
 ---
 
-## 4. Authoring & Verifying Cutscenes via Stakeforge MCP
+## 4. Authoring & Verifying Cutscenes via Breach MCP
 
 Use the 6 undo-safe Sequencer MCP tools to build, bind, scrub, and visually verify cutscenes end-to-end:
 
