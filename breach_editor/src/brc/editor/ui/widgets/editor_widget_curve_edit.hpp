@@ -55,27 +55,27 @@ namespace brc
 		editor_widget_curve_edit_t(const editor_widget_curve_edit_t&)			 = delete;
 		editor_widget_curve_edit_t& operator=(const editor_widget_curve_edit_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, span_t<curve_def_t> curves, const editor_widget_callbacks_t& callbacks);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_curves(span_t<curve_def_t> curves, bool reset_view = false);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
 			return _root;
 		}
+
+#pragma endregion
 
 	private:
 		static constexpr u32 MAX_CHANNELS = 4;

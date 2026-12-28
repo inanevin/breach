@@ -43,12 +43,12 @@ namespace brc
 		editor_modal_about_t(editor_modal_about_t&&) noexcept			 = default;
 		editor_modal_about_t& operator=(editor_modal_about_t&&) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		void open(ui::ui_context_t& ui, const char* version, const char* build);
 		void close();
+
+#pragma endregion
 
 	private:
 		static void init_content(ui::ui_context_t& ui, ui::widget_id_t parent, void* user_data);

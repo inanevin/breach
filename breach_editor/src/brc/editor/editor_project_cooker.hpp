@@ -51,23 +51,21 @@ namespace brc
 			return instance;
 		}
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init();
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void request_cook();
 		void cook_project(const editor_project_cook_options_t& options);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline bool is_idle() const
 		{
@@ -88,6 +86,8 @@ namespace brc
 		{
 			_suppress_error_modal = suppress;
 		}
+
+#pragma endregion
 
 	private:
 		enum class cook_state_e : u8

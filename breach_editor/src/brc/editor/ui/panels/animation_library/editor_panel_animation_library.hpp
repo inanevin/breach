@@ -53,26 +53,24 @@ namespace brc
 		editor_panel_animation_library_t(const editor_panel_animation_library_t& other)			   = delete;
 		editor_panel_animation_library_t& operator=(const editor_panel_animation_library_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void serialize(nlohmann::json& j) const override;
 		void deserialize(const nlohmann::json& j) override;
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent) override;
 		void uninit() override;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_library(sid_t library_guid, const char* asset_name);
 		void apply_edits(const animation_library_def_t& definition, u32 selected_layer, const bool* layer_expanded = nullptr, u32 selected_state = UINT32_MAX, u32 selected_clip = UINT32_MAX);
 		void apply_selection(u32 selected_layer, u32 selected_state = UINT32_MAX, u32 selected_clip = UINT32_MAX);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline animation_library_def_t& get_library_def()
 		{
@@ -93,6 +91,8 @@ namespace brc
 		{
 			return _selected_layer;
 		}
+
+#pragma endregion
 
 	private:
 		friend class editor_command_animation_library_edit_t;

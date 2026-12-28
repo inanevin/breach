@@ -44,12 +44,12 @@ namespace brc
 		editor_command_ragdoll_edit_t(const editor_command_ragdoll_edit_t&)			   = delete;
 		editor_command_ragdoll_edit_t& operator=(const editor_command_ragdoll_edit_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		static bool begin(editor_panel_ragdoll_viewer_t& viewer);
 		static bool submit(editor_panel_ragdoll_viewer_t& viewer, const char* debug_name, bool notify);
 		static void cancel(editor_panel_ragdoll_viewer_t& viewer);
+
+#pragma endregion
 	};
 }

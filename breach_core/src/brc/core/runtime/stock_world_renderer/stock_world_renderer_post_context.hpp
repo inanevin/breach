@@ -51,9 +51,7 @@ namespace brc
 		stock_world_renderer_post_context_t(const stock_world_renderer_post_context_t& other)			 = delete;
 		stock_world_renderer_post_context_t& operator=(const stock_world_renderer_post_context_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Initializes tonemapping constant buffers and records whether GPU timestamps should be enabled.</summary>
 		void init(bool record_timings);
@@ -88,9 +86,9 @@ namespace brc
 		/// <summary>Recreates SMAA intermediate textures for <paramref name="size"/> (pixels).</summary>
 		void resize_smaa(vec2u16_t size);
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>Uploads auto-exposure parameters for <paramref name="frame_index"/> and resets history when the view camera or selected volume changes.</summary>
 		void update_exposure_cbv(u8 frame_index, const stock_world_renderer_snapshot_t& snapshot);
@@ -98,9 +96,9 @@ namespace brc
 		/// <summary>Uploads tonemapping, LPM control constants, and LUT parameters for <paramref name="frame_index"/> from <paramref name="settings"/>.</summary>
 		void update_tonemap_cbv(u8 frame_index, const stock_world_renderer_post_process_t& settings);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns <c>true</c> if bloom GPU resources are currently allocated.</summary>
 		inline bool is_bloom_created() const
@@ -269,6 +267,8 @@ namespace brc
 		{
 			return _smaa_search_index;
 		}
+
+#pragma endregion
 
 	private:
 		struct bloom_frame_data_t

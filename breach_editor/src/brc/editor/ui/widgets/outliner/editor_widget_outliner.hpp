@@ -108,16 +108,14 @@ namespace brc
 		editor_widget_outliner_t(const editor_widget_outliner_t&)			 = delete;
 		editor_widget_outliner_t& operator=(const editor_widget_outliner_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void refresh_entities();
 		void refresh_entity_name(entity_id_t entity);
@@ -129,10 +127,10 @@ namespace brc
 			return _root;
 		}
 
+#pragma endregion
+
 	private:
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		struct outliner_component_tables_t
 		{
@@ -180,9 +178,9 @@ namespace brc
 		void				   toggle_entity_locked(entity_id_t entity);
 		void				   toggle_folder_locked(editor_world_folder_handle_t folder);
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		bool						  is_entity_expanded(entity_id_t entity) const;
 		bool						  is_entity_selected(entity_id_t entity) const;
@@ -198,9 +196,9 @@ namespace brc
 		const editor_outliner_row_t*  find_row_by_entity(entity_id_t entity) const;
 		const editor_outliner_row_t*  find_row_by_folder(editor_world_folder_handle_t folder) const;
 
-		// -----------------------------------------------------------------------------
-		// handlers
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region handlers
 
 		static void on_search_changed(void* user_data);
 		static void on_empty_action_menu_command(u16 command, void* user_data);
@@ -232,6 +230,8 @@ namespace brc
 		static bool on_payload_drop(const editor_payload_t& payload, void* user_data);
 		static void on_command_system_event(editor_command_system_t& system, const editor_command_t& command, void* user_data);
 		static void on_selection_changed(editor_world_edit_context_t& controller, void* user_data);
+
+#pragma endregion
 
 	private:
 		editor_input_field_t							  _search_input				  = {};

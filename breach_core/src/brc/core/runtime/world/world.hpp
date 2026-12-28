@@ -90,9 +90,7 @@ namespace brc
 		world_t(world_t&& other)			= delete;
 		world_t& operator=(world_t&& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Initializes built-in/plugin component tables and all world subsystems from <paramref name="config"/>.</summary>
 		void init(const world_init_config_t& config);
@@ -172,9 +170,9 @@ namespace brc
 		/// <summary>[Engine Internal] Routes a mouse wheel event to UI canvases and the active game plugin.</summary>
 		void mouse_wheel_event(f32 position_x, f32 position_y, f32 delta);
 
-		// -----------------------------------------------------------------------------
-		// entity
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region entity
 
 		/// <summary>Generates a new random 64-bit <see cref="entity_guid_t"/>.</summary>
 		entity_guid_t generate_guid() const;
@@ -224,9 +222,9 @@ namespace brc
 		/// <summary>Detaches entity <paramref name="id"/> from its current parent so it becomes a root entity, optionally recalculating its local transform to preserve its world-space transform, and marks transforms dirty.</summary>
 		void detach(entity_id_t id, bool keep_world_transform = true);
 
-		// -----------------------------------------------------------------------------
-		// resource
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region resource
 
 		/// <summary>Resources acquired for component fields at the last synchronization.</summary>
 		inline const hash_map_t<resource_handle_t, resource_type_e>& get_used_resources() const
@@ -240,9 +238,9 @@ namespace brc
 			return _resource_load_pending;
 		}
 
-		// -----------------------------------------------------------------------------
-		// transformation
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region transformation
 
 		/// <summary>Sets the local position of entity <paramref name="id"/> and marks its world transform dirty.</summary>
 		void set_entity_pos_local(entity_id_t id, const vec3f_t& pos);
@@ -323,9 +321,9 @@ namespace brc
 		/// <summary>[Engine Internal] Snapshots previous-frame world transforms and propagates dirty local transforms for a simulation tick.</summary>
 		void update_world_transforms_for_tick();
 
-		// -----------------------------------------------------------------------------
-		// tables
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region tables
 
 		/// <summary>[Engine Internal] Registers and initializes a new <see cref="ecs_component_table_t"/> for <paramref name="desc"/>.</summary>
 		ecs_component_table_t& add_component_table(const ecs_component_type_desc_t& desc);
@@ -405,9 +403,9 @@ namespace brc
 			return _active_component_query_count != 0;
 		}
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the world's immediate-mode 3D/2D debug drawing interface.</summary>
 		inline world_debug_draw_t& get_debug_draw()
@@ -600,6 +598,8 @@ namespace brc
 		{
 			return _real_elapsed_time;
 		}
+
+#pragma endregion
 
 	private:
 		void release_entity_runtime(entity_id_t id);

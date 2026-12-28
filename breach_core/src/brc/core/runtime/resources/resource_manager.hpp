@@ -66,9 +66,7 @@ namespace brc
 		resource_manager_t(const resource_manager_t&)			 = delete;
 		resource_manager_t& operator=(const resource_manager_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Initializes the resource memory pool, binds <paramref name="resource_file_system"/>, and starts the texture streamer.</summary>
 		void init(resource_file_system_t& resource_file_system, const resource_manager_config_t& config = {});
@@ -88,9 +86,9 @@ namespace brc
 		/// <summary>[Engine Internal] Applies completed asynchronous texture stream results to resident textures.</summary>
 		void flush();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>Loads resource <paramref name="hash"/> of type <paramref name="type"/> from the resource file system (or increments its reference count if already loaded).</summary>
 		/// <returns><see cref="resource_state_e::ready"/> on success, or <see cref="resource_state_e::failed"/> on error.</returns>
@@ -142,9 +140,9 @@ namespace brc
 		/// <summary>[Engine Internal] Returns the bookkeeping <see cref="resource_entry_t"/> for <paramref name="hash"/>, or <c>nullptr</c> if not loaded.</summary>
 		const resource_entry_t* find_entry(u64 hash) const;
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		/// <summary>[Engine Internal] Returns a typed pointer to the loader internals struct for <paramref name="hash"/>, or <c>nullptr</c> if unavailable.</summary>
 		template <typename T> inline const T* find_internals(u64 hash) const
@@ -190,9 +188,9 @@ namespace brc
 		/// <summary>Returns <c>true</c> if <paramref name="material"/> exposes sampler slot <paramref name="sampler_name"/> and <paramref name="sampler"/> is a valid sampler asset.</summary>
 		bool is_material_sampler_valid(resource_handle_t material, sid_t sampler_name, resource_handle_t sampler) const;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>[Engine Internal] Returns the mutable chunk allocator backing all resource runtime and internals storage.</summary>
 		inline chunk_allocator_t& get_memory()
@@ -255,6 +253,8 @@ namespace brc
 		{
 			return _texture_streamer;
 		}
+
+#pragma endregion
 
 	private:
 		struct resource_reload_listener_t

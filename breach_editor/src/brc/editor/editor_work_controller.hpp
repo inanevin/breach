@@ -92,29 +92,29 @@ namespace brc
 		editor_work_controller_t(const editor_work_controller_t&)			 = delete;
 		editor_work_controller_t& operator=(const editor_work_controller_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init();
 		void uninit();
 		void tick();
 		void wait_for_all();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		editor_work_handle_t submit_work(const editor_work_desc_t& desc);
 		void				 wait_for_work(editor_work_handle_t handle);
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		void get_work_status(editor_work_handle_t handle, editor_work_status_t& out_status) const;
 		void get_work_status(editor_work_handle_t handle, f32& out_progress, string_t& out_text) const;
 		bool is_work_completed(editor_work_handle_t handle) const;
+
+#pragma endregion
 
 	private:
 		friend class editor_work_context_t;

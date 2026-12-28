@@ -64,9 +64,7 @@ namespace brc
 	class BRC_EDITOR_API editor_world_placement_controller_t final
 	{
 	public:
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		void toggle_alignment();
 		void rotate(f32 delta, const editor_world_edit_context_t& context);
@@ -74,9 +72,9 @@ namespace brc
 		void preview_asset(sid_t guid);
 		void draw(world_debug_draw_t& draw, const editor_placement_t& placement) const;
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		/// <summary>Captures the angle, alignment and current translation snap including the Ctrl override.</summary>
 		editor_placement_settings_t settings(const editor_world_edit_context_t& context) const;
@@ -87,6 +85,8 @@ namespace brc
 		{
 			return _asset != NULL_SID;
 		}
+
+#pragma endregion
 
 	private:
 		aabb_t _bounds	   = {};

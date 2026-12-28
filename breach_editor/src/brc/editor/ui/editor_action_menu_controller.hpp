@@ -62,22 +62,22 @@ namespace brc
 		editor_action_menu_controller_t(editor_action_menu_controller_t&&) noexcept			   = default;
 		editor_action_menu_controller_t& operator=(editor_action_menu_controller_t&&) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void request_action_menu(const editor_action_menu_desc_t& desc);
 		void close_action_menu();
 		bool is_open() const;
 
 		static editor_action_menu_controller_t* find(ui::ui_context_t& ui);
+
+#pragma endregion
 
 	private:
 		static constexpr u32 MAX_DEPTH = 4;

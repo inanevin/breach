@@ -46,28 +46,28 @@ namespace brc
 		editor_widget_thumbnail_t(const editor_widget_thumbnail_t&)			   = delete;
 		editor_widget_thumbnail_t& operator=(const editor_widget_thumbnail_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_widget_thumbnail_config_t& config);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_thumbnail(sid_t thumbnail);
 		void set_visible(bool visible);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
 			return _root;
 		}
+
+#pragma endregion
 
 	private:
 		void refresh_frame();

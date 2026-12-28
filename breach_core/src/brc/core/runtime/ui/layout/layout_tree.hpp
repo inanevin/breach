@@ -162,9 +162,7 @@ namespace brc::ui
 		layout_tree_t& operator=(const layout_tree_t&) = delete;
 		~layout_tree_t();
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Allocates node/input/output arrays for up to <paramref name="max_widgets"/> widgets and creates the root node.</summary>
 		void init(u32 max_widgets);
@@ -175,9 +173,9 @@ namespace brc::ui
 		/// <summary>[Engine Internal] Flattens DFS traversal order if needed and solves widget sizes, positions, scroll bounds, and clips for <paramref name="screen_rect"/> at <paramref name="ui_scale"/>.</summary>
 		void solve(const vec4f_t& screen_rect, f32 ui_scale = 1.0f);
 
-		// -----------------------------------------------------------------------------
-		// widgets
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region widgets
 
 		/// <summary>Allocates a free widget slot and marks it alive.</summary>
 		widget_id_t allocate();
@@ -236,9 +234,9 @@ namespace brc::ui
 		/// <summary>[Engine Internal] Enables or disables debug assertions guarding against topology mutations during layout/paint passes.</summary>
 		void set_topology_mutation_allowed(bool allowed);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the root widget ID of the tree.</summary>
 		inline widget_id_t get_root() const
@@ -275,6 +273,8 @@ namespace brc::ui
 		{
 			return {_dfs_descendants.data(), _dfs_descendants.size()};
 		}
+
+#pragma endregion
 
 	private:
 		void flatten();

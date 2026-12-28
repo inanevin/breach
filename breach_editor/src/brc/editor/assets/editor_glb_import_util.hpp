@@ -64,9 +64,7 @@ namespace brc
 		editor_glb_import_util_t(const editor_glb_import_util_t&)			 = delete;
 		editor_glb_import_util_t& operator=(const editor_glb_import_util_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		static glb_basis_conversion_t make_basis(glb_axis_e up_axis, glb_axis_e forward_axis);
 		static vec3f_t				  convert_vector(const glb_basis_conversion_t& basis, const vec3f_t& value);
@@ -83,5 +81,7 @@ namespace brc
 		static bool import_static_primitive(const tg3_model& model, const tg3_primitive& primitive, const glb_basis_conversion_t& basis, u32 material_index, primitive_static_def_t& out);
 		static bool import_skinned_primitive(const tg3_model& model, const tg3_primitive& primitive, const glb_basis_conversion_t& basis, u32 material_index, primitive_skinned_def_t& out);
 		static bool import_collision_primitive(const tg3_model& model, const tg3_primitive& primitive, const glb_basis_conversion_t& basis, physics_collision_mesh_def_t& out);
+
+#pragma endregion
 	};
 }

@@ -148,9 +148,7 @@ namespace brc
 
 		ecs_t() = delete;
 
-		// -----------------------------------------------------------------------------
-		// query
-		// -----------------------------------------------------------------------------
+#pragma region query
 
 		/// <summary>Executes a join across <paramref name="table_refs"/> (up to <see cref="ECS_INNER_JOIN_MAX_TABLES"/>), invoking <paramref name="fn"/> for every matching entity.</summary>
 		static void inner_join(span_t<const ecs_component_table_ref_t> table_refs, inner_join_fn fn);
@@ -166,6 +164,8 @@ namespace brc
 
 		/// <summary>Advances <paramref name="cursor"/> to the next matching entity, populating <c>cursor.current</c>. Returns false when iteration is complete.</summary>
 		static bool inner_join_next(ecs_query_cursor_t& cursor);
+
+#pragma endregion
 
 	private:
 		static bool		   advance_table_entity_index(const ecs_component_table_t& table, entity_id_t& index);

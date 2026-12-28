@@ -44,22 +44,20 @@ namespace brc
 		editor_notification_overlay_t(editor_notification_overlay_t&&) noexcept			   = default;
 		editor_notification_overlay_t& operator=(editor_notification_overlay_t&&) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_tick_callback(editor_notification_overlay_tick_fn fn, void* user_data);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::ui_context_t* get_ui() const
 		{
@@ -75,6 +73,8 @@ namespace brc
 		{
 			return _stack;
 		}
+
+#pragma endregion
 
 	private:
 		static void on_pre_layout_tick(ui::ui_context_t& ui, ui::widget_id_t id, f32 dt_seconds, void* user_data);

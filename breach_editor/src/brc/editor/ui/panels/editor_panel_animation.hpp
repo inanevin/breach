@@ -81,18 +81,16 @@ namespace brc
 		editor_panel_animation_t(const editor_panel_animation_t&)			 = delete;
 		editor_panel_animation_t& operator=(const editor_panel_animation_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void serialize(nlohmann::json& j) const override;
 		void deserialize(const nlohmann::json& j) override;
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent) override;
 		void uninit() override;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_animation(sid_t animation_guid, const char* asset_name);
 		void apply_events(vector_t<animation_event_def_t>&& events, u32 selected_event, resource_handle_t preview_skeleton);
@@ -118,6 +116,8 @@ namespace brc
 		}
 
 		friend class editor_command_animation_events_edit_t;
+
+#pragma endregion
 
 	private:
 		struct event_item_t;

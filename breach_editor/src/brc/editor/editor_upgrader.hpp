@@ -36,12 +36,12 @@ namespace brc
 		editor_upgrader_t(const editor_upgrader_t& other)			 = delete;
 		editor_upgrader_t& operator=(const editor_upgrader_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		static bool validate_editor_settings();
 		static void validate_project_file(nlohmann::json& json);
 		static void write_project_wire_versions(nlohmann::json& json);
+
+#pragma endregion
 	};
 }

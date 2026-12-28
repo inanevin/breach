@@ -57,16 +57,14 @@ namespace brc
 		editor_blockout_tool_t(const editor_blockout_tool_t&)			 = delete;
 		editor_blockout_tool_t& operator=(const editor_blockout_tool_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(editor_world_t& editor_world, editor_world_handle_t handle);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void		set_enabled(bool enabled);
 		void		set_mode(editor_blockout_tool_mode_e mode);
@@ -83,9 +81,9 @@ namespace brc
 
 		static entity_id_t spawn_brush_entity(editor_world_handle_t world_handle, blockout_shape_e shape, const vec3f_t& world_pos, const vec3f_t& size, entity_id_t explicit_parent = NULL_ENTITY_ID);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline bool is_enabled() const
 		{
@@ -106,6 +104,8 @@ namespace brc
 		{
 			return _state_generation;
 		}
+
+#pragma endregion
 
 	private:
 		void update_pointer_capture();

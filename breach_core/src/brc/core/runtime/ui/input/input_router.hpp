@@ -131,9 +131,7 @@ namespace brc::ui
 		input_router_t(const input_router_t&)			 = delete;
 		input_router_t& operator=(const input_router_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Reserves hit-test and focus-order tables for up to <paramref name="max_widgets"/> widgets.</summary>
 		void init(const input_config_t& cfg = {}, u32 max_widgets = 1024);
@@ -150,9 +148,9 @@ namespace brc::ui
 		/// <summary>[Engine Internal] Rebuilds hit/focus lists after layout solving and reconciles hover/focus/press states.</summary>
 		void finalize_frame(const layout_tree_t& tree);
 
-		// -----------------------------------------------------------------------------
-		// listener
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region listener
 
 		/// <summary>Registers or replaces the <see cref="listener_bundle_t"/> for widget <paramref name="id"/>.</summary>
 		void set_listener(widget_id_t id, const listener_bundle_t& b);
@@ -183,9 +181,9 @@ namespace brc::ui
 		/// <summary>Removes any active focus scope restriction and restores previous keyboard focus.</summary>
 		void clear_focus_scope();
 
-		// -----------------------------------------------------------------------------
-		// events
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region events
 
 		/// <summary>Updates pointer position (UI pixels), hover target, and active drag callbacks.</summary>
 		void on_mouse_move(const vec2f_t& pos, bool hover_enabled = true);
@@ -211,9 +209,9 @@ namespace brc::ui
 		/// <summary>Maps an engine <c>input_code_e</c> mouse button value to <see cref="mouse_button_e"/>.</summary>
 		static mouse_button_e map_button(u16 button);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the topmost visible input-enabled widget covering <paramref name="pos"/> (respecting clips and popup scope), or <c>NULL_WIDGET</c>.</summary>
 		widget_id_t get_hit_widget(const vec2f_t& pos) const;
@@ -250,6 +248,8 @@ namespace brc::ui
 		{
 			return _popup_scope.active;
 		}
+
+#pragma endregion
 
 	private:
 		void		rebuild_hit_test(const layout_tree_t& tree);

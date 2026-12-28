@@ -170,9 +170,7 @@ namespace brc
 		/// <summary>[Engine Internal] Flushes pending work, waits for GPU retirement, and destroys all managed resources. Render thread must be stopped.</summary>
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// creation
-		// -----------------------------------------------------------------------------
+#pragma region creation
 
 		/// <summary>Allocates a handle (refcount 1) and enqueues GPU buffer creation. Main-thread only (or while render thread is stopped).</summary>
 		render_resource_handle_t enqueue_create_resource(const resource_desc_t& desc);
@@ -186,9 +184,9 @@ namespace brc
 		/// <summary>Allocates a handle (refcount 1), copies bytecode <paramref name="blobs"/>, and enqueues pipeline state creation. Main-thread only.</summary>
 		render_resource_handle_t enqueue_create_shader(const shader_desc_t& desc, span_t<const shader_blob_t> blobs, gfx_handle_t existing_layout = {});
 
-		// -----------------------------------------------------------------------------
-		// destroy
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region destroy
 
 		/// <summary>Increments the reference count of buffer resource <paramref name="handle"/>. Main-thread only.</summary>
 		void retain_resource(render_resource_handle_t handle);
@@ -220,9 +218,9 @@ namespace brc
 		/// <summary>Decrements the reference count of mesh allocation <paramref name="handle"/> and enqueues range retirement when it reaches 0. Main-thread only.</summary>
 		void release_mesh(render_resource_handle_t handle);
 
-		// -----------------------------------------------------------------------------
-		// upload
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region upload
 
 		/// <summary>Enqueues a full-texture mip upload to be processed by the render thread's texture queue. Main-thread only.</summary>
 		void enqueue_texture_upload(const render_texture_upload_desc_t& desc);
@@ -248,9 +246,9 @@ namespace brc
 		/// <summary>Copies material parameter data and marks all per-frame parameter buffers dirty for upload on the render thread. Main-thread only.</summary>
 		void enqueue_material_parameter_update(const render_material_parameter_update_desc_t& desc);
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>[Engine Internal] Reclaims pool handles whose backing GPU resources have been destroyed on the render thread. Main-thread only.</summary>
 		void recycle_handles();
@@ -262,9 +260,9 @@ namespace brc
 		/// <summary>[Engine Internal] Drains pending destroy requests and releases GPU-retired resources whose fence values have completed. Render-access thread only.</summary>
 		void drain_destroy_requests();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Resolves <paramref name="handle"/> to its native GPU buffer handle. Render-access thread only.</summary>
 		gfx_handle_t get_resource_hw(render_resource_handle_t handle) const;
@@ -334,6 +332,8 @@ namespace brc
 
 		/// <summary>Returns the vertex/index buffer allocation metadata for mesh <paramref name="handle"/>. Render-access thread only.</summary>
 		const render_mesh_allocation_t& get_mesh(render_resource_handle_t handle) const;
+
+#pragma endregion
 
 	private:
 		static constexpr u8 MAX_SHADER_STAGES = 4;

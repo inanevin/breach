@@ -44,9 +44,7 @@ namespace brc
 		stock_world_renderer_ssao_context_t(const stock_world_renderer_ssao_context_t& other)			 = delete;
 		stock_world_renderer_ssao_context_t& operator=(const stock_world_renderer_ssao_context_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Stores timing configuration without allocating SSAO textures.</summary>
 		void init(bool record_timings);
@@ -63,16 +61,16 @@ namespace brc
 		/// <summary>Recreates resolution-dependent SSAO textures for <paramref name="size"/> (pixels).</summary>
 		void resize(vec2u16_t size);
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>Uploads SSAO projection and kernel parameters into the CBV for <paramref name="frame_index"/>.</summary>
 		void update_cbv(u8 frame_index, const stock_world_renderer_ssao_t& ssao, const world_renderer_view_t& main_view, vec2u16_t size);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns <c>true</c> if SSAO GPU resources are currently allocated.</summary>
 		inline bool is_created() const
@@ -175,6 +173,8 @@ namespace brc
 		{
 			return _pfd[frame_index].ssao_depth_texture_uav_index;
 		}
+
+#pragma endregion
 
 	private:
 		struct frame_data_t

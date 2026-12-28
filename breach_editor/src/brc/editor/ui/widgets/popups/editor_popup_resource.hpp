@@ -49,18 +49,18 @@ namespace brc
 		editor_popup_resource_t(const editor_popup_resource_t&)			   = delete;
 		editor_popup_resource_t& operator=(const editor_popup_resource_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_popup_resource_config_t& config);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void focus_search();
+
+#pragma endregion
 
 	private:
 		struct item_t

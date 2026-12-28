@@ -56,23 +56,21 @@ namespace brc
 		static constexpr u32 MAX_TEXT_LENGTH		  = 4095;
 		static_assert(RECORD_CAPACITY <= UINT16_MAX);
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init();
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void drain();
 		void clear();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		static editor_log_store_t& get()
 		{
@@ -109,6 +107,8 @@ namespace brc
 		{
 			return _history[get_category_index(record.level)].text + record.text_begin % CATEGORY_TEXT_CAPACITY;
 		}
+
+#pragma endregion
 
 	private:
 		struct buffer_t

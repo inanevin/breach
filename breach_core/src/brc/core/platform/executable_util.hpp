@@ -42,9 +42,7 @@ namespace brc
 		/// <summary>[Engine Internal] Win32 group icon resource identifier written into target executables.</summary>
 		static inline constexpr u16 ICON_RESOURCE_ID = 1;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		/// <summary>
 		/// [Engine Internal] Resizes <paramref name="image_path"/> into standard multi-resolution icon sizes (16..256 px, aspect-preserving) and embeds them as the executable's icon resource.
@@ -54,5 +52,7 @@ namespace brc
 		/// <param name="diagnostics">Cleared on entry; receives an error description if the operation fails.</param>
 		/// <returns><c>true</c> if the executable icon resource was updated; <c>false</c> on failure.</returns>
 		static bool set_icon(const char* executable_path, const char* image_path, string_t& diagnostics);
+
+#pragma endregion
 	};
 }

@@ -85,9 +85,7 @@ namespace brc
 		world_debug_draw_t(const world_debug_draw_t&)			 = delete;
 		world_debug_draw_t& operator=(const world_debug_draw_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Allocates debug draw buffers according to <paramref name="config"/>.</summary>
 		void init(const world_debug_draw_config_t& config);
@@ -98,9 +96,9 @@ namespace brc
 		/// <summary>[Engine Internal] Clears all submitted primitives and resets dropped-primitive counters for a new frame.</summary>
 		void begin_frame();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>Draws a 3D line segment between <paramref name="from"/> and <paramref name="to"/>.</summary>
 		void draw_line(const vec3f_t& from, const vec3f_t& to, const color_t& color, f32 thickness_px = 2.0f, debug_draw_depth_e depth = debug_draw_depth_e::depth_tested);
@@ -178,9 +176,9 @@ namespace brc
 		/// <summary>[Engine Internal] Exports queued debug primitives into <paramref name="snapshot"/> for the render thread.</summary>
 		void write_render_snapshot(world_debug_render_snapshot_t& snapshot);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the number of debug lines dropped this frame due to capacity limits.</summary>
 		inline u32 get_dropped_line_count() const
@@ -205,6 +203,8 @@ namespace brc
 		{
 			return _dropped_texture_count;
 		}
+
+#pragma endregion
 
 	private:
 		struct text_command_t

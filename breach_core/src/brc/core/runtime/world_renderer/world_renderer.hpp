@@ -53,9 +53,7 @@ namespace brc
 		/// <summary>Number of snapshot mailbox slots used to decouple simulation snapshot production from render-thread consumption.</summary>
 		static inline constexpr u8 SNAPSHOT_SLOT_COUNT = 3;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Initializes GPU resources, pipelines, and snapshot slots using <paramref name="config"/> and <paramref name="debug_draw_config"/>.</summary>
 		virtual void init(const world_render_context_config_t& config, const world_debug_draw_config_t& debug_draw_config) = 0;
@@ -66,9 +64,9 @@ namespace brc
 		/// <summary>Resizes resolution-dependent render targets and resets temporal history to <paramref name="size"/> (pixels).</summary>
 		virtual void resize(vec2u16_t size) = 0;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>Reads back completed GPU pass timestamp queries for <paramref name="frame_index"/> and publishes them to performance metrics.</summary>
 		virtual void collect_timings(u8 frame_index) = 0;
@@ -102,9 +100,9 @@ namespace brc
 		/// <summary>Records entity ID geometry onto <paramref name="cmd"/> for GPU viewport picking.</summary>
 		virtual void draw_entity_ids(gfx_handle_t cmd, u8 frame_index, gpu_index_t global_cbv_index, gfx_handle_t global_layout) const = 0;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the simulation timing metadata stored on the currently active render-thread snapshot.</summary>
 		virtual const world_renderer_snapshot_timing_t& get_render_snapshot_timing() const = 0;
@@ -129,5 +127,7 @@ namespace brc
 
 		/// <summary>Returns the index of the snapshot slot currently bound for rendering.</summary>
 		virtual u8 get_render_snapshot_slot() const = 0;
+
+#pragma endregion
 	};
 }

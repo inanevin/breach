@@ -54,9 +54,7 @@ namespace brc
 		world_audio_controller_t(const world_audio_controller_t&)			 = delete;
 		world_audio_controller_t& operator=(const world_audio_controller_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Binds this controller to <paramref name="world"/>.</summary>
 		void init(world_t& world);
@@ -83,9 +81,9 @@ namespace brc
 		/// <summary>[Engine Internal] Updates the world time scale used to pause voices at zero scale and modulate pitch.</summary>
 		void set_time_scale(f32 time_scale);
 
-		// -----------------------------------------------------------------------------
-		// playback
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region playback
 
 		/// <summary>Starts or restarts audio playback on an entity with a <see cref="component_audio_source_t"/>.</summary>
 		/// <param name="entity">Target entity ID.</param>
@@ -114,6 +112,8 @@ namespace brc
 
 		/// <summary>Resumes all active audio voices in the world if not paused by zero time scale.</summary>
 		void resume_all();
+
+#pragma endregion
 
 	private:
 		bool		create_voice(entity_id_t entity, bool start);

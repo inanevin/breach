@@ -57,9 +57,7 @@ namespace brc
 		stock_world_renderer_gi_context_t(const stock_world_renderer_gi_context_t& other)	   = delete;
 		stock_world_renderer_gi_context_t& operator=(const stock_world_renderer_gi_context_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Stores GI settings and timing configuration from <paramref name="config"/> without allocating resolution-dependent targets.</summary>
 		void init(const world_render_context_config_t& config);
@@ -76,9 +74,9 @@ namespace brc
 		/// <summary>Recreates resolution-dependent GI targets for <paramref name="size"/> (pixels) and invalidates temporal history.</summary>
 		void resize(vec2u16_t size);
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>Updates Brixelizer mesh instances and active GI state from <paramref name="snapshot"/> and interpolated <paramref name="entity_models"/>.</summary>
 		void prepare(const stock_world_renderer_snapshot_t& snapshot, span_t<const mat4x3_t> entity_models);
@@ -107,9 +105,9 @@ namespace brc
 		/// <summary>Returns the GPU execution duration (in microseconds) of GI passes for <paramref name="frame_index"/>.</summary>
 		i64 collect_timings(u8 frame_index) const;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns <c>true</c> if GI GPU resources have been created.</summary>
 		inline bool is_created() const
@@ -146,6 +144,8 @@ namespace brc
 		{
 			return _motion_index;
 		}
+
+#pragma endregion
 
 	private:
 		struct instance_t

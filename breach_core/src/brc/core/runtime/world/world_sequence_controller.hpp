@@ -54,9 +54,7 @@ namespace brc
 		world_sequence_controller_t(const world_sequence_controller_t&)			   = delete;
 		world_sequence_controller_t& operator=(const world_sequence_controller_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Binds this controller to <paramref name="world"/> and registers its resource reload listener.</summary>
 		void init(world_t& world, u32 page_size);
@@ -83,9 +81,9 @@ namespace brc
 		/// <summary>[Engine Internal] Advances all playing <see cref="component_sequence_player_t"/> entities by <paramref name="delta_time"/> seconds and updates camera overrides.</summary>
 		void tick(f32 delta_time);
 
-		// -----------------------------------------------------------------------------
-		// playback
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region playback
 
 		/// <summary>Starts or resumes sequence playback on <paramref name="entity"/> (optionally restarting from time zero when <paramref name="restart"/> is true).</summary>
 		/// <returns><c>true</c> if the sequence asset is ready and playback started; <c>false</c> otherwise.</returns>
@@ -138,15 +136,17 @@ namespace brc
 		/// <summary>[Engine Internal] Captures an unkeyed value before the first auto-key edit.</summary>
 		void capture_preview_value(entity_id_t entity, const sequence_track_def_t& track, const sequence_key_t* initial = nullptr);
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		/// <summary>Returns <c>true</c> if <paramref name="entity"/> currently has an actively playing sequence.</summary>
 		bool is_playing(entity_id_t entity) const;
 
 		/// <summary>Returns the current playback timestamp in seconds for <paramref name="entity"/>, or <c>0.0f</c> if inactive.</summary>
 		f32 get_time(entity_id_t entity) const;
+
+#pragma endregion
 
 	private:
 		struct clip_t

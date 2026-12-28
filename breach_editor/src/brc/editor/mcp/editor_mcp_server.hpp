@@ -46,9 +46,7 @@ namespace brc
 		editor_mcp_server_t(const editor_mcp_server_t&)			   = delete;
 		editor_mcp_server_t& operator=(const editor_mcp_server_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Starts the Named Pipe listener and writes the project discovery file under <c>Intermediate/editor_mcp.json</c>.</summary>
 		bool init();
@@ -59,9 +57,9 @@ namespace brc
 		/// <summary>[Engine Internal] Dispatches pending MCP requests and advances in-flight async operations on the main editor thread.</summary>
 		void tick();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline bool is_running() const
 		{
@@ -87,6 +85,8 @@ namespace brc
 		{
 			return _last_request_us.load(std::memory_order_acquire);
 		}
+
+#pragma endregion
 
 	private:
 		enum class async_operation_e : u8

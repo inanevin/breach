@@ -67,9 +67,7 @@ namespace brc
 			return instance;
 		}
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Stages and immediately activates the game plugin DLL at <paramref name="path"/>. Asserts no plugin is currently loaded.</summary>
 		bool load(const char* path, string_t& diagnostics);
@@ -98,9 +96,9 @@ namespace brc
 		/// <summary>[Engine Internal] Dispatches the plugin's <c>end_play</c> callback and decrements the active playing-world count.</summary>
 		void end_play(world_t& world);
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>[Engine Internal] Dispatches the plugin's <c>editor_tick</c> callback.</summary>
 		void editor_tick(world_t& world, f32 dt);
@@ -153,9 +151,9 @@ namespace brc
 		/// <summary>[Engine Internal] Dispatches a UI canvas event to the active plugin.</summary>
 		void canvas_event(world_t& world, const canvas_event_t& event);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>[Engine Internal] Resolves a <see cref="world_config_t"/> for <paramref name="type"/> and <paramref name="render_resolution"/>, allowing the plugin to customize it.</summary>
 		world_config_t get_world_config(world_config_type_e type, vec2u16_t render_resolution) const;
@@ -198,6 +196,8 @@ namespace brc
 		{
 			return *_staged_schema;
 		}
+
+#pragma endregion
 
 	private:
 		bool deactivate(string_t& diagnostics);

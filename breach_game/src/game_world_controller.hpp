@@ -39,16 +39,14 @@ namespace brc
 		game_world_controller_t(const game_world_controller_t&)			   = delete;
 		game_world_controller_t& operator=(const game_world_controller_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		bool init(vec2u16_t render_resolution, const project_package_meta_t& package_meta);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void tick();
 		void resize(vec2u16_t render_resolution);
@@ -62,9 +60,9 @@ namespace brc
 		bool acquire_render_world();
 		bool render_world(gfx_handle_t queue, gfx_handle_t signal, u64 signal_value, u8 frame_index, gpu_index_t global_cbv_index, gfx_handle_t global_layout);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline world_t& get_main_world()
 		{
@@ -90,6 +88,8 @@ namespace brc
 		{
 			return _initialized;
 		}
+
+#pragma endregion
 
 	private:
 		void update_screen_camera();

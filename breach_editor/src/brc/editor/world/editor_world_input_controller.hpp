@@ -63,17 +63,15 @@ namespace brc
 		editor_world_input_controller_t(const editor_world_input_controller_t&)			   = delete;
 		editor_world_input_controller_t& operator=(const editor_world_input_controller_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(editor_world_t& world, editor_world_handle_t handle);
 		void uninit();
 		void deactivate();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void tick(const vec2f_t& relative_position, bool hovered);
 		void pointer_press(const vec2f_t& relative_position, editor_world_input_pointer_button_e button);
@@ -111,9 +109,9 @@ namespace brc
 
 		void show_toast(const char* text, f32 hold_seconds = 1.4f) const;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline u32 get_visibility_generation() const
 		{
@@ -134,6 +132,8 @@ namespace brc
 		{
 			return _box_select_current;
 		}
+
+#pragma endregion
 
 	private:
 		void begin_camera_control(window_runtime_t& runtime, bool pan);

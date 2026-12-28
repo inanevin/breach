@@ -46,31 +46,31 @@ namespace brc
 		editor_main_toolbar_t(const editor_main_toolbar_t& other)			 = delete;
 		editor_main_toolbar_t& operator=(const editor_main_toolbar_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void serialize(nlohmann::json& j) const;
 		void deserialize(const nlohmann::json& j);
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		bool is_window_drag_region(const vec2f_t& pos) const;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		editor_world_view_e get_world_view() const;
+
+#pragma endregion
 
 	private:
 		void refresh_play_controls();

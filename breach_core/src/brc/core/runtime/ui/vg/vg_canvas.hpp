@@ -97,9 +97,7 @@ namespace brc::ui
 		vg_canvas_t(const vg_canvas_t&)			   = delete;
 		vg_canvas_t& operator=(const vg_canvas_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Allocates vertex, index, and text-cache pools according to <paramref name="cfg"/>.</summary>
 		void init(const vg_canvas_config_t& cfg);
@@ -113,9 +111,9 @@ namespace brc::ui
 		/// <summary>Finalizes the frame and sorts emitted draw commands by draw order and shader order for batching.</summary>
 		void frame_end();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>Pushes a clip rectangle <paramref name="rect"/> (x, y, w, h) intersected with the current clip onto the CPU or scissor clip stack.</summary>
 		void push_clip(const vec4f_t& rect, clip_mode_e mode);
@@ -144,16 +142,16 @@ namespace brc::ui
 		/// <summary>Returns true if <paramref name="handle"/> matches the current text cache generation and bounds.</summary>
 		bool is_text_run_valid(vg_text_run_handle_t handle) const;
 
-		// -----------------------------------------------------------------------------
-		// pipelines
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region pipelines
 
 		/// <summary>[Engine Internal] Resolves resource handles on all recorded draws into render-thread handles using <paramref name="pipeline_variant_flags"/>.</summary>
 		void resolve(u32 pipeline_variant_flags = 0);
 
-		// -----------------------------------------------------------------------------
-		// paint
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region paint
 
 		/// <summary>Emits a filled and/or outlined (optionally rounded and gradient-shaded) rectangle over [<paramref name="min"/>, <paramref name="max"/>].</summary>
 		void add_rect(const vec2f_t& min, const vec2f_t& max, const vg_rect_paint_t& paint, const ui_render_state_t& state, u32 draw_order = 0);
@@ -184,9 +182,9 @@ namespace brc::ui
 		/// </summary>
 		vg_draw_snapshot_t copy_frame(vg_draw_batch_t* batches, vg_vertex_t* vertices, vg_index_t* indices, ui_draw_parameters_t* parameters, u32 vertex_base = 0, u32 index_base = 0, u32 parameter_base = 0) const;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the number of draw entries recorded in the current frame.</summary>
 		inline u32 get_draw_count() const
@@ -211,6 +209,8 @@ namespace brc::ui
 		{
 			return _text_run_generation;
 		}
+
+#pragma endregion
 
 	private:
 		vg_draw_t*	 begin_draw(u32 draw_order, const ui_render_state_t& state, u32 vertex_count = 0);

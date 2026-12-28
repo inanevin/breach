@@ -72,17 +72,15 @@ namespace brc
 		editor_asset_importer_t(const editor_asset_importer_t&)			   = delete;
 		editor_asset_importer_t& operator=(const editor_asset_importer_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(editor_asset_manager_t& manager);
 		void uninit();
 		void tick();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		bool enqueue_import(sid_t target_folder_guid, span_t<const string_t> paths, vector_t<editor_asset_import_option_entry_t> options);
 		bool enqueue_cook(sid_t asset_guid);
@@ -91,9 +89,9 @@ namespace brc
 		bool is_importing() const;
 		bool is_busy() const;
 
-		// -----------------------------------------------------------------------------
-		// helpers
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region helpers
 
 		static sid_t resolve_or_generate_asset_guid(const char* target_directory, const char* asset_name, bool allow_overwrite);
 		static bool	 stage_source_file(const string_t& assets_path, const char* target_directory, const char* asset_name, const char* source_full_path, string_t& out_source_relative, sid_t& out_source_guid, sid_t& out_source_parent_folder_guid);
@@ -108,6 +106,8 @@ namespace brc
 										  bool									 allow_overwrite,
 										  const editor_asset_import_callbacks_t& callbacks,
 										  sid_t*								 out_guid = nullptr);
+
+#pragma endregion
 
 	private:
 		enum class request_type_e : u8

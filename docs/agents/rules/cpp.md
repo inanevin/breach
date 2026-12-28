@@ -118,7 +118,7 @@ backend.cmd_dispatch(cmd, {.group_size_x = (static_cast<u32>(size.x) + 31) / 32,
 - Do not delete existing comments while editing code unless the user explicitly asks you to remove them.
 - Do not add call-site parameter-name comments such as `/*input=*/false`; pass the argument plainly.
 - Exception: XML API documentation comments (`/// <summary>`) on classes, structs, enums, fields, and public APIs in headers are governed by [API documentation](documentation.md).
-- Exception: section-divider comments inside class bodies (see [class layout](headers.md#class-layout)) are part of the layout, not prose. Preserve them.
+- Use `#pragma region` and `#pragma endregion` for named sections in class headers. See [class layout](headers.md#class-layout).
 - Getter functions must always be prefixed with `get_`, for example `get_device()`, `get_swapchain()`, `get_resource_count()`.
 - Getters that return a bool or check a condition must be prefixed with `is_`, for example `is_valid()`, `is_ready()`, `is_empty()`.
 - These getter naming rules apply to classes only. Data structure types (containers, span/string/vector-like types, and other std-style building blocks) should follow std conventions instead, for example `size()`, `empty()`, `data()`, `begin()`.

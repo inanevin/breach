@@ -39,12 +39,12 @@ namespace brc
 		editor_panel_resources_t(const editor_panel_resources_t&)			 = delete;
 		editor_panel_resources_t& operator=(const editor_panel_resources_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent) override;
 		void uninit() override;
+
+#pragma endregion
 
 	private:
 		struct resource_row_t
@@ -59,19 +59,19 @@ namespace brc
 			sid_t					hash  = 0;
 		};
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		void refresh_rows();
 		void clear_rows();
 		void add_row(sid_t hash, const resource_entry_t& entry);
 
-		// -----------------------------------------------------------------------------
-		// handlers
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region handlers
 
 		static void on_resources_tick(ui::ui_context_t& ui, ui::widget_id_t id, f32 dt_seconds, void* user_data);
+
+#pragma endregion
 
 	private:
 		editor_scrollbar_t				_scrollbar			 = {};

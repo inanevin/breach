@@ -89,16 +89,14 @@ namespace brc
 		editor_modal_controller_t(editor_modal_controller_t&&) noexcept			   = default;
 		editor_modal_controller_t& operator=(editor_modal_controller_t&&) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void request_modal(const editor_modal_desc_t& desc);
 		void set_body_text(const char* text);
@@ -106,11 +104,13 @@ namespace brc
 
 		static editor_modal_controller_t* find(ui::ui_context_t& ui);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		bool is_visible() const;
+
+#pragma endregion
 
 	private:
 		static constexpr u32 MAX_BUTTONS = 4;

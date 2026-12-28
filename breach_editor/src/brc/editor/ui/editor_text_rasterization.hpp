@@ -34,13 +34,13 @@ namespace brc
 	public:
 		editor_text_rasterization_t() = delete;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma region accessors
 
 		static bool					   is_subpixel_enabled();
 		static void					   set_subpixel_enabled(bool enabled);
 		static ui::glyph_raster_mode_e get_rasterization_type();
+
+#pragma endregion
 
 	private:
 		friend class editor_app_t;

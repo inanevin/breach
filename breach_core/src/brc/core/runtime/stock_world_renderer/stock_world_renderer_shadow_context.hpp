@@ -71,9 +71,7 @@ namespace brc
 		stock_world_renderer_shadow_context_t(const stock_world_renderer_shadow_context_t& other)			 = delete;
 		stock_world_renderer_shadow_context_t& operator=(const stock_world_renderer_shadow_context_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Allocates per-frame shadow command buffers and shadow-view GPU buffers according to <paramref name="config"/>.</summary>
 		void init(const stock_world_renderer_shadow_context_config_t& config);
@@ -87,9 +85,9 @@ namespace brc
 		/// <summary>Retires and destroys shadow-map allocations that have gone unused past the frame latency window.</summary>
 		void end_allocations();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>Returns an existing shadow-map allocation matching <paramref name="stable_id"/> and <paramref name="type"/> (recreating on size/layer mismatch), or allocates a new slot.</summary>
 		stock_world_renderer_shadow_allocation_t* get_or_create_allocation(u32 stable_id, u8 type, vec2u16_t resolution, u8 layer_count);
@@ -97,9 +95,9 @@ namespace brc
 		/// <summary>Finds an active shadow-map allocation by <paramref name="stable_id"/> and light <paramref name="type"/>, or returns <c>nullptr</c>.</summary>
 		const stock_world_renderer_shadow_allocation_t* find_allocation(u32 stable_id, u8 type) const;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the configured maximum number of shadow views per frame.</summary>
 		inline u16 get_view_max() const
@@ -124,6 +122,8 @@ namespace brc
 		{
 			return _pfd[frame_index].shadow_views;
 		}
+
+#pragma endregion
 
 	private:
 		struct frame_data_t

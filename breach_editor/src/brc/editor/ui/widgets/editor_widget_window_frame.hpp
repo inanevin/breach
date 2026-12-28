@@ -53,22 +53,20 @@ namespace brc
 		editor_widget_window_frame_t(const editor_widget_window_frame_t&)			 = delete;
 		editor_widget_window_frame_t& operator=(const editor_widget_window_frame_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_widget_window_frame_config_t& config);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		bool is_window_drag_region(const vec2i16_t& pos) const;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
@@ -84,6 +82,8 @@ namespace brc
 		{
 			return _window_buttons;
 		}
+
+#pragma endregion
 
 	private:
 		static void on_minimize_window(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data);

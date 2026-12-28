@@ -260,9 +260,7 @@ namespace brc
 		}
 
 	public:
-		// -----------------------------------------------------------------------------
-		// iterator
-		// -----------------------------------------------------------------------------
+#pragma region iterator
 
 		template <typename OBJECT_TYPE, typename BUCKET_TYPE> struct iterator_impl_t
 		{
@@ -353,9 +351,9 @@ namespace brc
 			return const_iterator_t(_buckets, _active_buckets, MAX_BUCKETS - 1, _bucket_cap, _bucket_cap);
 		}
 
-		// -----------------------------------------------------------------------------
-		// handle iterator
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region handle iterator
 
 		struct handle_iterator_t
 		{
@@ -437,6 +435,8 @@ namespace brc
 		{
 			return handle_iterator_t(_buckets, _active_buckets, MAX_BUCKETS - 1, _bucket_cap, _bucket_cap);
 		}
+
+#pragma endregion
 
 	private:
 		inline u32 alloc_bucket()

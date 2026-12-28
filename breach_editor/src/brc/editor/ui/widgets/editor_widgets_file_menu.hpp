@@ -81,28 +81,28 @@ namespace brc
 		editor_file_menu_t(editor_file_menu_t&&) noexcept			 = default;
 		editor_file_menu_t& operator=(editor_file_menu_t&&) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_file_menu_item_desc_t* items, u16 item_count, const editor_file_menu_style_t& style, void (*command_fn)(u16 command, void* user_data), void* command_user_data);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void close();
 		void set_before_open_callback(void (*before_open_fn)(u32 index, void* user_data), void* user_data);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
 			return _root;
 		}
+
+#pragma endregion
 
 	private:
 		static constexpr u32 MAX_TOP_ITEMS = 8;

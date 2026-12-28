@@ -43,11 +43,11 @@ namespace brc
 		editor_asset_watcher_t(const editor_asset_watcher_t&)			 = delete;
 		editor_asset_watcher_t& operator=(const editor_asset_watcher_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		void process(span_t<const editor_file_change_t> changes);
+
+#pragma endregion
 
 	private:
 		void apply_file_change(const editor_file_change_t& change);

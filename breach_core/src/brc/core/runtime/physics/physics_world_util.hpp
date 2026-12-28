@@ -66,16 +66,14 @@ namespace brc
 	public:
 		physics_world_util_t() = delete;
 
-		// -----------------------------------------------------------------------------
-		// shapes
-		// -----------------------------------------------------------------------------
+#pragma region shapes
 
 		/// <summary>[Engine Internal] Constructs a Jolt collider shape (primitive, mesh, or compound) for <paramref name="entity"/> scaled by <paramref name="scale"/>.</summary>
 		static JPH::RefConst<JPH::Shape> create_shape(world_t& world, entity_id_t entity, const component_physical_t& physical, const vec3f_t& scale);
 
-		// -----------------------------------------------------------------------------
-		// constraints
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region constraints
 
 		/// <summary>[Engine Internal] Creates Jolt constraints for all constraint components attached to <paramref name="entity"/>.</summary>
 		static bool create_constraints(world_t& world, JPH::PhysicsSystem& system, entity_id_t entity, component_system_constraints_t& system_constraints);
@@ -86,9 +84,9 @@ namespace brc
 		/// <summary>[Engine Internal] Synchronizes live ECS constraint motor/limit properties onto their active Jolt constraints.</summary>
 		static void sync_constraint_properties(world_t& world, JPH::PhysicsSystem& system, entity_id_t entity, const component_system_constraints_t& system_constraints);
 
-		// -----------------------------------------------------------------------------
-		// conversions
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region conversions
 
 		/// <summary>[Engine Internal] Converts a Breach <see cref="vec3f_t"/> to a Jolt <c>Vec3</c>.</summary>
 		static JPH::Vec3 to_jolt(const vec3f_t& value);
@@ -116,6 +114,8 @@ namespace brc
 
 		/// <summary>[Engine Internal] Returns true if <paramref name="layer"/> encodes a moving (dynamic or kinematic) broad-phase layer.</summary>
 		static bool is_moving_layer(JPH::ObjectLayer layer);
+
+#pragma endregion
 
 	private:
 		struct constraint_create_context_t

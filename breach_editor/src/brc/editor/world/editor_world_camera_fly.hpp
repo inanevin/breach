@@ -37,16 +37,14 @@ namespace brc
 		editor_world_camera_fly_t(editor_world_camera_fly_t&& other)			= delete;
 		editor_world_camera_fly_t& operator=(editor_world_camera_fly_t&& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(world_t& world) override;
 		void uninit(world_t& world) override;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void pass_input(world_t& world, const editor_world_camera_input_t& input) override;
 		void tick(world_t& world, f32 dt_seconds) override;
@@ -57,14 +55,16 @@ namespace brc
 		void fit_to_bounds(world_t& world, const aabb_t& bounds, f32 aspect, bool immediate = false) override;
 		void reset_to_bounds(world_t& world, const aabb_t& bounds, f32 aspect, bool immediate = false) override;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline entity_id_t get_entity() const override
 		{
 			return _camera_entity;
 		}
+
+#pragma endregion
 
 	private:
 		vec3f_t		_direction_input	   = vec3f_t::zero;

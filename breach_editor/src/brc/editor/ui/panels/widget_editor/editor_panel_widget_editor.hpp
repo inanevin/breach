@@ -96,25 +96,23 @@ namespace brc
 		editor_panel_widget_editor_t(const editor_panel_widget_editor_t&)			 = delete;
 		editor_panel_widget_editor_t& operator=(const editor_panel_widget_editor_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void serialize(nlohmann::json& j) const override;
 		void deserialize(const nlohmann::json& j) override;
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent) override;
 		void uninit() override;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_widget(sid_t widget_guid, const char* asset_name);
 		void apply_external_edit(const widget_def_t& def, sid_t selected_node_guid);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline sid_t get_widget_guid() const
 		{
@@ -125,6 +123,8 @@ namespace brc
 		{
 			return _widget_def;
 		}
+
+#pragma endregion
 
 	private:
 		struct tracked_resource_t

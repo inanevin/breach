@@ -56,9 +56,7 @@ namespace brc
 		world_screen_t(const world_screen_t&)			 = delete;
 		world_screen_t& operator=(const world_screen_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Initializes viewport and render dimensions to <paramref name="render_size"/>.</summary>
 		void init(vec2u16_t render_size);
@@ -66,9 +64,9 @@ namespace brc
 		/// <summary>[Engine Internal] Resets viewport, camera, and cursor state.</summary>
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>[Engine Internal] Updates the input viewport rectangle (<c>x, y, width, height</c>), render resolution, and DPI scale.</summary>
 		void set_viewport(const vec4f_t& input_rect, vec2u16_t render_size, f32 dpi_scale);
@@ -119,9 +117,9 @@ namespace brc
 		/// <summary>Constructs a world-space picking ray through a normalized top-left viewport coordinate in <c>[0, 1]</c>.</summary>
 		static bool relative_position_to_world_ray(const mat4x4_t& inv_view_proj, const vec2f_t& relative_position, world_ray_t& out_ray);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the active input viewport rectangle as <c>(x, y, width, height)</c> in window coordinates.</summary>
 		inline const vec4f_t& get_input_rect() const
@@ -164,6 +162,8 @@ namespace brc
 		{
 			return _cursor_visible;
 		}
+
+#pragma endregion
 
 	private:
 		mat4x4_t					_view_proj					 = mat4x4_t::identity;

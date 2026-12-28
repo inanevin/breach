@@ -45,28 +45,28 @@ namespace brc
 		editor_popup_color_wheel_t(const editor_popup_color_wheel_t&)			 = delete;
 		editor_popup_color_wheel_t& operator=(const editor_popup_color_wheel_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_popup_color_wheel_config_t& config);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		static vec2f_t calculate_size(ui::ui_context_t& ui, bool hdr);
 		static vec2f_t calculate_position(ui::ui_context_t& ui, const vec2f_t& requested_position, bool hdr = false);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
 			return _root;
 		}
+
+#pragma endregion
 
 	private:
 		editor_widget_color_wheel_t _color_wheel = {};

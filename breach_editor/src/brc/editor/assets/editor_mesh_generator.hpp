@@ -94,9 +94,7 @@ namespace brc
 		editor_mesh_generator_t(const editor_mesh_generator_t&)			   = delete;
 		editor_mesh_generator_t& operator=(const editor_mesh_generator_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		static bool generate_cube(const editor_mesh_generator_cube_params_t& params, ostream_t& out);
 		static bool generate_plane(const editor_mesh_generator_plane_params_t& params, ostream_t& out);
@@ -107,5 +105,7 @@ namespace brc
 		static bool generate_scale_gizmo(const editor_mesh_generator_scale_gizmo_params_t& params, ostream_t& out);
 		static bool generate_rotation_gizmo(const editor_mesh_generator_rotation_gizmo_params_t& params, ostream_t& out);
 		static void ensure_default_meshes();
+
+#pragma endregion
 	};
 }

@@ -50,28 +50,28 @@ namespace brc
 		editor_splash_screen_t(editor_splash_screen_t&&) noexcept			 = default;
 		editor_splash_screen_t& operator=(editor_splash_screen_t&&) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_splash_screen_config_t& config);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void update_progress(f32 progress);
 		void update_progress_text(const char* text);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
 			return _root;
 		}
+
+#pragma endregion
 
 	private:
 		ui::ui_context_t*			 _ui		   = nullptr;

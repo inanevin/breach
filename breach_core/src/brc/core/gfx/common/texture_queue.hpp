@@ -98,9 +98,7 @@ namespace brc
 		texture_queue_t& operator=(const texture_queue_t&) = delete;
 		~texture_queue_t();
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Reserves internal queue storage for up to <paramref name="reserve_count"/> pending uploads, regions, and transitions.</summary>
 		void init(u32 reserve_count = 32);
@@ -108,9 +106,9 @@ namespace brc
 		/// <summary>Releases any queued CPU pixel buffers according to their ownership mode and clears all pending queues.</summary>
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>
 		/// Enqueues a mip-chain upload. Asserts non-null handles and <c>1 &lt;= desc.mips.size &lt;= MAX_MIPS</c>.
@@ -145,15 +143,17 @@ namespace brc
 		/// <returns>True if any command buffer was submitted; false when no uploads were queued.</returns>
 		bool submit(const texture_queue_submit_desc_t& desc);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns true if there are queued full-texture or region uploads awaiting <see cref="flush"/>.</summary>
 		bool has_uploads() const;
 
 		/// <summary>Returns true if there are completed uploads awaiting post-upload state transitions via <see cref="transit"/>.</summary>
 		bool has_transits() const;
+
+#pragma endregion
 
 	private:
 		struct entry_t

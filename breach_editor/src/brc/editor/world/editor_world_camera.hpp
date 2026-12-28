@@ -74,16 +74,14 @@ namespace brc
 		editor_world_camera_t(editor_world_camera_t&& other)			= delete;
 		editor_world_camera_t& operator=(editor_world_camera_t&& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		virtual void init(world_t& world)	= 0;
 		virtual void uninit(world_t& world) = 0;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		virtual void pass_input(world_t& world, const editor_world_camera_input_t& input)										  = 0;
 		virtual void set_transform(world_t& world, const vec3f_t& position, const quat_t& rotation)								  = 0;
@@ -99,9 +97,9 @@ namespace brc
 			fit_to_bounds(world, bounds, aspect, immediate);
 		}
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		virtual entity_id_t get_entity() const = 0;
 
@@ -109,6 +107,8 @@ namespace brc
 		{
 			return _focus_enabled;
 		}
+
+#pragma endregion
 
 	protected:
 		static f32	   calculate_fit_distance(const world_t& world, entity_id_t camera_entity, const quat_t& target_rotation, const aabb_t& bounds, f32 aspect);

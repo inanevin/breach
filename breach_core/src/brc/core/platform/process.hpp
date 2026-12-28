@@ -73,9 +73,7 @@ namespace brc
 	{
 	public:
 		process_t() = delete;
-		// -----------------------------------------------------------------------------
-		// process lifetime
-		// -----------------------------------------------------------------------------
+#pragma region process lifetime
 
 		/// <summary>[Engine Internal] Initializes OS process state (DPI awareness, COM, window class registration). Managed by the host executable.</summary>
 		static void init();
@@ -106,9 +104,9 @@ namespace brc
 		/// <returns><c>true</c> on success; <c>false</c> on OS error.</returns>
 		static bool unload_library(void* library, string_t& diagnostics);
 
-		// -----------------------------------------------------------------------------
-		// io
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region io
 
 		/// <summary>Opens <paramref name="url"/> in the user's default web browser.</summary>
 		static void open_url(const char* url);
@@ -151,9 +149,9 @@ namespace brc
 		/// <summary>Returns the UTF-8 forward-slash path to the current process executable, or an empty string on error.</summary>
 		static string_t get_executable_path();
 
-		// -----------------------------------------------------------------------------
-		// os query
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region os query
 
 		/// <summary>
 		/// Queries the current process's resident memory usage (working set) in bytes.
@@ -200,9 +198,9 @@ namespace brc
 		/// </summary>
 		static void set_cursor_position(void* window_handle, const vec2i16_t& position);
 
-		// -----------------------------------------------------------------------------
-		// window
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region window
 
 		/// <summary>[Engine Internal] Creates a native OS window bound to <paramref name="runtime"/>. Caller must keep <paramref name="runtime"/> alive until <see cref="destroy_window"/>.</summary>
 		static bool create_window(const char* title, const vec2i16_t& pos, const vec2u16_t& size, window_style_e window_style, f32 window_alpha, bool always_on_top, window_runtime_t& runtime);
@@ -248,5 +246,7 @@ namespace brc
 
 		/// <summary>[Engine Internal] Shows or hides the OS cursor associated with <paramref name="window_handle"/>.</summary>
 		static void set_cursor_visible(void* window_handle, bool visible);
+
+#pragma endregion
 	};
 }

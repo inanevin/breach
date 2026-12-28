@@ -131,9 +131,7 @@ namespace brc
 		/// <summary>Returns the process-wide <see cref="audio_engine_t"/> singleton.</summary>
 		static audio_engine_t& get();
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>
 		/// [Engine Internal] Initializes the audio device, streaming resource manager, mix buses, and voice pools.
@@ -156,9 +154,9 @@ namespace brc
 		/// </summary>
 		void tick();
 
-		// -----------------------------------------------------------------------------
-		// voices
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region voices
 
 		/// <summary>
 		/// Allocates a new voice in the stopped state backed by <paramref name="audio"/>.
@@ -216,9 +214,9 @@ namespace brc
 		/// </summary>
 		void set_voice_settings(audio_voice_handle_t handle, const audio_voice_settings_t& settings);
 
-		// -----------------------------------------------------------------------------
-		// buses
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region buses
 
 		/// <summary>
 		/// Sets the linear volume gain of mix bus <paramref name="bus"/> (<c>0.0f</c> = muted, <c>1.0f</c> = unity gain).
@@ -226,9 +224,9 @@ namespace brc
 		/// </summary>
 		void set_bus_volume(audio_bus_e bus, f32 volume);
 
-		// -----------------------------------------------------------------------------
-		// listener
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region listener
 
 		/// <summary>
 		/// Updates the 3D audio listener (index 0) with world up fixed to <c>(0, 1, 0)</c>.
@@ -239,9 +237,9 @@ namespace brc
 		/// <param name="velocity">Listener world-space velocity in meters/second for Doppler shift.</param>
 		void set_listener(const vec3f_t& position, const vec3f_t& direction, const vec3f_t& velocity);
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		/// <summary>
 		/// Returns <c>true</c> if the audio engine is initialized and <paramref name="handle"/> refers to a live voice.
@@ -275,6 +273,8 @@ namespace brc
 
 		/// <summary>Returns <c>true</c> if the audio engine is currently initialized.</summary>
 		bool is_init() const;
+
+#pragma endregion
 
 	private:
 		void* _internals = nullptr;

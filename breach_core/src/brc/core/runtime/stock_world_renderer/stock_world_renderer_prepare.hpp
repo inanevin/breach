@@ -176,9 +176,7 @@ namespace brc
 		stock_world_renderer_prepare_t(const stock_world_renderer_prepare_t& other)			   = delete;
 		stock_world_renderer_prepare_t& operator=(const stock_world_renderer_prepare_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Reserves CPU-side batch and history arrays according to <paramref name="config"/>.</summary>
 		void init(const world_render_context_config_t& config);
@@ -189,16 +187,16 @@ namespace brc
 		/// <summary>Invalidates previous-frame entity, bone, and camera motion history (e.g. after a viewport resize or scene cut).</summary>
 		void reset_history();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>Interpolates snapshot state, culls views/shadows/reflections, builds draw batches, and records GPU buffer uploads onto <paramref name="cmd"/>.</summary>
 		void prepare(stock_world_renderer_core_context_t& core, const stock_world_renderer_snapshot_t& snapshot, const world_renderer_view_t& main_view, f32 interpolation_alpha, u8 frame_index, gfx_handle_t cmd);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the interpolated world-space model matrices for all snapshot entities.</summary>
 		inline span_t<const mat4x3_t> get_entity_models() const
@@ -379,6 +377,8 @@ namespace brc
 		{
 			return _motion_off;
 		}
+
+#pragma endregion
 
 	private:
 		struct entity_history_t

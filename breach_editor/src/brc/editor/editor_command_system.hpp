@@ -144,9 +144,7 @@ namespace brc
 			return *s_instance;
 		}
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(const editor_command_system_config_t& config = {});
 		void uninit();
@@ -156,9 +154,9 @@ namespace brc
 		void begin_play_history();
 		void end_play_history();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		editor_command_handle_t			 issue_command(const editor_command_issue_desc_t& desc, const void* payload_data = nullptr);
 		bool							 undo();
@@ -178,9 +176,9 @@ namespace brc
 			return issue_command(typed_desc, static_cast<const void*>(&payload));
 		}
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline editor_command_t& get_command(editor_command_handle_t handle)
 		{
@@ -269,6 +267,8 @@ namespace brc
 			static_assert(std::is_trivially_copyable_v<T>);
 			return *static_cast<const T*>(get_payload(command));
 		}
+
+#pragma endregion
 
 	private:
 		struct history_t

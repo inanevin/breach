@@ -11,7 +11,7 @@ Use the closest implementation in `Source/` and the corresponding public SDK hea
 - Name every parameter in declarations and definitions, including unused callback parameters. Leave unused parameters alone. Avoid casts to `void` to silence warnings.
 - Include the matching game header first, neighboring game headers with quotes, then `<brc/core/...>` headers, editor headers where applicable and third-party headers last. Include the declarations the plugin needs explicitly. Forward declare incomplete types where possible.
 - Keep gameplay headers independent of editor headers. Put tools under `Source/editor/`. Guard shared editor includes, calls and registrations with `#ifdef BRC_EDITOR`. Check the [build configurations](../guides/editor_and_workflows.md) when changing dependencies.
-- Mark leaf classes `final`. Make copy and ownership policy explicit for owners. Keep reflected records simple and preserve their field layout. Preserve existing comments and section dividers. Use short lowercase comments for major steps in complex code. Document non-obvious units, ownership and preconditions on declarations.
+- Mark leaf classes `final`. Make copy and ownership policy explicit for owners. Keep reflected records simple and preserve their field layout. Preserve existing comments and named regions. Use `#pragma region` and `#pragma endregion` for class sections. Use short lowercase comments for major steps in complex code. Document non-obvious units, ownership and preconditions on declarations.
 
 ## Function bodies
 

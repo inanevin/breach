@@ -62,9 +62,7 @@ namespace brc::ui
 		ui_renderer_t(const ui_renderer_t&)			   = delete;
 		ui_renderer_t& operator=(const ui_renderer_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Allocates per-frame mapped vertex, index, projection, parameter, and optional world-canvas GPU buffers.</summary>
 		void init(const ui_renderer_config_t& cfg = {});
@@ -81,6 +79,8 @@ namespace brc::ui
 
 		/// <summary>Records indexed draw calls for <paramref name="batches"/> onto <paramref name="cmd"/> using the buffers populated by <see cref="upload"/> for <paramref name="frame_index"/>.</summary>
 		void draw(gfx_handle_t cmd, const vg_draw_batch_t* batches, u32 batch_count, u8 frame_index, vec2u16_t fb_size, const ui_world_render_data_t& world_data = {});
+
+#pragma endregion
 
 	private:
 		struct per_frame_data_t

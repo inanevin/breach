@@ -64,9 +64,7 @@ namespace brc
 		stock_world_renderer_core_context_t(const stock_world_renderer_core_context_t& other)			 = delete;
 		stock_world_renderer_core_context_t& operator=(const stock_world_renderer_core_context_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Allocates per-frame GPU buffers, render targets, command buffers, UI canvas renderers, and sub-contexts according to <paramref name="config"/> and <paramref name="debug_draw_config"/>.</summary>
 		void init(const world_render_context_config_t& config, const world_debug_draw_config_t& debug_draw_config);
@@ -83,9 +81,9 @@ namespace brc
 		/// <summary>Ensures the clustered lighting cell and light-index buffers for <paramref name="frame_index"/> can hold at least <paramref name="cluster_count"/> clusters.</summary>
 		void ensure_light_cluster_capacity(u8 frame_index, u32 cluster_count);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the current render target resolution in pixels.</summary>
 		inline vec2u16_t get_size() const
@@ -722,6 +720,8 @@ namespace brc
 		{
 			return *_canvas_after_renderer;
 		}
+
+#pragma endregion
 
 	private:
 		struct frame_data_t

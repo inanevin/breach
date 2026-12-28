@@ -49,21 +49,21 @@ namespace brc
 		editor_widget_animation_library_states_t(const editor_widget_animation_library_states_t& other)			   = delete;
 		editor_widget_animation_library_states_t& operator=(const editor_widget_animation_library_states_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, editor_panel_animation_library_t& panel);
 		void uninit();
 		void reset();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void refresh();
 		void refresh_values();
 		void refresh_selection();
+
+#pragma endregion
 
 	private:
 		struct state_controls_t;

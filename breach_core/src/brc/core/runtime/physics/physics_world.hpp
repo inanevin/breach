@@ -70,9 +70,7 @@ namespace brc
 		physics_world_t(const physics_world_t&)			   = delete;
 		physics_world_t& operator=(const physics_world_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Initializes the Jolt PhysicsSystem bound to <paramref name="world"/> with <paramref name="config"/>.</summary>
 		void init(world_t& world, const world_physics_config_t& config);
@@ -89,9 +87,9 @@ namespace brc
 		/// <summary>[Engine Internal] Draws active physics shapes, bodies, and constraints into <paramref name="debug_draw"/>.</summary>
 		void draw_debug(world_debug_draw_t& debug_draw);
 
-		// -----------------------------------------------------------------------------
-		// bodies
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region bodies
 
 		/// <summary>[Engine Internal] Flushes pending ECS physical/character/constraint component creations and removals into Jolt.</summary>
 		void sync_body_create_destroy();
@@ -138,9 +136,9 @@ namespace brc
 		/// <summary>Returns the current world-space joint transforms of the active ragdoll on <paramref name="entity"/> (empty span if none).</summary>
 		span_t<const mat4x3_t> get_ragdoll_joint_globals(entity_id_t entity) const;
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		/// <summary>Returns true if <paramref name="ray"/> hits any collider matching <paramref name="filter"/>.</summary>
 		bool raycast_any(const physics_raycast_t& ray, const physics_query_filter_t& filter = {}) const;
@@ -166,9 +164,9 @@ namespace brc
 		/// <summary>Collects all hits along sphere sweep <paramref name="sphere"/> matching <paramref name="filter"/> into <paramref name="out_hits"/>.</summary>
 		physics_query_result_t spherecast_all(const physics_spherecast_t& sphere, span_t<physics_hit_t> out_hits, const physics_query_filter_t& filter = {}) const;
 
-		// -----------------------------------------------------------------------------
-		// character
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region character
 
 		/// <summary>Sets the desired horizontal/world velocity (m/s) of the virtual character controller on <paramref name="entity"/>.</summary>
 		void set_character_velocity(entity_id_t entity, const vec3f_t& velocity);
@@ -188,9 +186,9 @@ namespace brc
 		/// <summary>Returns true if <paramref name="entity"/> currently owns a live virtual character controller.</summary>
 		bool is_character(entity_id_t entity) const;
 
-		// -----------------------------------------------------------------------------
-		// settings
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region settings
 
 		/// <summary>[Engine Internal] Replaces the runtime collision layer masks and active-layer bitmask.</summary>
 		void update_collision_masks(const u64 masks[PHYSICS_COLLISION_LAYER_MAX], u64 active_layers);
@@ -201,9 +199,9 @@ namespace brc
 		/// <summary>[Engine Internal] Toggles whether kinematic sensor bodies generate contacts against static and other kinematic bodies.</summary>
 		void update_kinematic_sensors_collide_with_non_dynamic(bool enabled);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns all contact events generated during the most recent <see cref="tick"/>.</summary>
 		span_t<const physics_contact_event_t> get_contact_events() const;
@@ -213,6 +211,8 @@ namespace brc
 		{
 			return _impl != nullptr;
 		}
+
+#pragma endregion
 
 	private:
 		class impl_t;

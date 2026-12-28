@@ -41,18 +41,18 @@ namespace brc
 		editor_world_entity_gizmo_t(const editor_world_entity_gizmo_t&)			   = delete;
 		editor_world_entity_gizmo_t& operator=(const editor_world_entity_gizmo_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(world_t& world, const editor_world_edit_context_t& context);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		editor_gizmo_callbacks_t get_callbacks();
+
+#pragma endregion
 
 	private:
 		bool get_target(editor_gizmo_target_t& target) const;

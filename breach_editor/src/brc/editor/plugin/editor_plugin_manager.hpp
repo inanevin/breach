@@ -48,9 +48,7 @@ namespace brc
 			return instance;
 		}
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(const editor_project_runtime_t& project);
 		void prepare_startup(editor_work_context_t& context);
@@ -59,9 +57,9 @@ namespace brc
 		void uninit();
 		void tick();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void compile_project();
 		void reload_project();
@@ -69,9 +67,9 @@ namespace brc
 		void set_debugging(bool enabled);
 		void process_file_changes(span_t<const editor_file_change_t> changes);
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		bool is_operation_allowed() const;
 
@@ -149,6 +147,8 @@ namespace brc
 
 			return "unknown";
 		}
+
+#pragma endregion
 
 	private:
 		enum class state_e : u8

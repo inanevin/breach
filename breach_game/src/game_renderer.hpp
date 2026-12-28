@@ -64,9 +64,7 @@ namespace brc
 		game_renderer_t(const game_renderer_t&)			   = delete;
 		game_renderer_t& operator=(const game_renderer_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		bool init(window_runtime_t& window, game_world_controller_t& world_controller, const game_renderer_config_t& config = {});
 		void uninit();
@@ -74,11 +72,13 @@ namespace brc
 		void end_render();
 		void join();
 
-		// -----------------------------------------------------------------------------
-		// swapchain
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region swapchain
 
 		void resize(vec2u16_t size, f32 dpi_scale, bool minimized);
+
+#pragma endregion
 
 	private:
 		void render();

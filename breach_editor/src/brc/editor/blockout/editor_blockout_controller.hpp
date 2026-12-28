@@ -52,26 +52,26 @@ namespace brc
 		editor_blockout_controller_t(const editor_blockout_controller_t&)			 = delete;
 		editor_blockout_controller_t& operator=(const editor_blockout_controller_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init();
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>Updates generated components and retains one resource reference per brush and output. Returns false if an output could not be acquired.</summary>
 		bool		sync(world_t& world, bool interactive_drag = false, editor_world_edit_context_t* edit_context = nullptr);
 		static bool bake_entity_to_static_mesh(editor_world_handle_t world_handle, entity_id_t entity, blockout_bake_result_t* out_result = nullptr);
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		static bool evaluate_entity_defs(const world_t& world, entity_id_t entity, bool optimize_mesh, mesh_def_t& out_mesh_def, physics_collision_mesh_def_t* out_collision_def, bool& out_has_collision);
+
+#pragma endregion
 
 	private:
 		ecs_component_table_t	 _states  = {};

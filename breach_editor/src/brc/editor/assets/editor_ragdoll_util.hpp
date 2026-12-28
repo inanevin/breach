@@ -37,10 +37,10 @@ namespace brc
 		editor_ragdoll_util_t(const editor_ragdoll_util_t&)			   = delete;
 		editor_ragdoll_util_t& operator=(const editor_ragdoll_util_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		static bool generate(const skeleton_def_t& skeleton, ragdoll_def_t& ragdoll);
+
+#pragma endregion
 	};
 }

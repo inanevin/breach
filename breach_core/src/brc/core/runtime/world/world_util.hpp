@@ -37,15 +37,13 @@ namespace brc
 	class BRC_API world_util_t final
 	{
 	public:
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		world_util_t() = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>Acquires missing component resources and releases unused ones on the main thread. Call once after adding, editing or removing resource-bearing components, including entity deletion.</summary>
 		/// <param name="edited_component">When supplied, skip the scan if this component has no resource fields.</param>
@@ -62,5 +60,7 @@ namespace brc
 
 		/// <summary>[Engine Internal] Recomputes world-space <see cref="component_system_aabb_t"/> bounds for renderable entities.</summary>
 		static void sync_aabbs(world_t& world);
+
+#pragma endregion
 	};
 }

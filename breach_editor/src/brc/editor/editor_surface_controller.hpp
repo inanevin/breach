@@ -58,16 +58,14 @@ namespace brc
 			return s_instance;
 		}
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(editor_renderer_t& renderer, editor_payload_controller_t& payload_controller);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		surface_handle_t create_surface(const vec2i16_t& pos, const vec2u16_t& size, editor_surface_type_e type);
 		void			 destroy_surface(surface_handle_t handle);
@@ -92,9 +90,9 @@ namespace brc
 		void			 close_panels_of_type(sid_t type_id);
 		static void		 on_payload_unhandled(const editor_payload_t& payload, void* user_data);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		editor_surface_t& get_main_surface();
 		editor_surface_t& get_surface_by_runtime(window_runtime_t& runtime);
@@ -147,6 +145,8 @@ namespace brc
 		{
 			return _surfaces.end();
 		}
+
+#pragma endregion
 
 	private:
 		enum class editor_cursor_capture_e : u8

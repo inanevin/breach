@@ -60,16 +60,14 @@ namespace brc
 		editor_split_border_t(const editor_split_border_t&)			   = delete;
 		editor_split_border_t& operator=(const editor_split_border_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const config_t& config);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
@@ -85,6 +83,8 @@ namespace brc
 		{
 			return _config.direction;
 		}
+
+#pragma endregion
 
 	private:
 		void apply_drag(const vec2f_t& pos, const vec2f_t& delta);

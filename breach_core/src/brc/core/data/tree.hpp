@@ -58,9 +58,7 @@ namespace brc
 		tree_t(tree_t&& other) noexcept			   = default;
 		tree_t& operator=(tree_t&& other) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Pre-allocates node pool storage for at least <paramref name="capacity"/> nodes.</summary>
 		inline void reserve(SIZE_TYPE capacity)
@@ -80,9 +78,9 @@ namespace brc
 			_nodes.resize_zero();
 		}
 
-		// -----------------------------------------------------------------------------
-		// nodes
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region nodes
 
 		/// <summary>Constructs a new detached root node in place and returns its handle.</summary>
 		template <typename... Args> inline handle_t emplace(Args&&... args)
@@ -180,9 +178,9 @@ namespace brc
 			c.next_sibling = {};
 		}
 
-		// -----------------------------------------------------------------------------
-		// traversal
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region traversal
 
 		/// <summary>Invokes <c>fn(handle_t child)</c> for each direct child of <paramref name="parent"/> in order from first to last.</summary>
 		template <typename FN> inline void for_each_child(handle_t parent, FN&& fn) const
@@ -271,9 +269,9 @@ namespace brc
 			}
 		}
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		/// <summary>Returns <c>true</c> if <paramref name="handle"/> refers to a live node in this tree.</summary>
 		inline bool is_valid(handle_t handle) const
@@ -314,9 +312,9 @@ namespace brc
 			return _nodes.empty();
 		}
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline const node_t& node(handle_t handle) const
 		{
@@ -372,6 +370,8 @@ namespace brc
 		{
 			return _nodes.end_handle();
 		}
+
+#pragma endregion
 
 	private:
 		pool_t _nodes;

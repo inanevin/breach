@@ -28,9 +28,7 @@ namespace game
 	public:
 		game_world_t() = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>
 		/// Optional hook invoked before creating a world (<paramref name="type"/> = main or preview) at <paramref name="render_resolution"/>.
@@ -45,9 +43,9 @@ namespace game
 		/// <summary>Invoked once when a play session ends for <paramref name="world"/>.</summary>
 		static void end_play(brc::world_t& world);
 
-		// -----------------------------------------------------------------------------
-		// simulation
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region simulation
 
 		/// <summary>Fixed-step gameplay logic tick executed before physics simulation; <paramref name="dt"/> is in seconds.</summary>
 		static void tick_logic(brc::world_t& world, f32 dt);
@@ -64,9 +62,9 @@ namespace game
 		/// <summary>Variable-rate per-frame update invoked once per rendered frame (useful for camera smoothing, HUD, or non-fixed-step updates).</summary>
 		static void update(brc::world_t& world);
 
-		// -----------------------------------------------------------------------------
-		// input
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region input
 
 		/// <summary>Handles a keyboard key press, repeat, or release event delivered to <paramref name="world"/>.</summary>
 		static void key_event(brc::world_t& world, brc::input_code_e key, u16 scan_code, brc::input_action_e action);
@@ -83,9 +81,9 @@ namespace game
 		/// <summary>Handles world input focus changes (<paramref name="focused"/> is <c>true</c> when the viewport gains focus).</summary>
 		static void focus_event(brc::world_t& world, bool focused);
 
-		// -----------------------------------------------------------------------------
-		// events
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region events
 
 		/// <summary>Handles a physics collision or sensor trigger event (<see cref="brc::physics_contact_event_t"/>) generated during the physics step.</summary>
 		static void physics_contact(brc::world_t& world, const brc::physics_contact_event_t& contact);
@@ -104,5 +102,7 @@ namespace game
 
 		/// <summary>Handles an interactive UI widget event raised by an in-world canvas (<see cref="brc::canvas_event_t"/>).</summary>
 		static void canvas_event(brc::world_t& world, const brc::canvas_event_t& event);
+
+#pragma endregion
 	};
 }

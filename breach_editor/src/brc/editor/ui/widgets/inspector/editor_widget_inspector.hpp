@@ -63,16 +63,14 @@ namespace brc
 		editor_widget_inspector_t(const editor_widget_inspector_t&)			   = delete;
 		editor_widget_inspector_t& operator=(const editor_widget_inspector_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_widget_inspector_config_t& config = {});
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_display_entity(entity_id_t entity);
 		void set_display_entity(span_t<const entity_id_t> entities);
@@ -85,6 +83,8 @@ namespace brc
 		{
 			return _root;
 		}
+
+#pragma endregion
 
 	private:
 		struct component_edit_callback_data_t

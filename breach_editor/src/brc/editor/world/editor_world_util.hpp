@@ -51,9 +51,7 @@ namespace brc
 	public:
 		editor_world_util_t() = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		/// <summary>Returns the axis-aligned bounds of a local box after an affine transformation.</summary>
 		static aabb_t transform_bounds(const aabb_t& local, const mat4x3_t& matrix);
@@ -71,6 +69,8 @@ namespace brc
 		static void		   draw_selection_gizmos(world_t& world, span_t<const entity_id_t> selected_entities, const vec2u16_t& render_resolution);
 		static void		   draw_bounding_boxes(world_t& world, entity_id_t editor_camera_entity);
 		static void		   draw_transform_axes(world_debug_draw_t& debug_draw, const mat4x3_t& transform, f32 axis_length, f32 thickness_px, debug_draw_depth_e depth);
+
+#pragma endregion
 
 	private:
 		static void draw_constraint_gizmos(world_t& world, entity_id_t entity, const component_system_transform_t& transform, world_debug_draw_t& debug_draw);

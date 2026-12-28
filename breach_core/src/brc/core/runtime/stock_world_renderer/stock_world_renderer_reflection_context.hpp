@@ -94,9 +94,7 @@ namespace brc
 		stock_world_renderer_reflection_context_t(const stock_world_renderer_reflection_context_t& other)			 = delete;
 		stock_world_renderer_reflection_context_t& operator=(const stock_world_renderer_reflection_context_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Allocates the shared diffuse SH buffer, per-frame probe buffers, and reflection command buffers.</summary>
 		void init(const stock_world_renderer_reflection_context_config_t& config);
@@ -110,9 +108,9 @@ namespace brc
 		/// <summary>Retires and frees probe allocations that have gone unused past the frame latency window.</summary>
 		void end_allocations();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>Returns an existing allocation for <paramref name="stable_id"/> (recreating if resolution changed) or allocates a new slot.</summary>
 		stock_world_renderer_reflection_allocation_t* get_or_create_allocation(u32 stable_id, u16 resolution, u32 generation);
@@ -120,9 +118,9 @@ namespace brc
 		/// <summary>Finds an active reflection probe allocation by <paramref name="stable_id"/>, or returns <c>nullptr</c> if none exists.</summary>
 		const stock_world_renderer_reflection_allocation_t* find_allocation(u32 stable_id) const;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the GPU buffer handle storing L2 diffuse SH coefficients for all probes.</summary>
 		inline gfx_handle_t get_diffuse_sh_buffer() const
@@ -201,6 +199,8 @@ namespace brc
 		{
 			return _allocations[index];
 		}
+
+#pragma endregion
 
 	private:
 		struct frame_data_t

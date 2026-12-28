@@ -77,9 +77,7 @@ namespace brc
 		editor_blockout_mesh_builder_t(const editor_blockout_mesh_builder_t&)			 = delete;
 		editor_blockout_mesh_builder_t& operator=(const editor_blockout_mesh_builder_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		/// <summary>Builds the requested outputs with reusable scratch storage. Pass nullptr for an unneeded output.</summary>
 		static bool				 build_defs(const component_blockout_brush_t& brush, const mat4x3_t& world_matrix, const char* name, bool optimize_mesh, blockout_solid_t& scratch, mesh_def_t* mesh, physics_collision_mesh_def_t* collision);
@@ -91,5 +89,7 @@ namespace brc
 		static u64				 hash_brush_recipe(const component_blockout_brush_t& brush, const mat4x3_t& world_matrix, bool for_collision);
 		static resource_handle_t derive_mesh_guid(u64 recipe_hash);
 		static resource_handle_t derive_collision_guid(u64 collision_recipe_hash);
+
+#pragma endregion
 	};
 }

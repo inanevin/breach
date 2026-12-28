@@ -50,29 +50,29 @@ namespace brc
 		editor_widget_texture_viewer_t(const editor_widget_texture_viewer_t&)			 = delete;
 		editor_widget_texture_viewer_t& operator=(const editor_widget_texture_viewer_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_textures(span_t<const sid_t> textures);
 		void clear_textures();
 		void refresh_preview();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
 			return _root;
 		}
+
+#pragma endregion
 
 	private:
 		struct channel_button_context_t

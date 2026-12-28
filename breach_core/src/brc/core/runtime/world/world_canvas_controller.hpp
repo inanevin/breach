@@ -53,9 +53,7 @@ namespace brc
 		world_canvas_controller_t(const world_canvas_controller_t&)			   = delete;
 		world_canvas_controller_t& operator=(const world_canvas_controller_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Binds this controller to <paramref name="world"/>.</summary>
 		void init(world_t& world);
@@ -79,16 +77,16 @@ namespace brc
 		/// <param name="dt_seconds">Elapsed frame time in seconds.</param>
 		void tick(f32 dt_seconds);
 
-		// -----------------------------------------------------------------------------
-		// rendering
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region rendering
 
 		/// <summary>[Engine Internal] Exports all canvas draw batches and geometry into <paramref name="snapshot"/> for the renderer.</summary>
 		void write_render_snapshot(world_canvas_render_snapshot_t& snapshot) const;
 
-		// -----------------------------------------------------------------------------
-		// input
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region input
 
 		/// <summary>[Engine Internal] Routes a keyboard event to the focused canvas.</summary>
 		/// <returns><c>true</c> if a UI canvas consumed the event.</returns>
@@ -112,19 +110,21 @@ namespace brc
 		/// <summary>[Engine Internal] Dispatches queued <see cref="canvas_event_t"/> notifications to the active game plugin.</summary>
 		void dispatch_events();
 
-		// -----------------------------------------------------------------------------
-		// widgets
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region widgets
 
 		/// <summary>Rebuilds all canvas instances that reference <paramref name="widget_asset"/> (useful after hot-reloading a widget asset).</summary>
 		void respawn_widget(resource_handle_t widget_asset);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the runtime <see cref="ui::ui_context_t"/> for <paramref name="canvas"/>, or <c>nullptr</c> if the entity has no active canvas.</summary>
 		ui::ui_context_t* get_ui_context(entity_id_t canvas);
+
+#pragma endregion
 
 	private:
 		void					   create_canvas(entity_id_t entity, const component_canvas_t& component);

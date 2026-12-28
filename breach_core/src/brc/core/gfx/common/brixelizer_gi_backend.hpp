@@ -102,9 +102,7 @@ namespace brc
 		brixelizer_gi_backend_t(const brixelizer_gi_backend_t& other)			 = delete;
 		brixelizer_gi_backend_t& operator=(const brixelizer_gi_backend_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Creates the underlying Brixelizer GI context for the given output <paramref name="resolution"/> and settings.</summary>
 		bool init(vec2u16_t resolution, const brixelizer_gi_settings_t& config);
@@ -112,9 +110,9 @@ namespace brc
 		/// <summary>[Engine Internal] Destroys the underlying Brixelizer GI context and frees its GPU resources.</summary>
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>[Engine Internal] Advances per-frame internal state before registering/destroying instances or dispatching GI.</summary>
 		bool begin_frame(u32 frame);
@@ -127,6 +125,8 @@ namespace brc
 
 		/// <summary>[Engine Internal] Records Brixelizer GI update and ray-marching passes into <paramref name="command"/>.</summary>
 		bool dispatch(gfx_handle_t command, const brixelizer_gi_dispatch_t& desc);
+
+#pragma endregion
 
 	private:
 		brixelizer_gi_backend_state_t* _state = nullptr;

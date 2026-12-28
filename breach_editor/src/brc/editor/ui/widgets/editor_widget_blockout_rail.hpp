@@ -44,19 +44,19 @@ namespace brc
 		editor_widget_blockout_rail_t(const editor_widget_blockout_rail_t&)			   = delete;
 		editor_widget_blockout_rail_t& operator=(const editor_widget_blockout_rail_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t viewport_parent);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_edit_world(editor_world_handle_t world);
 		void sync();
+
+#pragma endregion
 
 	private:
 		struct mode_button_data_t

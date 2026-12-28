@@ -61,22 +61,22 @@ namespace brc
 		editor_file_watch_controller_t(const editor_file_watch_controller_t&)			 = delete;
 		editor_file_watch_controller_t& operator=(const editor_file_watch_controller_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		bool init(const char* assets_path, const char* cache_path, const char* library_path);
 		void uninit();
 		void tick();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline span_t<const editor_file_change_t> get_changes() const
 		{
 			return {.data = _changes.data(), .size = _changes.size()};
 		}
+
+#pragma endregion
 
 	private:
 		struct pending_change_t

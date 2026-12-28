@@ -84,16 +84,14 @@ namespace brc
 		editor_panel_inspector_t(const editor_panel_inspector_t&)			 = delete;
 		editor_panel_inspector_t& operator=(const editor_panel_inspector_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent) override;
 		void uninit() override;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void								  set_display_none();
 		void								  set_display_entity(entity_id_t entity);
@@ -107,6 +105,8 @@ namespace brc
 		void								  refresh_component_reflection(sid_t component_type);
 		void								  set_edit_world(editor_world_handle_t world);
 		void								  on_asset_selection_changed();
+
+#pragma endregion
 
 	private:
 		struct entity_scroll_state_t

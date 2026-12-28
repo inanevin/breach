@@ -47,17 +47,15 @@ namespace brc
 
 		static editor_asset_manager_t& get();
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init();
 		void uninit();
 		void tick();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void register_descriptor(editor_asset_descriptor_t descriptor);
 		void unregister_descriptor(sid_t asset_type);
@@ -74,9 +72,9 @@ namespace brc
 		void process_file_changes(span_t<const editor_file_change_t> changes);
 		void cook_pending_custom_shaders();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline editor_asset_operations_t& get_operations()
 		{
@@ -134,6 +132,8 @@ namespace brc
 		sid_t									resolve_thumbnail_guid(const editor_asset_t& asset) const;
 		bool									is_builtin_thumbnail(sid_t thumbnail_guid) const;
 		bool									resolve_source_full_path(sid_t source_guid, string_t& out_full_path) const;
+
+#pragma endregion
 
 	private:
 		friend class editor_asset_operations_t;

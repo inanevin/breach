@@ -67,30 +67,30 @@ namespace brc
 		editor_widget_color_wheel_t(const editor_widget_color_wheel_t&)			   = delete;
 		editor_widget_color_wheel_t& operator=(const editor_widget_color_wheel_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_color_wheel_config_t& config);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		static f32 calculate_min_height(bool hdr);
 		void	   update_config(const editor_color_wheel_config_t& config);
 		void	   update_field_data(editor_color_wheel_field_t field);
 		void	   refresh_field_data();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
 			return _root;
 		}
+
+#pragma endregion
 
 	private:
 		static constexpr u32 TOP_RIGHT_FRAME_COUNT = 2;

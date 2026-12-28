@@ -70,17 +70,15 @@ namespace brc
 		editor_payload_controller_t(const editor_payload_controller_t&)			   = delete;
 		editor_payload_controller_t& operator=(const editor_payload_controller_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(editor_surface_t& surface);
 		void uninit();
 		void tick();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void create_payload(const char* text, editor_payload_type_e type, void* user_ptr, vec2u16_t size_value = {});
 		void register_listener(editor_payload_listener_fn fn, editor_payload_tick_fn tick_fn, editor_payload_end_fn end_fn, void* user_data);
@@ -89,9 +87,9 @@ namespace brc
 		bool drop_payload();
 		void cancel_payload();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline bool is_payload_active() const
 		{
@@ -112,6 +110,8 @@ namespace brc
 		{
 			return *s_instance;
 		}
+
+#pragma endregion
 
 	private:
 		struct listener_t

@@ -40,9 +40,7 @@ namespace brc
 		world_camera_controller_t(const world_camera_controller_t&)			   = delete;
 		world_camera_controller_t& operator=(const world_camera_controller_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Attaches the controller to its world and reserves override storage.</summary>
 		void init(world_t& world);
@@ -56,9 +54,9 @@ namespace brc
 		/// <summary>[Engine Internal] Deactivates requests referencing an entity before its ID can be reused.</summary>
 		void destroy_entity(entity_id_t entity);
 
-		// -----------------------------------------------------------------------------
-		// overrides
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region overrides
 
 		/// <summary>Reserves an inactive request. The caller owns the handle until destruction or world reset.</summary>
 		camera_override_handle_t create_override();
@@ -75,9 +73,9 @@ namespace brc
 			return _overrides.get(handle);
 		}
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		/// <summary>Queries enabled automatic cameras for the highest priority number, or returns NULL_ENTITY_ID.</summary>
 		entity_id_t get_default_camera() const;
@@ -90,6 +88,8 @@ namespace brc
 
 		/// <summary>Bypasses registered requests for this view only. Falls back to the default camera.</summary>
 		bool resolve_view(const camera_override_t& request, world_renderer_camera_t& out_view) const;
+
+#pragma endregion
 
 	private:
 		bool			  is_valid_camera(entity_id_t entity) const;

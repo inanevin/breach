@@ -46,16 +46,14 @@ namespace brc
 		editor_secondary_base_t(editor_secondary_base_t&&) noexcept			   = default;
 		editor_secondary_base_t& operator=(editor_secondary_base_t&&) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, window_runtime_t& runtime);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline dock_widget_t& get_dock_widget()
 		{
@@ -66,6 +64,8 @@ namespace brc
 		{
 			return _dock_widget;
 		}
+
+#pragma endregion
 
 	private:
 		ui::ui_context_t* _ui	= nullptr;

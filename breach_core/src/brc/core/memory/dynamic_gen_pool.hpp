@@ -245,9 +245,7 @@ namespace brc
 			_generations	  = nullptr;
 		}
 
-		// -----------------------------------------------------------------------------
-		// iterator
-		// -----------------------------------------------------------------------------
+#pragma region iterator
 
 		struct iterator_t
 		{
@@ -433,6 +431,8 @@ namespace brc
 		{
 			return handle_iterator_t(_generations, _actives, _head, _head);
 		}
+
+#pragma endregion
 
 	private:
 		inline void check_grow(SIZE_TYPE desired_cap = 0)

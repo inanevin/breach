@@ -65,9 +65,7 @@ namespace brc
 		inplace_gen_pool_t(inplace_gen_pool_t&& other)				   = delete;
 		inplace_gen_pool_t& operator=(inplace_gen_pool_t&& other)	   = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifecycle
-		// -----------------------------------------------------------------------------
+#pragma region lifecycle
 
 		/// <summary>Default-constructs a new element and returns its handle. Asserts if full.</summary>
 		inline HANDLE add()
@@ -148,9 +146,9 @@ namespace brc
 			_size		= 0;
 		}
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns a reference to the live element at <paramref name="handle"/>. Asserts that <paramref name="handle"/> is valid.</summary>
 		T& get(HANDLE handle)
@@ -193,9 +191,9 @@ namespace brc
 			return _size == 0;
 		}
 
-		// -----------------------------------------------------------------------------
-		// iterator
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region iterator
 
 		template <typename TYPE> struct iterator_t
 		{
@@ -270,9 +268,9 @@ namespace brc
 			return iterator_t<T>(_items, _actives, _head, _head);
 		}
 
-		// -----------------------------------------------------------------------------
-		// handle iterators
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region handle iterators
 
 		struct handle_iterator_t
 		{
@@ -331,6 +329,8 @@ namespace brc
 		{
 			return handle_iterator_t(_generations, _actives, _head, _head);
 		}
+
+#pragma endregion
 
 	private:
 		T* ptr(SIZE_TYPE index)

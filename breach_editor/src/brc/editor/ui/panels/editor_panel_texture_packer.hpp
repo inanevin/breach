@@ -59,12 +59,12 @@ namespace brc
 		editor_panel_texture_packer_t(const editor_panel_texture_packer_t& other)			 = delete;
 		editor_panel_texture_packer_t& operator=(const editor_panel_texture_packer_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent) override;
 		void uninit() override;
+
+#pragma endregion
 
 	private:
 		enum class source_channel_e : u8
@@ -115,9 +115,7 @@ namespace brc
 			bool						   has_source	   = false;
 		};
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		void	  init_channel_slot(ui::ui_context_t& ui, ui::widget_id_t parent, u8 index);
 		void	  refresh_channel_ui(u8 index);
@@ -130,9 +128,9 @@ namespace brc
 		bool	  resolve_output_folder(string_t& out_relative_to_assets, string_t& out_full_dir) const;
 		vec2u16_t resolve_target_resolution() const;
 
-		// -----------------------------------------------------------------------------
-		// handlers
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region handlers
 
 		static void on_channel_browse_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data);
 		static void on_channel_clear_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data);
@@ -153,6 +151,8 @@ namespace brc
 		static void on_payload_tick(const editor_payload_t& payload, const vec2i16_t& abs_mouse_pos, void* user_data);
 		static void on_payload_end(const editor_payload_t& payload, void* user_data);
 		static void draw_channel_row(ui::paint_layer_t& paint, ui::widget_id_t id, ui::vg_canvas_t& canvas, void* user_data);
+
+#pragma endregion
 
 	private:
 		editor_scrollbar_t	   _scrollbar				= {};

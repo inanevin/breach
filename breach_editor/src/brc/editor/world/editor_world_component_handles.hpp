@@ -43,16 +43,14 @@ namespace brc
 		editor_world_component_handles_t(const editor_world_component_handles_t&)			 = delete;
 		editor_world_component_handles_t& operator=(const editor_world_component_handles_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(world_t& world, const editor_world_edit_context_t& context);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void update_hover(const world_renderer_view_t& view, vec2u16_t resolution, vec2f_t relative_position);
 		void clear_hover();
@@ -62,9 +60,9 @@ namespace brc
 		void cancel_action();
 		void draw_debug(const world_renderer_view_t& view, vec2u16_t resolution) const;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline bool is_hovered() const
 		{
@@ -75,6 +73,8 @@ namespace brc
 		{
 			return _action_active;
 		}
+
+#pragma endregion
 
 	private:
 		static inline constexpr u32 INVALID_HANDLE_ID = 0xFFFFFFFFu;

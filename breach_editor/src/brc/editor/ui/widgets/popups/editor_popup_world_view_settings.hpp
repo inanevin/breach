@@ -44,16 +44,14 @@ namespace brc
 		editor_popup_world_view_settings_t(const editor_popup_world_view_settings_t&)			 = delete;
 		editor_popup_world_view_settings_t& operator=(const editor_popup_world_view_settings_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_popup_world_view_settings_config_t& config);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
@@ -64,6 +62,8 @@ namespace brc
 		{
 			return _ui != nullptr;
 		}
+
+#pragma endregion
 
 	private:
 		editor_widget_reflection_t _reflection = {};

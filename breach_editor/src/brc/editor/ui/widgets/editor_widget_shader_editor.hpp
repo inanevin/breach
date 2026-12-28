@@ -37,27 +37,27 @@ namespace brc
 		editor_widget_shader_editor_t(const editor_widget_shader_editor_t& other)			 = delete;
 		editor_widget_shader_editor_t& operator=(const editor_widget_shader_editor_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_shaders(span_t<const sid_t> shaders);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		ui::widget_id_t get_root() const
 		{
 			return _root;
 		}
+
+#pragma endregion
 
 	private:
 		static void on_edit_begin(void* user_data);

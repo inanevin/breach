@@ -88,9 +88,7 @@ namespace brc
 		ecs_component_table_t(ecs_component_table_t&& other) noexcept;
 		ecs_component_table_t& operator=(ecs_component_table_t&& other) noexcept;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Allocates level-0 storage and configures stride/alignment from <paramref name="type_desc"/>.</summary>
 		void init(const ecs_component_type_desc_t& type_desc);
@@ -101,9 +99,9 @@ namespace brc
 		/// <summary>[Engine Internal] Removes all entity components from the table while retaining level-0 node storage.</summary>
 		void clear();
 
-		// -----------------------------------------------------------------------------
-		// table
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region table
 
 		/// <summary>Helper constructing an <see cref="ecs_component_type_desc_t"/> from type metadata and debug name.</summary>
 		static ecs_component_type_desc_t make_component_desc(sid_t type_id, size_t size, size_t alignment, bitmask_t<u32> flags, const char* debug_name);
@@ -117,9 +115,9 @@ namespace brc
 		/// <summary>[Engine Internal] Updates the stored <see cref="ecs_component_type_desc_t"/> metadata during plugin hot-reload migration.</summary>
 		void set_type_desc(const ecs_component_type_desc_t& type_desc);
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		/// <summary>Returns true if no entity currently has a component in this table.</summary>
 		bool is_empty() const;
@@ -177,9 +175,9 @@ namespace brc
 			return *value;
 		}
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the <see cref="ecs_component_type_desc_t"/> describing this table's component type.</summary>
 		const ecs_component_type_desc_t& get_type_desc() const
@@ -198,6 +196,8 @@ namespace brc
 		{
 			return {.table = this, .flags = 0};
 		}
+
+#pragma endregion
 
 	private:
 		static void calculate_indices(entity_id_t id, u32& l0_out, u32& l1_out, u32& bit_out)

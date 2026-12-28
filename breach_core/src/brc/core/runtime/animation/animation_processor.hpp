@@ -144,9 +144,7 @@ namespace brc
 		animation_processor_t(const animation_processor_t& other)			 = delete;
 		animation_processor_t& operator=(const animation_processor_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Binds this processor to <paramref name="world"/>, registers resource reload listening, and initializes bone/aux chunk allocators.</summary>
 		void init(world_t& world, size_t animation_processor_page_size);
@@ -157,9 +155,9 @@ namespace brc
 		/// <summary>[Engine Internal] Resets all allocated runtime libraries, states, and bone pose buffers without tearing down allocators.</summary>
 		void clear();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>[Engine Internal] Advances animation library state machines and single-clip players by <paramref name="dt"/> seconds and dispatches animation events.</summary>
 		/// <param name="view">The last resolved camera pose, or <c>nullptr</c> to skip camera-dependent sampling limits.</param>
@@ -242,9 +240,9 @@ namespace brc
 			_states.get(state).blend_position_value = value;
 		}
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the state handle at <paramref name="state_index"/> on <paramref name="layer_index"/> of <paramref name="library"/>. Asserts valid indices.</summary>
 		inline animator_state_handle_t get_state_handle(animator_library_handle_t library, u32 layer_index, u32 state_index) const
@@ -268,6 +266,8 @@ namespace brc
 				.size = handle.size / sizeof(mat4x3_t),
 			};
 		}
+
+#pragma endregion
 
 	private:
 		struct event_interval_t

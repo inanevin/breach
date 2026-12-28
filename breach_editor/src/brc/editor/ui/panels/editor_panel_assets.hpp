@@ -62,23 +62,23 @@ namespace brc
 		editor_panel_assets_t(const editor_panel_assets_t&)			   = delete;
 		editor_panel_assets_t& operator=(const editor_panel_assets_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent) override;
 		void uninit() override;
 		void serialize(nlohmann::json& j) const override;
 		void deserialize(const nlohmann::json& j) override;
 
-		// -----------------------------------------------------------------------------
-		// queries & navigation
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries & navigation
 
 		bool  is_asset_selection_empty() const;
 		void  collect_selected_asset_guids(frame_vector_t<sid_t>& out_guids) const;
 		sid_t get_single_selected_asset_guid() const;
 		bool  show_asset(sid_t asset_guid);
+
+#pragma endregion
 
 	private:
 		enum class item_style_e : u8

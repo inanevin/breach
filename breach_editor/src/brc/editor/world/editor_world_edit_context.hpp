@@ -121,9 +121,7 @@ namespace brc
 		editor_world_edit_context_t(editor_world_edit_context_t&&) noexcept			   = default;
 		editor_world_edit_context_t& operator=(editor_world_edit_context_t&&) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(editor_world_edit_type_e edit_type);
 		void uninit();
@@ -161,9 +159,9 @@ namespace brc
 			return _submitted_field;
 		}
 
-		// -----------------------------------------------------------------------------
-		// folders
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region folders
 
 		editor_world_folder_handle_t create_folder(const char* name);
 		editor_world_folder_handle_t create_folder_with_guid(const char* name, color_t color, bool folded, bool disabled, editor_world_folder_handle_t parent_handle, u64 guid);
@@ -179,16 +177,16 @@ namespace brc
 		void						 write_folders_to_json(nlohmann::json& out_json) const;
 		void						 read_folders_from_json(const nlohmann::json& in_json);
 
-		// -----------------------------------------------------------------------------
-		// outliner
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region outliner
 
 		void set_entity_folded(entity_guid_t guid, bool folded);
 		void set_entity_locked(entity_guid_t guid, bool locked);
 
-		// -----------------------------------------------------------------------------
-		// transform
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region transform
 
 		inline void set_transform_control_type(editor_transform_control_type_e type)
 		{
@@ -230,9 +228,9 @@ namespace brc
 			return _transform_pivot;
 		}
 
-		// -----------------------------------------------------------------------------
-		// view
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region view
 
 		inline void set_grid_enabled(bool enabled)
 		{
@@ -284,9 +282,9 @@ namespace brc
 			return _game_view_enabled;
 		}
 
-		// -----------------------------------------------------------------------------
-		// editor camera
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region editor camera
 
 		inline void set_editor_camera_entity(entity_id_t entity)
 		{
@@ -298,9 +296,9 @@ namespace brc
 			return _editor_camera_entity;
 		}
 
-		// -----------------------------------------------------------------------------
-		// selection
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region selection
 
 		void							   issue_entity_selection(span_t<const entity_id_t> entities, entity_id_t anchor);
 		void							   apply_entity_selection(span_t<const entity_id_t> entities, entity_id_t anchor);
@@ -312,9 +310,9 @@ namespace brc
 		void notify_selected_component_changed(sid_t type);
 		void remove_selection_listener(editor_selection_listener_handle_t handle);
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		inline editor_world_edit_type_e get_edit_type() const
 		{
@@ -371,6 +369,8 @@ namespace brc
 		{
 			return _selection_generation;
 		}
+
+#pragma endregion
 
 	private:
 		editor_world_entity_metadata_t&		  get_or_create_entity_metadata(entity_guid_t guid);

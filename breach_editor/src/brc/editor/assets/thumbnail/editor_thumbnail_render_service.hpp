@@ -67,17 +67,15 @@ namespace brc
 			return s_instance;
 		}
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init();
 		void init(const editor_thumbnail_render_service_config_t& config);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void request_thumbnail(sid_t asset_guid, sid_t thumbnail_guid, sid_t descriptor, u64 fingerprint, const char* display_name = nullptr);
 		void cancel_asset(sid_t asset_guid);
@@ -87,6 +85,8 @@ namespace brc
 		{
 			return _requests.size() < THUMBNAILS_PER_FRAME;
 		}
+
+#pragma endregion
 
 	private:
 		static inline constexpr size_t THUMBNAILS_PER_FRAME = 4;

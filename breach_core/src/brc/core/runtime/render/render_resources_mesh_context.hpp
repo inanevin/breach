@@ -66,9 +66,7 @@ namespace brc
 		render_resources_mesh_context_t(const render_resources_mesh_context_t& other)			 = delete;
 		render_resources_mesh_context_t& operator=(const render_resources_mesh_context_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Allocates the global static-vertex, skinned-vertex, and index staging/GPU buffers and initializes range allocators.</summary>
 		void init();
@@ -76,9 +74,9 @@ namespace brc
 		/// <summary>[Engine Internal] Destroys the global mesh buffers and resets all sub-allocators.</summary>
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>[Engine Internal] Sub-allocates vertex and index ranges for <paramref name="handle"/>, writes to staging buffers, and records dirty copy regions.</summary>
 		void upload_mesh(render_resource_handle_t handle, const void* vertex_data, u32 vertex_data_size, const void* index_data, u32 index_data_size, bool is_skinned);
@@ -90,9 +88,9 @@ namespace brc
 		/// <returns>True if at least one copy command was recorded.</returns>
 		bool flush_uploads(gfx_handle_t command);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the <see cref="render_mesh_allocation_t"/> for <paramref name="handle"/> (check <c>is_valid()</c> if upload may still be pending).</summary>
 		const render_mesh_allocation_t& get_mesh(render_resource_handle_t handle) const;
@@ -138,6 +136,8 @@ namespace brc
 		{
 			return _indices.get_index();
 		}
+
+#pragma endregion
 
 	private:
 		struct range_t

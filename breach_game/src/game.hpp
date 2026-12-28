@@ -47,22 +47,22 @@ namespace brc
 		game_t(const game_t&)			 = delete;
 		game_t& operator=(const game_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		bool init(const game_config_t& config = {});
 		void uninit();
 		void run();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline const char* get_init_failure_reason() const
 		{
 			return _init_failure_reason.c_str();
 		}
+
+#pragma endregion
 
 	private:
 		static void on_window_event(void* window_handle, const window_event_t& event, void* user_data);

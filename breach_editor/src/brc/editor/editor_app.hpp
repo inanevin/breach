@@ -71,18 +71,16 @@ namespace brc
 			return s_instance;
 		}
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		bool init(const editor_app_config_t& config = {});
 		void uninit();
 		void tick();
 		void stop_render();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void switch_mode(editor_app_mode_e mode);
 		void request_switch_mode(editor_app_mode_e mode);
@@ -91,9 +89,9 @@ namespace brc
 		void set_text_subpixel_enabled(bool enabled);
 		void create_payload(const char* text, editor_payload_type_e type, void* user_ptr, vec2u16_t size_value = {});
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline u64 get_tick_count() const
 		{
@@ -129,6 +127,8 @@ namespace brc
 		{
 			return _mcp_server;
 		}
+
+#pragma endregion
 
 	private:
 		bool init_normal_mode();

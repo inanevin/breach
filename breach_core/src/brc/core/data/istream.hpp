@@ -91,9 +91,7 @@ namespace brc
 		/// <summary>Copies <paramref name="size"/> raw bytes into <paramref name="ptr"/> without endianness swapping and advances the cursor.</summary>
 		void read_to_raw(u8* ptr, size_t size);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma region accessors
 
 		/// <summary>Copies <c>sizeof(T)</c> raw bytes into trivially copyable <paramref name="t"/> without endianness swapping and advances the cursor.</summary>
 		template <typename T> std::enable_if_t<std::is_trivially_copyable_v<T>, void> read(T& t)
@@ -173,6 +171,8 @@ namespace brc
 			_index = _size = 0;
 			return sp;
 		}
+
+#pragma endregion
 
 	private:
 		void move_from(istream_t& other) noexcept;

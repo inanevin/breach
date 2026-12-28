@@ -72,16 +72,14 @@ namespace brc
 		editor_popup_transform_tools_t(const editor_popup_transform_tools_t&)			 = delete;
 		editor_popup_transform_tools_t& operator=(const editor_popup_transform_tools_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_popup_transform_tools_config_t& config);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline bool is_initialized() const
 		{
@@ -92,6 +90,8 @@ namespace brc
 		{
 			return _root;
 		}
+
+#pragma endregion
 
 	private:
 		struct action_binding_t

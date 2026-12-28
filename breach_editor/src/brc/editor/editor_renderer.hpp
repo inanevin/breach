@@ -92,25 +92,23 @@ namespace brc
 		editor_renderer_t(const editor_renderer_t&)			   = delete;
 		editor_renderer_t& operator=(const editor_renderer_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		bool init(const editor_renderer_config_t& config = {});
 		void uninit();
 		void render(editor_world_controller_t& world_controller);
 		void join();
 
-		// -----------------------------------------------------------------------------
-		// threading
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region threading
 
 		void ensure_render(editor_world_controller_t& world_controller);
 		void end_render();
 
-		// -----------------------------------------------------------------------------
-		// swapchain
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region swapchain
 
 		gfx_handle_t create_swapchain(void* window_handle, void* platform_handle, f32 dpi_scale, vec2u16_t size, ui::ui_context_t* ui);
 		void		 resize_swapchain(gfx_handle_t swapchain, vec2u16_t size, f32 dpi_scale);
@@ -118,9 +116,9 @@ namespace brc
 		void		 set_swapchain_minimized(gfx_handle_t handle, bool is_minimized);
 		void		 set_swapchain_visible(gfx_handle_t handle, bool visible);
 
-		// -----------------------------------------------------------------------------
-		// ui preview targets
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region ui preview targets
 
 		u32			create_ui_preview_target(vec2u16_t size, ui::ui_context_t* ui);
 		void		resize_ui_preview_target(u32 id, vec2u16_t size);
@@ -131,6 +129,8 @@ namespace brc
 		{
 			return static_cast<u8>((_frame_index + BACK_BUFFER_COUNT - 1u) % BACK_BUFFER_COUNT);
 		}
+
+#pragma endregion
 
 	private:
 		void render_loop();

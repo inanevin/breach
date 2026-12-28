@@ -39,13 +39,13 @@ namespace brc
 	public:
 		editor_command_entity_util_t() = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		static chunk_handle32_t capture_entities(const world_t& world, chunk_allocator_t& aux, span_t<const entity_id_t> entities);
 		static bool				resolve_entities(const world_t& world, const chunk_allocator_t& aux, chunk_handle32_t guids, frame_vector_t<entity_id_t>& entities, bool allow_null = false);
 		static void				restore_selection(editor_world_handle_t world, const chunk_allocator_t& aux, chunk_handle32_t guids, entity_guid_t anchor);
 		static bool				can_restore_tree(const world_t& world, const chunk_allocator_t& aux, chunk_handle32_t snapshot);
+
+#pragma endregion
 	};
 }

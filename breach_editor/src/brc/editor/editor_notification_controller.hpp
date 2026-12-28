@@ -60,16 +60,14 @@ namespace brc
 			return s_instance;
 		}
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void bind_overlay(editor_notification_overlay_t& overlay);
 		void unbind_overlay(editor_notification_overlay_t& overlay);
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		editor_notification_handle_t push_notification(const editor_notification_desc_t& desc);
 		editor_notification_handle_t push_log_notification(const editor_notification_log_desc_t& desc, f32 duration_seconds = DEFAULT_LOG_DURATION_SECONDS);
@@ -79,12 +77,14 @@ namespace brc
 		void						 dismiss_notification(editor_notification_handle_t handle);
 		void						 clear_all();
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		bool						  is_active(editor_notification_handle_t handle) const;
 		editor_notification_widget_t* get_widget(editor_notification_handle_t handle) const;
+
+#pragma endregion
 
 	private:
 		struct entry_t

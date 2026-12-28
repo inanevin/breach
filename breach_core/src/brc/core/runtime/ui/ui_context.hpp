@@ -84,9 +84,7 @@ namespace brc::ui
 		ui_context_t(const ui_context_t&)			 = delete;
 		ui_context_t& operator=(const ui_context_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Initializes layout, input, paint, canvas, text pool, and optional triple-buffered render snapshot slots from <paramref name="cfg"/>.</summary>
 		void init(const ui_config_t& cfg);
@@ -106,9 +104,9 @@ namespace brc::ui
 		/// <summary>Sets the font resource used to draw the debug hover overlay.</summary>
 		void set_debug_font(resource_handle_t font);
 
-		// -----------------------------------------------------------------------------
-		// widgets
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region widgets
 
 		/// <summary>Allocates a new widget node ID in the layout tree.</summary>
 		widget_id_t allocate_widget();
@@ -128,16 +126,16 @@ namespace brc::ui
 		/// <summary>Removes any post-layout tick callback registered on <paramref name="id"/>.</summary>
 		void clear_post_layout_tick(widget_id_t id);
 
-		// -----------------------------------------------------------------------------
-		// render-thread snapshot
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region render-thread snapshot
 
 		/// <summary>Acquires the latest published <see cref="vg_draw_snapshot_t"/> on the render thread (lock-free mailbox swap).</summary>
 		vg_draw_snapshot_t acquire_render_snapshot();
 
-		// -----------------------------------------------------------------------------
-		// events
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region events
 
 		/// <summary>Forwards a pointer move event in UI pixel coordinates to the input router.</summary>
 		void on_mouse_move(const vec2f_t& pos, bool hover_enabled = true);
@@ -151,9 +149,9 @@ namespace brc::ui
 		/// <summary>Forwards a keyboard event to the focused widget via the input router.</summary>
 		void on_key(const key_event_t& ev);
 
-		// -----------------------------------------------------------------------------
-		// text
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region text
 
 		/// <summary>Copies null-terminated UTF-8 <paramref name="text"/> into the internal text pool and associates it with <paramref name="id"/>.</summary>
 		void set_widget_text(widget_id_t id, const char* text);
@@ -170,9 +168,9 @@ namespace brc::ui
 		/// <summary>Returns the byte length of the text stored for <paramref name="id"/> (0 if unset).</summary>
 		u32 widget_text_len(widget_id_t id) const;
 
-		// -----------------------------------------------------------------------------
-		// identity
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region identity
 
 		/// <summary>Assigns a unique <paramref name="guid"/> to <paramref name="id"/> for lookup via <see cref="find_widget_by_guid"/>.</summary>
 		void set_widget_guid(widget_id_t id, sid_t guid);
@@ -201,9 +199,9 @@ namespace brc::ui
 		/// <summary>Searches for a widget whose name hash matches <paramref name="name_hash"/>, returning <c>NULL_WIDGET</c> if not found.</summary>
 		widget_id_t find_widget_by_name(sid_t name_hash) const;
 
-		// -----------------------------------------------------------------------------
-		// debug
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region debug
 
 		/// <summary>Sets an optional human-readable debug label for <paramref name="id"/> displayed by the debug overlay.</summary>
 		void set_widget_debug_name(widget_id_t id, const char* text);
@@ -217,9 +215,9 @@ namespace brc::ui
 		/// <summary>Returns the byte length of the debug label assigned to <paramref name="id"/>.</summary>
 		u32 widget_debug_name_len(widget_id_t id) const;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns true if the hovered-widget debug overlay is enabled.</summary>
 		inline bool is_debug_draw_enabled() const
@@ -304,6 +302,8 @@ namespace brc::ui
 		{
 			return _snapshot_slots[0].index_capacity * static_cast<u32>(sizeof(vg_index_t));
 		}
+
+#pragma endregion
 
 	private:
 		struct snapshot_slot_t

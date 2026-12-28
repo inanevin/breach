@@ -52,16 +52,14 @@ namespace brc
 			return s_instance;
 		}
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init();
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		static inline constexpr u64 REQUEST_INTERVAL_TICKS = 30;
 
@@ -71,6 +69,8 @@ namespace brc
 		void on_thumbnail_regenerated(sid_t thumbnail_guid);
 		void request_render(sid_t asset_guid);
 		void remove_asset(sid_t asset_guid, sid_t thumbnail_guid);
+
+#pragma endregion
 
 	private:
 		static void on_assets_action(editor_asset_manager_t& asset_manager, editor_asset_action_e action, span_t<const sid_t> asset_guids, void* user_data);

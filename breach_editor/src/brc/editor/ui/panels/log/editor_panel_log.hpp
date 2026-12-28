@@ -67,15 +67,15 @@ namespace brc
 		editor_panel_log_t(const editor_panel_log_t& other)			   = delete;
 		editor_panel_log_t& operator=(const editor_panel_log_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent) override;
 		void uninit() override;
 		void serialize(nlohmann::json& j) const override;
 		void deserialize(const nlohmann::json& j) override;
 		void make_visible(bool visible) override;
+
+#pragma endregion
 
 	private:
 		static constexpr u32 FILTER_BUTTON_COUNT = 4;
@@ -108,9 +108,7 @@ namespace brc
 			u8					spec_index	= 0;
 		};
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		void refresh_rows();
 		void create_row(log_row_t& row);
@@ -121,17 +119,17 @@ namespace brc
 		void refresh_footer_status();
 		void copy_row_text(const log_row_t& row);
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		bool is_source_visible(const editor_log_record_t& record) const;
 		bool is_record_visible(const editor_log_record_t& record, const char* text) const;
 		bool is_scrolled_to_end() const;
 
-		// -----------------------------------------------------------------------------
-		// handlers
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region handlers
 
 		static u16	get_selected_source(void* user_data);
 		static void on_source_pressed(u16 value, void* user_data);
@@ -142,6 +140,8 @@ namespace brc
 		static void on_log_body_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data);
 		static void on_log_tick(ui::ui_context_t& ui, ui::widget_id_t id, f32 dt_seconds, void* user_data);
 		static void draw_log_row(ui::paint_layer_t& paint, ui::widget_id_t id, ui::vg_canvas_t& canvas, void* user_data);
+
+#pragma endregion
 
 	private:
 		editor_dropdown_t		  _source_dropdown					   = {};

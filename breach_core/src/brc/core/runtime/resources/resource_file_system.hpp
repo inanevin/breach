@@ -61,9 +61,7 @@ namespace brc
 		resource_stream_t(const resource_stream_t&)			   = delete;
 		resource_stream_t& operator=(const resource_stream_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		/// <summary>Opens the file at <paramref name="path"/> bounded to <paramref name="size"/> bytes starting at <paramref name="offset"/> (or to end-of-file when <paramref name="size"/> is <c>0</c>).</summary>
 		bool open(const char* path, u64 offset = 0, u64 size = 0);
@@ -80,9 +78,9 @@ namespace brc
 		/// <summary>Moves the read cursor relative to <paramref name="origin"/> within the stream's bounded range.</summary>
 		bool seek(i64 offset, resource_seek_origin_e origin);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the current read position in bytes relative to the start of the bounded range.</summary>
 		inline u64 get_cursor() const
@@ -101,6 +99,8 @@ namespace brc
 		{
 			return _stream != nullptr;
 		}
+
+#pragma endregion
 
 	private:
 		friend class resource_file_system_t;
@@ -122,9 +122,7 @@ namespace brc
 		resource_file_system_t(const resource_file_system_t&)			 = delete;
 		resource_file_system_t& operator=(const resource_file_system_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		/// <summary>[Engine Internal] Configures lookup from loose cooked cache directories (<paramref name="directory_path"/> with fallback to <paramref name="engine_cache"/>).</summary>
 		void set_mode_directory(const char* directory_path, const char* engine_cache);
@@ -137,6 +135,8 @@ namespace brc
 
 		/// <summary>Opens a bounded <see cref="resource_stream_t"/> over resource <paramref name="hash"/> starting at <paramref name="offset"/>.</summary>
 		bool open_resource_stream(u64 hash, size_t offset, size_t size, resource_stream_t& out) const;
+
+#pragma endregion
 
 	private:
 		enum class mode_e : u8

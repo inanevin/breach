@@ -65,16 +65,14 @@ namespace brc
 		dock_widget_t(dock_widget_t&&) noexcept			   = default;
 		dock_widget_t& operator=(dock_widget_t&&) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const dock_widget_config_t& config = {});
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		dock_node_handle_t create_leaf_node(ui::widget_id_t parent);
 		void			   set_root_node(dock_node_handle_t handle);
@@ -90,9 +88,9 @@ namespace brc
 		nlohmann::json	   to_json() const;
 		bool			   from_json(const nlohmann::json& j);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
@@ -108,6 +106,8 @@ namespace brc
 		editor_panel_t* find_panel_by_instance(sid_t instance_id) const;
 		bool			find_panel_parent_split(sid_t instance_id, dock_split_direction_e& out_direction, bool& out_is_negative, f32& out_split_value, vector_t<sid_t>& out_sibling_subtree_panels) const;
 		bool			select_panel(editor_panel_t* panel);
+
+#pragma endregion
 
 	private:
 		static constexpr u32 DOCK_POOL_INITIAL_CAPACITY = 32;

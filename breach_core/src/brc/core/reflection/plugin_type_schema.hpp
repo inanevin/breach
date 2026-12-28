@@ -49,9 +49,7 @@ namespace brc
 		plugin_type_schema_t(const plugin_type_schema_t& other)			   = delete;
 		plugin_type_schema_t& operator=(const plugin_type_schema_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		/// <summary>
 		/// Registers a reflected game-plugin component, struct, or enum type <typeparamref name="T"/>.
@@ -93,9 +91,9 @@ namespace brc
 		/// </summary>
 		void migrate_type(const plugin_type_schema_t& current, sid_t type_id, const void* source, void* destination) const;
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		/// <summary>
 		/// Looks up a registered type descriptor in this schema by <paramref name="type_id"/>, or returns <c>nullptr</c> if not found.
@@ -107,6 +105,8 @@ namespace brc
 		{
 			return _types;
 		}
+
+#pragma endregion
 
 	private:
 		void add_type(reflected_type_descriptor_t descriptor);

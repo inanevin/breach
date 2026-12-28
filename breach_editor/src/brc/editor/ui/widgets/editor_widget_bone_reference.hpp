@@ -58,27 +58,27 @@ namespace brc
 		editor_widget_bone_reference_t(const editor_widget_bone_reference_t&)			 = delete;
 		editor_widget_bone_reference_t& operator=(const editor_widget_bone_reference_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_widget_bone_reference_config_t& config);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_reference(const editor_widget_bone_reference_config_t& config);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
 			return _root;
 		}
+
+#pragma endregion
 
 	private:
 		sid_t get_selected_value() const;

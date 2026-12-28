@@ -50,16 +50,14 @@ namespace brc
 		editor_widget_directional_shadows_t(const editor_widget_directional_shadows_t&)			   = delete;
 		editor_widget_directional_shadows_t& operator=(const editor_widget_directional_shadows_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_widget_reflection_field_context_t& context);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		ui::widget_id_t get_root() const
 		{
@@ -70,6 +68,8 @@ namespace brc
 		{
 			return _fold;
 		}
+
+#pragma endregion
 
 	private:
 		void		refresh_visibility();

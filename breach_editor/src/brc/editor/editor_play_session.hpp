@@ -45,15 +45,13 @@ namespace brc
 		editor_play_session_t(const editor_play_session_t& other)			 = delete;
 		editor_play_session_t& operator=(const editor_play_session_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void stop();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void request_play(bool playing);
 		void set_edit_mode(bool enabled);
@@ -64,9 +62,9 @@ namespace brc
 		void step(f32 dt_seconds);
 		void process_game_requests();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline editor_world_handle_t get_world() const
 		{
@@ -102,6 +100,8 @@ namespace brc
 		{
 			return _paused;
 		}
+
+#pragma endregion
 
 	private:
 		void enter_play(editor_play_state_e state);

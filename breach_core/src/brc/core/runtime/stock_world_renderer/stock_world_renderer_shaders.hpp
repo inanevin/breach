@@ -73,9 +73,7 @@ namespace brc
 		stock_world_renderer_shaders_t(const stock_world_renderer_shaders_t& other)			   = delete;
 		stock_world_renderer_shaders_t& operator=(const stock_world_renderer_shaders_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Loads and compiles all built-in stock renderer pipeline states.</summary>
 		void init();
@@ -83,9 +81,9 @@ namespace brc
 		/// <summary>Destroys all loaded stock renderer pipeline states.</summary>
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the backend pipeline handle for <paramref name="shader"/>.</summary>
 		inline gfx_handle_t get(stock_world_renderer_shader_e shader) const
@@ -100,6 +98,8 @@ namespace brc
 		{
 			return get(shader);
 		}
+
+#pragma endregion
 
 	private:
 		gfx_handle_t _shaders[SHADER_COUNT] = {};

@@ -63,16 +63,14 @@ namespace brc
 		editor_world_controller_t(const editor_world_controller_t&)			   = delete;
 		editor_world_controller_t& operator=(const editor_world_controller_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(sid_t world_guid, vec2u16_t render_resolution);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		editor_world_handle_t create_world(
 			const world_config_t& init_config, editor_world_camera_type_e camera_type, editor_world_edit_type_e edit_type = editor_world_edit_type_e::full_control, editor_world_tick_callback_t tick_callback = nullptr, void* tick_callback_user_data = nullptr);
@@ -91,9 +89,10 @@ namespace brc
 		void set_main_world_render_enabled(bool enabled);
 		void apply_plugin_type_schema(const plugin_type_schema_t& previous, const plugin_type_schema_t& current, const plugin_type_schema_delta_t& delta);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
+
 		inline editor_play_session_t& get_play_session()
 		{
 			return _play_session;
@@ -158,6 +157,8 @@ namespace brc
 		{
 			return s_instance != nullptr;
 		}
+
+#pragma endregion
 
 	private:
 		friend class editor_play_session_t;

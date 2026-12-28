@@ -42,9 +42,7 @@ namespace brc
 		editor_input_router_t(const editor_input_router_t&)			   = delete;
 		editor_input_router_t& operator=(const editor_input_router_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		void on_window_event(window_runtime_t& runtime, const window_event_t& ev);
 
@@ -52,6 +50,8 @@ namespace brc
 		void resume_game_cursor(editor_world_handle_t world, surface_handle_t surface);
 		void update_game_cursor(editor_world_handle_t world, surface_handle_t surface);
 		void reset_game_cursor(surface_handle_t surface = {});
+
+#pragma endregion
 
 	private:
 		void release_game_key(surface_handle_t surface, const window_event_t& ev);

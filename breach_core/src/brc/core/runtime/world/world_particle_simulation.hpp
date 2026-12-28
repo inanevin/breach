@@ -64,9 +64,7 @@ namespace brc
 		world_particle_simulation_t(const world_particle_simulation_t&)			   = delete;
 		world_particle_simulation_t& operator=(const world_particle_simulation_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Binds this simulation to <paramref name="world"/> and initializes its particle chunk pool using <paramref name="config"/>.</summary>
 		void init(world_t& world, const world_particle_simulation_config_t& config);
@@ -86,9 +84,9 @@ namespace brc
 		/// <summary>[Engine Internal] Releases any particle buffer allocated for <paramref name="entity"/>.</summary>
 		void destroy_entity(entity_id_t entity);
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>[Engine Internal] Advances active particle emitters using fixed-timestep accumulation and refreshes emitter bounds.</summary>
 		/// <param name="delta_time">Elapsed frame time in seconds.</param>
@@ -111,9 +109,9 @@ namespace brc
 		/// <summary>Replays from restart at the current transform and pauses on the nearest fixed step. Time must be nonnegative and is in seconds.</summary>
 		void seek(entity_id_t entity, f32 time_seconds);
 
-		// -----------------------------------------------------------------------------
-		// queries
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region queries
 
 		/// <summary>Returns the current world-space bounding box of live particles for <paramref name="entity"/>, or <c>nullptr</c> if the entity has no active emitter runtime.</summary>
 		const aabb_t* find_bounds(entity_id_t entity) const;
@@ -124,15 +122,17 @@ namespace brc
 			return _config.fixed_step_seconds;
 		}
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>[Engine Internal] Returns the backing chunk allocator storing per-emitter <see cref="particle_state_t"/> arrays.</summary>
 		inline const chunk_allocator_t& get_memory() const
 		{
 			return _particles;
 		}
+
+#pragma endregion
 
 	private:
 		void	alloc_for_entity(entity_id_t entity);

@@ -54,14 +54,14 @@ namespace brc
 		static inline constexpr u32 DEBUG_TRIANGLE_VERTEX_MAX = 164000;
 		static inline constexpr u32 DEBUG_TRIANGLE_INDEX_MAX  = 164000;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma region impl
 
 		static void				   setup_world_for_asset(editor_thumbnail_world_t& thumbnail_world, sid_t descriptor, resource_handle_t asset_guid);
 		static void				   collect_texture_resources(editor_thumbnail_world_t& thumbnail_world);
 		static void				   write_collision_mesh_debug_draw(const editor_thumbnail_world_t& thumbnail_world);
 		static texture_residency_e get_texture_residency(const editor_thumbnail_world_t& thumbnail_world);
+
+#pragma endregion
 
 	private:
 		static void place_camera_for_aabb(world_t& world, entity_id_t camera_entity, const aabb_t& aabb);

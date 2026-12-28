@@ -83,9 +83,7 @@ namespace brc
 		/// <summary>Bitmask indicating which slots in <see cref="components"/> are non-null (relevant for optional tables).</summary>
 		u32 component_presence_mask = 0;
 
-		// -----------------------------------------------------------------------------
-		// row
-		// -----------------------------------------------------------------------------
+#pragma region row
 
 		/// <summary>Returns the table slot index matching component <paramref name="type"/>, or <see cref="ECS_INVALID_INDEX"/> if absent.</summary>
 		u32 get_index(sid_t type) const
@@ -138,5 +136,7 @@ namespace brc
 
 			return *ptr;
 		}
+
+#pragma endregion
 	};
 }

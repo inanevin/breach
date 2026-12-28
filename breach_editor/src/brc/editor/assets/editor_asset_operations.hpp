@@ -79,16 +79,14 @@ namespace brc
 		editor_asset_operations_t(const editor_asset_operations_t&)			   = delete;
 		editor_asset_operations_t& operator=(const editor_asset_operations_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(editor_asset_manager_t& manager);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void rescan_folders(sid_t parent_folder_guid = NULL_SID, bool recursive = true);
 		void purge_folders();
@@ -116,6 +114,8 @@ namespace brc
 		editor_asset_action_listener_handle_t add_action_listener(editor_asset_action_listener_fn on_assets_action, void* user_data);
 		void								  remove_action_listener(editor_asset_action_listener_handle_t handle);
 		void								  notify_assets_action(editor_asset_action_e action, span_t<const sid_t> asset_guids);
+
+#pragma endregion
 
 	private:
 		friend class editor_asset_watcher_t;

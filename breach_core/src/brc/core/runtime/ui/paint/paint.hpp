@@ -102,9 +102,7 @@ namespace brc::ui
 		paint_layer_t(const paint_layer_t&)			   = delete;
 		paint_layer_t& operator=(const paint_layer_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>[Engine Internal] Allocates per-widget paint definitions and text-dirty tracking for up to <paramref name="max_widgets"/> widgets.</summary>
 		void init(u32 max_widgets);
@@ -118,9 +116,9 @@ namespace brc::ui
 		/// <summary>[Engine Internal] Traverses visible widgets in <paramref name="tree"/>, manages clip stacks, resolves interactive state colors from <paramref name="input"/>, and emits draw calls into <paramref name="canvas"/>.</summary>
 		void paint_all(const layout_tree_t& tree, const input_router_t& input, vg_canvas_t& canvas, f32 ui_scale, f32 dpi_scale);
 
-		// -----------------------------------------------------------------------------
-		// widget
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region widget
 
 		/// <summary>Returns a mutable reference to widget <paramref name="id"/>'s <see cref="paint_def_t"/>.</summary>
 		paint_def_t& def(widget_id_t id);
@@ -131,9 +129,9 @@ namespace brc::ui
 		/// <summary>Resets widget <paramref name="id"/>'s paint definition back to <c>paint_kind_e::none</c>.</summary>
 		void clear(widget_id_t id);
 
-		// -----------------------------------------------------------------------------
-		// draw
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region draw
 
 		/// <summary>Configures widget <paramref name="id"/> to paint a styled rectangle using <paramref name="p"/> and optional custom <paramref name="state"/>.</summary>
 		void set_rect(widget_id_t id, const vg_rect_paint_t& p, const ui_render_state_t& state = {});
@@ -165,9 +163,9 @@ namespace brc::ui
 		/// <summary>Redirects widget <paramref name="id"/> to mirror hover/press/focus/disabled color states from <paramref name="source"/>.</summary>
 		void set_state_source(widget_id_t id, widget_id_t source);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Sets the default shader pipelines used for rect, text, and textured widgets.</summary>
 		inline void set_pipelines(const paint_pipelines_t& pipelines)
@@ -180,6 +178,8 @@ namespace brc::ui
 		{
 			return _pipelines;
 		}
+
+#pragma endregion
 
 	private:
 		struct clip_stack_entry_t

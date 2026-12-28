@@ -53,16 +53,14 @@ namespace brc
 		editor_primary_base_t(editor_primary_base_t&&) noexcept			   = default;
 		editor_primary_base_t& operator=(editor_primary_base_t&&) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, window_runtime_t& runtime);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_current_project_name(const char* name);
 		void show_about();
@@ -70,9 +68,9 @@ namespace brc
 		bool is_window_drag_region(const vec2i16_t& pos) const;
 		bool execute_panel_menu_command(u16 command);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::ui_context_t& get_ui()
 		{
@@ -98,6 +96,8 @@ namespace brc
 		{
 			return _main_toolbar;
 		}
+
+#pragma endregion
 
 	private:
 		static void on_before_open_file_menu(u32 index, void* user_data);

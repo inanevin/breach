@@ -68,25 +68,23 @@ namespace brc
 
 		static editor_panel_registry_t& get();
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init();
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void			register_descriptor(editor_panel_descriptor_t descriptor);
 		void			unregister_descriptor(sid_t type_id);
 		editor_panel_t* create_panel(sid_t type_id) const;
 		void			destroy_panel(editor_panel_t* panel) const;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		const editor_panel_descriptor_t* find_descriptor(sid_t type_id) const;
 
@@ -104,6 +102,8 @@ namespace brc
 		{
 			return _revision;
 		}
+
+#pragma endregion
 
 	private:
 		hash_map_t<sid_t, editor_panel_descriptor_t> _descriptors = {};

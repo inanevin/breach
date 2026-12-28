@@ -108,15 +108,13 @@ namespace brc
 		editor_world_gizmo_t(const editor_world_gizmo_t&)			 = delete;
 		editor_world_gizmo_t& operator=(const editor_world_gizmo_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void update_hover(const editor_gizmo_input_t& input, vec2f_t relative_position);
 		void clear_hover();
@@ -126,9 +124,9 @@ namespace brc
 		void cancel_action();
 		void draw_action_visualization(world_debug_draw_t& debug_draw, const color_t& line_color, const color_t& text_color, f32 text_size_px) const;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline editor_gizmo_axis_e get_hovered_axis() const
 		{
@@ -149,6 +147,8 @@ namespace brc
 		{
 			return _snap_grid;
 		}
+
+#pragma endregion
 
 	private:
 		struct frame_t;

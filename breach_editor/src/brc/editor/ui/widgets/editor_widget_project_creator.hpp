@@ -62,21 +62,21 @@ namespace brc
 		editor_widget_project_creator_t(const editor_widget_project_creator_t&)			   = delete;
 		editor_widget_project_creator_t& operator=(const editor_widget_project_creator_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_widget_project_creator_config_t& config);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
 			return _root;
 		}
+
+#pragma endregion
 
 	private:
 		enum class view_mode_e : u8

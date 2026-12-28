@@ -58,18 +58,16 @@ namespace brc
 		editor_panel_ragdoll_viewer_t(const editor_panel_ragdoll_viewer_t&)			   = delete;
 		editor_panel_ragdoll_viewer_t& operator=(const editor_panel_ragdoll_viewer_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void serialize(nlohmann::json& j) const override;
 		void deserialize(const nlohmann::json& j) override;
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent) override;
 		void uninit() override;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_ragdoll(sid_t ragdoll_guid, const char* asset_name);
 		void apply_ragdoll_def(ragdoll_def_t&& ragdoll);
@@ -83,6 +81,8 @@ namespace brc
 		{
 			return _ragdoll_guid;
 		}
+
+#pragma endregion
 
 	private:
 		friend class editor_command_ragdoll_edit_t;

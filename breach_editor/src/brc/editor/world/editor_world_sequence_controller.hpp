@@ -51,9 +51,7 @@ namespace brc
 		editor_world_sequence_controller_t(const editor_world_sequence_controller_t&)			 = delete;
 		editor_world_sequence_controller_t& operator=(const editor_world_sequence_controller_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Attaches the controller to its owning world without starting playback.</summary>
 		void init(editor_world_t& editor, editor_world_handle_t handle);
@@ -66,9 +64,9 @@ namespace brc
 		/// <summary>Resolves the player after world restoration and reapplies the preview.</summary>
 		void resume(bool restored = true);
 
-		// -----------------------------------------------------------------------------
-		// playback and authoring
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region playback and authoring
 
 		void set_active(bool active);
 		void restore_base_state();
@@ -117,9 +115,9 @@ namespace brc
 		void		remove_track(u32 index);
 		void		remove_slot(u16 removed);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline bool is_active() const
 		{
@@ -192,6 +190,8 @@ namespace brc
 		{
 			return _sequence;
 		}
+
+#pragma endregion
 
 	private:
 		world_t*	get_world() const;

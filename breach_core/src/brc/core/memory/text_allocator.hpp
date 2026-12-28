@@ -49,9 +49,7 @@ namespace brc
 		text_allocator_t(text_allocator_t&&)				 = delete;
 		text_allocator_t& operator=(text_allocator_t&&)		 = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifecycle
-		// -----------------------------------------------------------------------------
+#pragma region lifecycle
 
 		/// <summary>Allocates a zero-initialized backing buffer of <paramref name="capacity"/> bytes.</summary>
 		void init(u32 capacity);
@@ -59,9 +57,9 @@ namespace brc
 		/// <summary>Releases the backing buffer and clears the free list.</summary>
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// memory api
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region memory api
 
 		/// <summary>
 		/// Allocates a writable buffer for <paramref name="len"/> characters plus a trailing null terminator.
@@ -81,9 +79,9 @@ namespace brc
 		/// <summary>Returns a string previously allocated from this pool to the coalescing free list. Safe to call with <c>nullptr</c>.</summary>
 		void deallocate(const char* ptr);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns total backing buffer capacity in bytes.</summary>
 		inline constexpr size_t get_capacity() const
@@ -109,6 +107,8 @@ namespace brc
 			_free_list.resize(0);
 			_head = 0;
 		}
+
+#pragma endregion
 
 	private:
 		void insert_free_allocation_sorted(allocation_t allocation);

@@ -45,9 +45,7 @@ namespace brc
 		stock_world_renderer_t(const stock_world_renderer_t& other)			   = delete;
 		stock_world_renderer_t& operator=(const stock_world_renderer_t& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>Initializes the core context, prepare state, built-in shaders, and triple-buffered snapshots.</summary>
 		void init(const world_render_context_config_t& config, const world_debug_draw_config_t& debug_draw_config) override;
@@ -58,9 +56,9 @@ namespace brc
 		/// <summary>Resizes resolution-dependent render targets and resets temporal motion/GI history.</summary>
 		void resize(vec2u16_t size) override;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>Collects completed GPU pass timings for <paramref name="frame_index"/> into performance metrics.</summary>
 		void collect_timings(u8 frame_index) override;
@@ -92,9 +90,9 @@ namespace brc
 		/// <summary>Records per-entity ID draws onto <paramref name="cmd"/> for viewport picking.</summary>
 		void draw_entity_ids(gfx_handle_t cmd, u8 frame_index, gpu_index_t global_cbv_index, gfx_handle_t global_layout) const override;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the snapshot timing metadata for the currently bound render snapshot.</summary>
 		const world_renderer_snapshot_timing_t& get_render_snapshot_timing() const override
@@ -179,6 +177,8 @@ namespace brc
 		{
 			return _snapshot_slots[_consumer_slot];
 		}
+
+#pragma endregion
 
 	private:
 		stock_world_renderer_core_context_t _core_context						 = {};

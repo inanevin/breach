@@ -39,12 +39,12 @@ namespace brc
 		editor_panel_project_settings_t(const editor_panel_project_settings_t&)			   = delete;
 		editor_panel_project_settings_t& operator=(const editor_panel_project_settings_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent) override;
 		void uninit() override;
+
+#pragma endregion
 
 	private:
 		void refresh_reflection();

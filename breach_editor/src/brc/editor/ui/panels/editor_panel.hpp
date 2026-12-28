@@ -46,9 +46,7 @@ namespace brc
 		editor_panel_t(editor_panel_t&&) noexcept			 = default;
 		editor_panel_t& operator=(editor_panel_t&&) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		virtual void init(ui::ui_context_t& ui, ui::widget_id_t parent);
 		virtual void uninit();
@@ -63,9 +61,9 @@ namespace brc
 		void		 set_instance_id(sid_t instance_id);
 		void		 set_sub_item_id(sid_t sub_item_id);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
@@ -100,6 +98,8 @@ namespace brc
 		{
 			return _sub_item_id;
 		}
+
+#pragma endregion
 
 	protected:
 		void refresh_title(const char* detail = nullptr, const char* detail_prefix = nullptr, bool dirty = false);

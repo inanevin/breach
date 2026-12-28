@@ -61,25 +61,23 @@ namespace brc
 		editor_panel_skeleton_viewer_t(const editor_panel_skeleton_viewer_t&)			 = delete;
 		editor_panel_skeleton_viewer_t& operator=(const editor_panel_skeleton_viewer_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void serialize(nlohmann::json& j) const override;
 		void deserialize(const nlohmann::json& j) override;
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent) override;
 		void uninit() override;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_skeleton(sid_t skeleton_guid, const char* asset_name);
 		void apply_edits(vector_t<skeleton_slot_def_t>&& slots, vector_t<skeleton_mask_def_t>&& masks, u32 selected_joint, u32 selected_slot, u32 motion_joint, resource_handle_t preview_mesh, resource_handle_t preview_animation);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline skeleton_def_t& get_skeleton_def()
 		{
@@ -90,6 +88,8 @@ namespace brc
 		{
 			return _skeleton_guid;
 		}
+
+#pragma endregion
 
 	private:
 		friend class editor_command_skeleton_edit_t;

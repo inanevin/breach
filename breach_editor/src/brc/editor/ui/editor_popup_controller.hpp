@@ -96,16 +96,14 @@ namespace brc
 		editor_popup_controller_t(editor_popup_controller_t&&) noexcept			   = default;
 		editor_popup_controller_t& operator=(editor_popup_controller_t&&) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void request_popup(const editor_popup_desc_t& desc);
 		void request_input_popup(const editor_input_popup_desc_t& desc);
@@ -115,6 +113,8 @@ namespace brc
 
 		static vec2f_t					  calculate_list_size(ui::ui_context_t& ui, u32 item_count, f32 desired_width, f32 header_height);
 		static editor_popup_controller_t* find(ui::ui_context_t& ui);
+
+#pragma endregion
 
 	private:
 		enum class popup_mode_e : u8

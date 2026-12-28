@@ -124,16 +124,14 @@ namespace brc
 		editor_world_t(editor_world_t&& other)			  = delete;
 		editor_world_t& operator=(editor_world_t&& other) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(const world_config_t& init_config, editor_world_handle_t handle, editor_world_camera_type_e camera_type, editor_world_edit_type_e edit_type, editor_world_tick_callback_t tick_callback, void* tick_callback_user_data);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void resize(vec2u16_t render_resolution);
 		void recreate_camera_entity();
@@ -185,9 +183,9 @@ namespace brc
 		void produce_snapshot(const world_renderer_snapshot_timing_t& timing);
 		void render(f32 interpolation_alpha, u8 frame_index, gpu_index_t global_cbv_index, gfx_handle_t global_layout);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>Returns the sequence authoring and preview controller for this world.</summary>
 		inline editor_world_sequence_controller_t& get_sequence_controller()
@@ -331,6 +329,8 @@ namespace brc
 		{
 			return _last_surface_hit;
 		}
+
+#pragma endregion
 
 	private:
 		struct pending_asset_drop_t

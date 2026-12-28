@@ -65,16 +65,14 @@ namespace brc
 		editor_widget_world_view_toolbars_t(const editor_widget_world_view_toolbars_t&)			   = delete;
 		editor_widget_world_view_toolbars_t& operator=(const editor_widget_world_view_toolbars_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent);
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void set_edit_world(editor_world_handle_t world, editor_world_edit_type_e edit_type);
 		void set_ragdoll_callbacks(const editor_world_view_ragdoll_callbacks_t& callbacks);
@@ -89,14 +87,16 @@ namespace brc
 		void toggle_game_view();
 		void refresh();
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
 			return _root;
 		}
+
+#pragma endregion
 
 	private:
 		struct transform_button_data_t

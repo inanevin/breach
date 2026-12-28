@@ -47,9 +47,7 @@ namespace brc
 		error_reporting_t(const error_reporting_t&)			   = delete;
 		error_reporting_t& operator=(const error_reporting_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		/// <summary>
 		/// [Engine Internal] Opens the session log file, registers a <see cref="log_t"/> listener for warnings/errors, and installs unhandled-exception, terminate, abort, and CRT invalid-parameter handlers.
@@ -64,9 +62,9 @@ namespace brc
 		/// </summary>
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		/// <summary>
 		/// [Engine Internal] Redirects subsequent error log writes to <c>Breach/&lt;project_name&gt;/Logs/</c> under the user directory.
@@ -86,9 +84,9 @@ namespace brc
 		/// <param name="reason">Null-terminated human-readable crash description.</param>
 		[[noreturn]] void report_crash(const char* reason) noexcept;
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		/// <summary>
 		/// [Engine Internal] Returns the process-wide <see cref="error_reporting_t"/> singleton.
@@ -107,6 +105,8 @@ namespace brc
 		{
 			return _log_path;
 		}
+
+#pragma endregion
 
 	private:
 		static void on_log(log_source_e source, log_level_e level, const char* message, void* user_data);

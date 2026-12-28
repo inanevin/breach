@@ -36,21 +36,21 @@ namespace brc
 		editor_panel_entities_t(const editor_panel_entities_t&)			   = delete;
 		editor_panel_entities_t& operator=(const editor_panel_entities_t&) = delete;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent) override;
 		void uninit() override;
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void refresh_entities();
 		void refresh_entity_name(entity_id_t entity);
 		void set_edit_world(editor_world_handle_t world);
 		void show_entity(entity_guid_t guid);
+
+#pragma endregion
 
 	private:
 		editor_widget_outliner_t _outliner;

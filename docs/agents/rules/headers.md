@@ -25,11 +25,14 @@
   ```
   This block exists to make ownership obvious at a glance. Do not omit it just because the compiler would generate the same definitions implicitly.
 - Do not add fake `= delete`s to a type that is genuinely meant to be copied or moved. If a class is value-like and copies are part of its design, leave the special members implicit (or only declare the ones whose body is non-trivial). Plain POD-style structs do not need this block at all.
-- Group public member functions into named sections separated by comment-block dividers in the same style as `resource_manager.hpp`:
+- Group public member functions in named regions as in `resource_manager.hpp`. Keep the directives at column one and leave a blank line between each directive and the members it encloses. Comment dividers can appear in Visual Studio Quick Info alongside the next member's XML documentation.
   ```cpp
-  // -----------------------------------------------------------------------------
-  // lifetime
-  // -----------------------------------------------------------------------------
+  #pragma region lifetime
+
+          void init();
+          void uninit();
+
+  #pragma endregion
   ```
-  Common section names already in use: `lifetime` (init/uninit/flush/wait), `impl` (the primary feature surface), `queries` (state checks, lookups), `accessors` (`get_`/`is_` functions). Use names that match existing files in the same area; introduce a new section name only when none of the existing ones fit.
-- Preserve existing section dividers when modifying header files. **Do not delete `// ----`-style section blocks while editing.** Place new functions inside the most appropriate existing section. If a header has no sections, leave it alone; if it has sections, the structure is intentional and must stay intact.
+  Common region names include `lifetime` (init/uninit/flush/wait), `impl` (the primary feature surface), `queries` (state checks, lookups) and `accessors` (`get_`/`is_` functions). Reuse names from nearby headers when they fit.
+- Close each region before the next region, access specifier or end of the class. Preserve existing regions and place new functions in the appropriate one. Leave headers without sections ungrouped.

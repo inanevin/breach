@@ -83,16 +83,14 @@ namespace brc
 		editor_tab_area_t(editor_tab_area_t&&) noexcept			   = default;
 		editor_tab_area_t& operator=(editor_tab_area_t&&) noexcept = default;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_tab_area_config_t& config = {});
 		void uninit();
 
-		// -----------------------------------------------------------------------------
-		// impl
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region impl
 
 		void add_tab(sid_t identifier, const char* title, const char* icon = nullptr);
 		void remove_tab(sid_t identifier);
@@ -100,9 +98,9 @@ namespace brc
 		void select_tab(sid_t identifier);
 		void request_close(sid_t identifier);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline ui::widget_id_t get_root() const
 		{
@@ -113,6 +111,8 @@ namespace brc
 			return _active_tab;
 		}
 		bool is_over_tab(const vec2f_t& pos) const;
+
+#pragma endregion
 
 	private:
 		void		  update_markers(f32 dt);

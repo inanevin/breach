@@ -97,17 +97,15 @@ namespace brc
 
 		static inline constexpr u32 ICON_MAX_COUNT = 8192;
 
-		// -----------------------------------------------------------------------------
-		// lifetime
-		// -----------------------------------------------------------------------------
+#pragma region lifetime
 
 		void init(vec2u16_t size);
 		void uninit();
 		void resize(vec2u16_t size);
 
-		// -----------------------------------------------------------------------------
-		// accessors
-		// -----------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region accessors
 
 		inline gfx_handle_t get_command_buffer(u8 frame_index) const
 		{
@@ -232,6 +230,8 @@ namespace brc
 		{
 			return _size;
 		}
+
+#pragma endregion
 
 	private:
 		void create_texture(vec2u16_t size);
