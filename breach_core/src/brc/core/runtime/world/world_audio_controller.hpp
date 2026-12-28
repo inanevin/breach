@@ -92,6 +92,11 @@ namespace brc
 		/// <returns><c>true</c> if playback started successfully; <c>false</c> if play mode is inactive or the voice could not be created.</returns>
 		bool play(entity_id_t entity);
 
+		/// <summary>Plays a loaded audio resource once on the SFX bus without an entity or spatialization. Call during play mode.</summary>
+		/// <remarks>Calls can overlap. Playback ignores world pause and time scale and ends when the sound finishes or the resource unloads.</remarks>
+		/// <returns><c>true</c> if playback started, or <c>false</c> if the resource was unavailable or playback failed.</returns>
+		bool play_one_shot(resource_handle_t resource);
+
 		/// <summary>Pauses the active audio voice on <paramref name="entity"/> without destroying it.</summary>
 		void pause(entity_id_t entity);
 

@@ -37,7 +37,7 @@ if(WIN32)
     ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/win32/*.hpp
     )
 
-    add_executable(${BRC_EDITOR_LAUNCHER_TARGET} WIN32)
+    add_executable(${BRC_EDITOR_LAUNCHER_TARGET} WIN32 src/platform/win32/breach_editor.rc)
 else()
     add_executable(${BRC_EDITOR_LAUNCHER_TARGET})
 endif()

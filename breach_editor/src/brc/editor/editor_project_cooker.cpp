@@ -175,7 +175,7 @@ namespace brc
 		{
 			modal.request_modal({
 				.title		  = "Cook Project",
-				.description  = "Load the plugin game plugin and wait for its build to finish before cooking.",
+				.description  = "Load the game plugin and wait for its build to finish before cooking.",
 				.buttons	  = buttons,
 				.button_count = static_cast<u16>(std::size(buttons)),
 				.severity	  = editor_modal_severity_e::error,
@@ -234,6 +234,9 @@ namespace brc
 	bool editor_project_cooker_t::compile_plugin_worker()
 	{
 		const editor_project_runtime_t& project = editor_project_t::get()._runtime;
+
+		if (!editor_project_t::get().ensure_plugin_project(_cook_failure_reason))
+			return false;
 
 		_packaged_plugin_path = project.plugin_library_path + "Packaged/" + BRC_CONFIGURATION + "/" + project.name + ".dll";
 
@@ -672,11 +675,11 @@ namespace brc
 		if (_cook_state == cook_state_e::compiling_plugin && succeeded)
 		{
 			_progress_modal->set_progress(0.2f);
-			modal.set_body_text("Validating the packaged plugin plugin.");
+			modal.set_body_text("Validating the packaged game plugin.");
 
 			game_plugin_runtime_t& plugin = game_plugin_runtime_t::get();
 
-			succeeded = plugin.stage(_packaged_plugin_path.c_str(), _cook_failure_reason);
+			succeeded = plugin.stage(_packaged_plugin_path.c_str(), game_plugin_target_e::packaged, _cook_failure_reason) == game_plugin_stage_result_e::ready;
 
 			if (succeeded)
 			{
@@ -684,7 +687,9 @@ namespace brc
 
 				succeeded = plugin.discard_staged(_cook_failure_reason);
 
-				if (succeeded && (!delta.added.empty() || !delta.removed.empty() || !delta.layout_changed.empty()))
+				const bool schema_changed = !delta.added.empty() || !delta.removed.empty() || !delta.layout_changed.empty();
+
+				if (succeeded && schema_changed)
 				{
 					_cook_failure_reason = "The packaged plugin components differ from the loaded editor plugin. Recompile the C++ project in the editor before cooking, and keep component definitions consistent across build configurations.";
 					succeeded			 = false;
@@ -704,6 +709,7 @@ namespace brc
 					.user_data		= this,
 					.initial_status = "Preparing the project package",
 				});
+
 				return;
 			}
 

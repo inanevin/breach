@@ -1,19 +1,11 @@
-# Project Agent Instructions
+# Game project instructions
 
-This is a **Breach Engine** game project.
+Before working in this Breach game project, read and follow [the Breach project guidelines](Intermediate/Agents/index.md). Read the applicable rules and guides in full before editing or reviewing code or assets.
 
-## Breach Engine Reference
+For C++ work, use the public Breach SDK types, containers, allocators, math, file and serialization APIs described there. Verify signatures against the installed SDK. Check every modified function for initialized locals, spacing and per-frame allocations.
 
-Before editing gameplay C++ code (`Source/`) or assets (`assets/`), read:
+If the index is missing, open this project in Breach Editor to generate it. When available, the Breach MCP server also exposes the index as `breach://agent/overview`.
 
-1. `Intermediate/Agent/BREACH_AGENT.md` — Engine architecture, core rules, and guide index (auto-synced to the installed Breach SDK).
-2. `Intermediate/Agent/sdk_paths.txt` — Local paths to the read-only Breach SDK headers/sources (`breach_sdk/include/brc/`), engine shader includes, `breach_mcp.exe`, and plugin build logs.
-3. `Intermediate/Shaders/` — Read-only mirror of the engine HLSL includes (`stock_renderer/...`, `layout_defines.hlsl`, etc.) wired into `shadertoolsconfig.json` and `.vscode/settings.json` for IDE navigation.
+## Game-specific instructions
 
-## Breach MCP Server
-
-The editor maintains `.mcp.json` and `.codex/config.toml` with a `breach` MCP server. When Breach Editor has this project open, prefer its live MCP tools to compile/reload C++ plugins (`plugin_compile`, `plugin_reload`), inspect reflection (`reflection_list_types`, `reflection_get_type`), author scenes/entities/components/prefabs (`entity_*`, `component_*`, `prefab_*`, `world_*`), import/create/edit assets, ragdolls, and sequences (`asset_*`, `ragdoll_create`, `sequencer_*`), run/step Play-in-Editor (`play_control`), read logs (`logs_read`), capture screenshots (`viewport_capture`), and cook packaged builds (`project_cook`).
-
-## Game-Specific Notes
-
-<!-- Add your own game architecture notes, conventions, and design rules below. The Breach editor will never overwrite this file. -->
+<!-- Add your project's architecture, conventions and workflows here. The editor only creates this file when it is missing. -->

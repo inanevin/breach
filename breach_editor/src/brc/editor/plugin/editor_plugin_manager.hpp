@@ -112,7 +112,7 @@ namespace brc
 
 		bool is_reload_pending() const
 		{
-			return _reload_pending;
+			return _reload_pending || _rebuild_pending;
 		}
 
 		bool has_error() const
@@ -188,6 +188,8 @@ namespace brc
 		i64							_retry_deadline_us	  = 0;
 		editor_work_handle_t		_work				  = {};
 		state_e						_state				  = state_e::idle;
+		bool						_startup_binary       = false;
+		bool						_rebuild_pending      = false;
 		bool						_reload_pending		  = false;
 		bool						_force_reload		  = false;
 		bool						_error_pending		  = false;

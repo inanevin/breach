@@ -76,7 +76,9 @@ namespace brc
 		_ide_session	   = {};
 		_debugger_session  = {};
 		_debugger_attached = false;
+		_diagnostics.resize(0);
 		_state			   = state_e::startup;
+		_rebuild_pending   = false;
 		_stopping		   = false;
 		_reload_pending	   = false;
 		_force_reload	   = false;
@@ -88,17 +90,18 @@ namespace brc
 
 	void editor_plugin_manager_t::prepare_startup(editor_work_context_t& context)
 	{
-		context.set_progress(0.1f, "Generating C++ project");
+		editor_project_t& project = editor_project_t::get();
+		project.prepare_plugin_workspace();
+		_startup_binary = file_system_t::exists(_output_game_dll.c_str());
 
-		if (!editor_project_t::get().ensure_plugin_project())
+		if (!_startup_binary)
 		{
-			_stage_result.diagnostics = "Could not generate the C++ project. See the editor log and plugin generation.log for details.";
-			return;
-		}
+			context.set_progress(0.1f, "Generating C++ project");
 
-		if (!file_system_t::exists(_output_game_dll.c_str()))
-		{
-			context.set_progress(0.4f, "Building C++ project for the first time");
+			if (!project.ensure_plugin_project(_stage_result.diagnostics))
+				return;
+
+			context.set_progress(0.4f, "Building game DLL for the current plugin API and ABI");
 			_compile_result = plugin_compiler_t::compile(_build_directory.c_str(), _output_game_dll.c_str(), BRC_CONFIGURATION);
 
 			if (!_compile_result.success)
@@ -193,6 +196,7 @@ namespace brc
 		if (!is_operation_allowed())
 			return;
 
+		_startup_binary    = false;
 		_force_reload	   = true;
 		_retry_deadline_us = 0;
 		start_work(state_e::compiling);
@@ -214,14 +218,14 @@ namespace brc
 		if (_stopping || !is_idle())
 			return;
 
-		if (!resolve_solution_path())
-			return;
-
 		start_work(state_e::opening_ide);
 	}
 
 	bool editor_plugin_manager_t::resolve_solution_path()
 	{
+		if (!editor_project_t::get().ensure_plugin_project(_diagnostics))
+			return false;
+
 		const string_t& project_name = editor_project_t::get()._runtime.name;
 
 		_solution_path = _build_directory + project_name + ".slnx";
@@ -232,7 +236,6 @@ namespace brc
 		if (!file_system_t::exists(_solution_path.c_str()))
 		{
 			_diagnostics   = "Could not find the C++ solution in " + _build_directory + ". Recompile C++ Project to regenerate it.";
-			_error_pending = true;
 			BRC_ERR("{0}", _diagnostics);
 			return false;
 		}
@@ -247,9 +250,6 @@ namespace brc
 
 		if (enabled)
 		{
-			if (!resolve_solution_path())
-				return;
-
 			_opened_ide_session = {};
 			start_work(state_e::attaching_debugger);
 		}
@@ -314,7 +314,13 @@ namespace brc
 			return;
 		}
 
-		if (_reload_pending && is_operation_allowed() && time_t::get_cpu_microseconds() >= _retry_time_us)
+		if (_rebuild_pending)
+		{
+			compile_project();
+			return;
+		}
+
+		if (_reload_pending && time_t::get_cpu_microseconds() >= _retry_time_us && is_operation_allowed())
 			start_work(state_e::staging);
 	}
 
@@ -339,6 +345,7 @@ namespace brc
 		_progress_modal.set_progress(0.05f);
 		_displayed_status = operation == state_e::opening_ide ? "Opening the C++ solution in Visual Studio" : operation == state_e::compiling ? "Building the C++ project" : "Preparing game DLL";
 		const char* title = operation == state_e::opening_ide ? "Opening Visual Studio" : operation == state_e::compiling ? "Compiling C++ Project" : "Reloading C++ Project";
+
 		if (operation == state_e::attaching_debugger)
 		{
 			_displayed_status = "Attaching the Visual Studio debugger";
@@ -362,10 +369,19 @@ namespace brc
 				[](editor_work_context_t& context, void* user_data) {
 					editor_plugin_manager_t& manager = *static_cast<editor_plugin_manager_t*>(user_data);
 
+					if (manager._state == state_e::opening_ide || manager._state == state_e::attaching_debugger)
+					{
+						context.set_progress(0.05f, "Generating C++ project");
+
+						if (!manager.resolve_solution_path())
+							return false;
+					}
+
 					if (manager._state == state_e::attaching_debugger)
 					{
 						context.set_progress(0.1f, "Opening the C++ solution in Visual Studio");
 						const bool opened = plugin_compiler_t::open_project(manager._solution_path.c_str(), manager._opened_ide_session, manager._diagnostics);
+
 						if (!opened)
 							return false;
 
@@ -389,14 +405,11 @@ namespace brc
 					{
 						context.set_progress(0.1f, "Generating C++ project");
 
-						if (!editor_project_t::get().ensure_plugin_project())
-						{
-							manager._compile_result.diagnostics = "Could not generate the C++ project. See generation.log and the editor log.";
+						if (!editor_project_t::get().ensure_plugin_project(manager._compile_result.diagnostics))
 							return false;
-						}
 
 						context.set_progress(0.3f, "Building C++ project");
-						manager._compile_result = plugin_compiler_t::compile(manager._build_directory.c_str(), manager._output_game_dll.c_str(), BRC_CONFIGURATION);
+						manager._compile_result = plugin_compiler_t::compile(manager._build_directory.c_str(), manager._output_game_dll.c_str(), BRC_CONFIGURATION, manager._rebuild_pending);
 
 						if (!manager._compile_result.success)
 							return false;
@@ -453,11 +466,15 @@ namespace brc
 		{
 			_debugger_attached = !succeeded;
 			_error_pending	   = !succeeded;
+
 			if (succeeded)
 				_debugger_session = {};
 
 			return;
 		}
+
+		if (operation == state_e::compiling)
+			_rebuild_pending = false;
 
 		if (succeeded && _retry_deadline_us == 0)
 			_retry_deadline_us = time_t::get_cpu_microseconds() + PLUGIN_RETRY_TIMEOUT_US;
@@ -584,7 +601,10 @@ namespace brc
 			}
 		}
 
-		bool ready = plugin.stage(_stage_result.game_path.c_str(), _diagnostics);
+		const game_plugin_stage_result_e result = plugin.stage(_stage_result.game_path.c_str(), game_plugin_target_e::editor, _diagnostics);
+		const bool rebuild = result == game_plugin_stage_result_e::incompatible && _startup_binary;
+		_startup_binary = false;
+		bool ready = result == game_plugin_stage_result_e::ready;
 
 		if (ready)
 		{
@@ -680,8 +700,14 @@ namespace brc
 					registry.destroy_panel(panel);
 			}
 		}
+		else if (rebuild)
+		{
+			BRC_INFO("rebuilding incompatible game plugin: {0}", _diagnostics);
+			_rebuild_pending = true;
+		}
 		else
 		{
+			_observed_stamp = _stage_result.stamp;
 			_error_pending = true;
 
 			if (plugin.is_staged())

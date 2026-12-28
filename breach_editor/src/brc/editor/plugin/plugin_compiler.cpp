@@ -160,7 +160,7 @@ namespace brc
 		return succeeded;
 	}
 
-	plugin_compile_result_t plugin_compiler_t::compile(const char* build_directory, const char* output_game_dll, const char* configuration)
+	plugin_compile_result_t plugin_compiler_t::compile(const char* build_directory, const char* output_game_dll, const char* configuration, bool clean)
 	{
 		plugin_compile_result_t result	   = {};
 		const string_t			executable = process_t::get_executable_path();
@@ -171,7 +171,11 @@ namespace brc
 		const string_t target = file_system_t::get_filename_from_path(output_game_dll);
 
 		const string_t			 cmake	   = file_system_t::get_directory_of_file(executable.c_str()) + "assets/breach_sdk/tools/cmake/bin/cmake.exe";
-		const string_t			 command   = "\"" + cmake + "\" --build \"" + build_directory + "\" --config " + configuration + " --target \"" + target + "\"";
+		string_t command = "\"" + cmake + "\" --build \"" + build_directory + "\" --config " + configuration + " --target \"" + target + "\"";
+
+		if (clean)
+			command += " --clean-first";
+
 		process_execute_result_t execution = process_t::execute(command.c_str());
 		result.exit_code				   = execution.exit_code;
 		result.diagnostics				   = std::move(execution.output);

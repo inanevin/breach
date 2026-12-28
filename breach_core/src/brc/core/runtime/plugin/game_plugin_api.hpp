@@ -24,13 +24,6 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/common/size_definitions.hpp"
 #include "core/runtime/world/ecs_defs.hpp"
 
-/// <summary>Export qualifier applied to the game plugin DLL entry function <c>brc_get_game_plugin_callbacks</c>.</summary>
-#ifdef BRC_PLATFORM_WINDOWS
-#define BRC_GAME_PLUGIN_ENTRY extern "C" __declspec(dllexport)
-#else
-#define BRC_GAME_PLUGIN_ENTRY extern "C" __attribute__((visibility("default")))
-#endif
-
 namespace brc
 {
 	class world_t;
@@ -47,13 +40,15 @@ namespace brc
 	struct shader_custom_cook_result_t;
 	enum class world_config_type_e : u8;
 
-	/// <summary>ABI version passed to <see cref="game_plugin_entry_fn"/>; plugins must verify an exact match and return false on mismatch.</summary>
-	inline constexpr u32 GAME_PLUGIN_API_VERSION = 29;
+	/// <summary>[Engine Internal] Increment when the callback table or its contract changes.</summary>
+	inline constexpr u32 GAME_PLUGIN_API_VERSION = 1;
+
+	/// <summary>[Engine Internal] Increment for binary-incompatible changes to shared engine types, inline code or build settings.</summary>
+	inline constexpr u32 GAME_PLUGIN_ABI_VERSION = 1;
 
 	/// <summary>
-	/// Callback table populated by a game plugin DLL's exported <c>brc_get_game_plugin_callbacks</c> entry point.
-	/// All callbacks except <see cref="cook_custom_shader"/>, <see cref="get_world_config"/>, and the optional paired
-	/// <see cref="create_world_renderer"/>/<see cref="destroy_world_renderer"/> must be non-null or staging fails.
+	/// Populate this table in <c>game::register_callbacks</c>. Only <see cref="load"/> and <see cref="unload"/>
+	/// are required. Custom renderer creation and destruction must be supplied together.
 	/// </summary>
 	struct game_plugin_callbacks_t
 	{
@@ -69,7 +64,7 @@ namespace brc
 		/// <summary>Optional destructor paired with <see cref="create_world_renderer"/>.</summary>
 		void (*destroy_world_renderer)(world_renderer_t* renderer) = nullptr;
 
-		/// <summary>Registers all plugin-defined reflected types and components into <paramref name="schema"/> during staging.</summary>
+		/// <summary>Optional. Register reflected types and components during staging. Leave null for an empty schema.</summary>
 		void (*register_types)(plugin_type_schema_t& schema) = nullptr;
 
 		/// <summary>Invoked once when the staged plugin is activated and its reflection types are registered.</summary>
@@ -115,6 +110,38 @@ namespace brc
 		void (*update)(world_t& world) = nullptr;
 	};
 
-	/// <summary>Signature of the exported <c>brc_get_game_plugin_callbacks</c> entry point required by every game plugin DLL.</summary>
-	using game_plugin_entry_fn = bool (*)(u32 api_version, game_plugin_callbacks_t& callbacks);
+	/// <summary>[Engine Internal] Fixed DLL entry contract. Check versions before accessing the callback table.</summary>
+	struct game_plugin_descriptor_t
+	{
+		u32 api_version = GAME_PLUGIN_API_VERSION;
+		u32 abi_version = GAME_PLUGIN_ABI_VERSION;
+		u32 callbacks_size = sizeof(game_plugin_callbacks_t);
+#ifdef _ITERATOR_DEBUG_LEVEL
+		u32 iterator_debug_level = _ITERATOR_DEBUG_LEVEL;
+#else
+		u32 iterator_debug_level = 0;
+#endif
+#ifdef _DLL
+		bool dynamic_crt = true;
+#else
+		bool dynamic_crt = false;
+#endif
+#ifdef _DEBUG
+		bool debug_crt = true;
+#else
+		bool debug_crt = false;
+#endif
+		bool editor = false;
+		const char* configuration = BRC_CONFIGURATION;
+		void (*register_callbacks)(game_plugin_callbacks_t& callbacks) = nullptr;
+	};
+
+	/// <summary>[Engine Internal] The SDK owns the descriptor for the lifetime of the loaded DLL.</summary>
+	using game_plugin_entry_fn = const game_plugin_descriptor_t* (*)();
+}
+
+namespace game
+{
+	/// <summary>Bind the game's callbacks during plugin staging. Leave unused optional callbacks null.</summary>
+	void register_callbacks(brc::game_plugin_callbacks_t& callbacks);
 }

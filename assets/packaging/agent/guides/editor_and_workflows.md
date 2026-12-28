@@ -4,7 +4,7 @@
 
 ## 1. Locating Engine Headers & Sources
 
-Read `Intermediate/Agent/sdk_paths.txt` in this project to find:
+Read `Intermediate/Agents/sdk_paths.txt` in this project to find:
 
 - **`sdk_root`**: Root of the installed Breach SDK matching this project's editor build.
 - **`engine_include_and_sources`**: Read-only copy of all `breach_core` and `breach_editor` headers and `.cpp` files (`<sdk_root>/include/brc/`).
@@ -25,7 +25,7 @@ Whenever Breach Editor opens a project, it:
 2. Starts a local Named Pipe server and writes `<Project>/Intermediate/editor_mcp.json` while the project is open (automatically cleaned up on close).
 
 ### Offline Capabilities (Editor Closed)
-- **MCP Resources**: `breach://agent/overview`, `breach://agent/sdk_paths`, `breach://agent/guides/*`, and `breach://project/agents_md`.
+- **MCP Resources**: `breach://agent/overview`, `breach://agent/sdk_paths`, `breach://agent/rules/*`, `breach://agent/guides/*`, and `breach://project/agents_md`.
 - **`project_info`**: Returns local project/SDK paths with `editor_running: false`.
 
 ### Live Editor Tools (Editor Open)
@@ -37,7 +37,7 @@ Whenever Breach Editor opens a project, it:
   - `plugin_compile` / `plugin_reload` — Compile and hot-reload the C++ game plugin directly inside the running editor and retrieve full diagnostics + `build.log`.
   - `play_control` — Start, stop, pause, resume, deterministically step (`step`), or toggle `edit_mode` on Play-in-Editor.
   - `particle_control` — Target a root by `guid` or `name` with `action` set to `status`, `restart`, `pause`, `resume`, `seek` or `stop`. Descendants are included unless `include_children` is false. Use `seek` with `time_seconds` from 0 to 60 to pause on a fixed step before `viewport_capture`. Stop clears particles unless `clear_particles` is false. Results include per-emitter state, time, seed, live count and world-space bounds.
-  - `viewport_capture` — Capture the main world viewport to a PNG under `Intermediate/Agent/captures/` for visual verification.
+  - `viewport_capture` — Capture the main world viewport to a PNG under `Intermediate/Agents/captures/` for visual verification.
   - `project_cook` — Compile the `Packaged` plugin and cook a standalone game package into `Cooked/`.
 - **Scene, Entities, Components & Prefabs (Undo-Safe)**:
   - `world_load` / `world_save` — Switch active worlds and save the main world.
@@ -77,7 +77,7 @@ The generated Visual Studio solution has two configurations:
 
 - **CMake auto-discovery**: `Source/CMakeLists.txt` uses `file(GLOB_RECURSE ... CONFIGURE_DEPENDS ...)`, so adding new `.hpp`/`.cpp` files under `Source/` or `Source/editor/` is picked up automatically on the next build.
 - **Building from CLI** (when verifying compilation outside the editor):
-  Use the `cmake_exe` and `plugin_build_dir` from `Intermediate/Agent/sdk_paths.txt`:
+  Use the `cmake_exe` and `plugin_build_dir` from `Intermediate/Agents/sdk_paths.txt`:
   ```powershell
   & "<cmake_exe>" --build "<plugin_build_dir>" --config <configuration> -- /m
   ```
@@ -99,7 +99,13 @@ Intermediate/
 Library/
 ```
 
-`Intermediate/Agent/` is automatically refreshed by the editor whenever the project opens on a new machine or after a Breach SDK upgrade.
+The editor refreshes [the index](../index.md), rules, guides and local SDK paths under `Intermediate/Agents/` when the SDK, documentation or paths change. The project root `AGENTS.md` is created only when absent. You can customize it or supply your own. Keep the following instruction so agents find the generated guidance.
+
+```md
+Before starting work, read Intermediate/Agents/index.md and follow all applicable rules and guides.
+```
+
+For shader navigation, use the generated `Intermediate/Shaders/` mirror referenced by `shadertoolsconfig.json` and `.vscode/settings.json`.
 
 ---
 

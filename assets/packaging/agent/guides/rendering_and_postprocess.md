@@ -40,7 +40,7 @@ Every host drives a `world_renderer_t` in this exact sequence:
 
 ### Registering Your Custom Renderer in the Game Plugin
 
-In `brc_get_game_plugin_callbacks` (`<brc/core/runtime/plugin/game_plugin_api.hpp>`):
+In `game::register_callbacks` (`<brc/core/runtime/plugin/game_plugin_api.hpp>`):
 - Set **both** `callbacks.create_world_renderer` and `callbacks.destroy_world_renderer` (staging rejects setting only one!).
 - If `create_world_renderer` is set and returns `nullptr`, world initialization fails (it does not fall back to stock).
 

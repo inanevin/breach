@@ -1,15 +1,14 @@
 # Breach C++ Game Plugin Guide
 
-Use this guide when writing or modifying C++ code under `Source/`. For exact signatures and XML doc comments, inspect the read-only engine headers located at the `engine_include_and_sources` path in `Intermediate/Agent/sdk_paths.txt`.
+Follow the [required C++ rules](../index.md#before-editing-or-reviewing) when writing or reviewing code under `Source/`. For exact signatures and XML doc comments, inspect the read-only engine headers located at the `engine_include_and_sources` path in `Intermediate/Agents/sdk_paths.txt`.
 
 ---
 
 ## 1. Plugin Entry Point & Lifecycle
 
-`Source/game_plugin.cpp` exports `brc_get_game_plugin_callbacks(u32 api_version, brc::game_plugin_callbacks_t& callbacks)` using `BRC_GAME_PLUGIN_ENTRY`:
+`Source/game_plugin.cpp` implements `void game::register_callbacks(brc::game_plugin_callbacks_t& callbacks)`. The SDK supplies the DLL entry point. Breach checks the API and ABI versions before calling the registration function.
 
-- Must check `api_version != brc::GAME_PLUGIN_API_VERSION` and return `false` on mismatch.
-- All callbacks in `brc::game_plugin_callbacks_t` must be non-null except `cook_custom_shader`, `get_world_config`, and the optional paired `create_world_renderer` / `destroy_world_renderer`.
+- Bind `load` and `unload`. Supply `register_types` only if the plugin defines reflected types or components. Gameplay hooks are optional. Supply `create_world_renderer` and `destroy_world_renderer` together or leave both null.
 - `load()` runs once when the plugin DLL activates (including after hot-reload).
 - `unload()` runs immediately before unload or hot-reload. Always mirror `load()` cleanup here (e.g., unregistering custom editor panels).
 
@@ -43,8 +42,8 @@ Include `<brc/core/runtime/world/world.hpp>` and `<brc/core/runtime/world/engine
 - `brc::entity_guid_t` (`u64`) persists for ordinary world entities and prefab instance roots. Children get fresh GUIDs on spawn (invalid sentinel: `brc::NULL_ENTITY_GUID`).
 - Lookup: `world.find_by_guid(guid)`, `world.get_entity_guid(entity)`, `world.is_alive(entity)`.
 - Creation/destruction: `world.create_entity("name")`, `world.destroy_entity(entity)`.
-- Hierarchy: `world.attach_to(child, parent)`, `world.detach_from_parent(child)`, `world.get_entity_parent(entity)`.
-- Transforms: `world.get_entity_pos_local` / `set_entity_pos_local`, `get_entity_rot_local` / `set_entity_rot_local`, `get_entity_scale_local` / `set_entity_scale_local`, `get_entity_pos_abs` / `set_entity_pos_abs`, `get_entity_rot_abs` / `set_entity_rot_abs`, `get_entity_scale_abs` / `set_entity_scale_abs`.
+- Hierarchy: `world.attach_to(child, parent)`, `world.detach(child)`, `world.get_entity_parent(entity)`.
+- Use `get_entity_pos_local`, `get_entity_rot_local`, `get_entity_scale_local` and their `set_` counterparts. `get_entity_pos_last_abs`, `get_entity_rot_last_abs` and `get_entity_scale_last_abs` read the last synchronized world pose. Use `calculate_entity_abs_transform` for a fresh result and `abs_pos_to_local`, `abs_rot_to_local` or `abs_scale_to_local` when converting world edits to local space.
 - Include `<brc/core/runtime/resources/world_cook.hpp>` and use `brc::world_cooker_t::spawn_prefab(world, prefab_handle)` to instantiate a linked prefab. The call loads the prefab and synchronizes its component resources.
 - Call `brc::world_util_t::sync_resources(world)` on the main thread once after a batch that adds, edits or removes resource-bearing components, including entity deletion.
 
@@ -54,19 +53,18 @@ Access typed component tables from `world_t`:
 
 ```cpp
 brc::ecs_component_table_t&       my_table        = world.get_component_table<game::component_example_t>();
-const brc::ecs_component_table_t& transform_table = world.get_component_table<brc::component_system_transform_t>();
-const brc::ecs_component_table_t& alive_table     = world.get_component_table<brc::component_alive_t>();
+const brc::ecs_component_table_t& transform_table = world.get_component_table<brc::component_transform_t>();
 const brc::ecs_component_table_t& disabled_table  = world.get_component_table<brc::component_disabled_t>();
 ```
 
 - **Const-correctness**:
   - Use `get_as<T>(id)` / `find_as<T>(id)` on a **non-const** `ecs_component_table_t&` when mutating.
   - Use `get_as_const<T>(id)` / `find_as_const<T>(id)` on a `const ecs_component_table_t&` when reading.
-  - Adding/removing: `table.add_as<T>(id)`, `table.add_or_get_as<T>(id)`, `table.remove(id)`, `table.has(id)`.
+  - Adding/removing: `table.add_or_get_as<T>(id)`, `table.remove(id)`, `table.has(id)`.
 
 - **Multi-table query (`ecs_t::inner_join`)**:
   - Prefix a table ref with `!` to exclude entities having that component (e.g., `!disabled_table.ref()`).
-  - Prefix with `~` for an optional component table (`row.has(idx)` / `row.find<T>(idx)`).
+  - Use `table.ref().optional()` for an optional component. Check `(row.component_presence_mask & (1u << index)) != 0` before reading that slot. Tag components have presence bits without data.
   - For read-only iteration use `for (const brc::ecs_query_row_t& row : ...)` and `row.get<T>(index)`.
   - For mutating iteration use `for (brc::ecs_query_row_t row : ...)` (non-const) and `row.get_mutable<T>(index)`.
 
@@ -74,21 +72,20 @@ const brc::ecs_component_table_t& disabled_table  = world.get_component_table<br
 const brc::ecs_component_table_ref_t refs[] = {
     my_table.ref(),
     transform_table.ref(),
-    alive_table.ref(),
     !disabled_table.ref(),
 };
 
 for (brc::ecs_query_row_t row : brc::ecs_t::inner_join({.data = refs, .size = std::size(refs)}))
 {
     game::component_example_t&              comp = row.get_mutable<game::component_example_t>(0);
-    const brc::component_system_transform_t& xform = row.get<brc::component_system_transform_t>(1);
-    // ...
+    const brc::component_transform_t& xform = row.get<brc::component_transform_t>(1);
+    comp.vector_3 = xform.pos;
 }
 ```
 
 ### World Subsystems (Accessible From `world_t`)
 
-- Physics: `world.get_physics_world()` (raycasts, shape casts, forces/impulses, character movement, ragdoll activation).
+- Physics: `world.get_physics()` (raycasts, shape casts, forces/impulses, character movement, ragdoll activation).
 - Audio: `world.get_audio_controller()` and `brc::audio_engine_t::get()`.
 - Animation: `world.get_animation_processor()` (animation library parameters, triggers, clip playback).
 - Canvas UI: `world.get_canvas_controller()` (in-world and screen-space UI canvases & widget queries).
@@ -136,10 +133,6 @@ See `Source/editor/game_editor.cpp` and `Source/editor/game_editor_example_panel
 
 ---
 
-## 5. Common Engine Primitives & Conventions
+## 5. Choosing SDK primitives
 
-- **Integer & float aliases** (`<brc/core/common/size_definitions.hpp>`): `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64`, `f32`, `brc::sid_t`.
-- **Compile-time string hashes** (`<brc/core/common/hashing.hpp>`): `brc::hashing_t::to_sid("literal")` (works in any namespace) or `"literal"_hs` (when `using namespace brc;`).
-- **Containers**: `brc::vector_t<T>`, `brc::frame_vector_t<T>` (per-frame linear scratch allocator — valid only for the current frame/tick!), `brc::inplace_vector_t<T, N>`, `brc::fixed_vector_t<T, N>`, `brc::hash_map_t<K, V>`, `brc::string_t`.
-- **Math** (`<brc/core/math/*.hpp>`): `vec2f_t`, `vec3f_t`, `vec4f_t`, `vec2u16_t`, `quat_t`, `mat3x3_t`, `mat4x3_t`, `mat4x4_t`, `aabb_t`, `color_t`, `math::*`, `easing::*`, `random::*`.
-- **Asserts & Logging**: `BRC_ASSERT(expr)`, `BRC_GAME_INFO(...)`, `BRC_GAME_WARN(...)`, `BRC_GAME_ERR(...)`.
+Use the [engine type and math guide](../rules/engine.md) and [storage lifetime table](../rules/memory.md) when choosing data structures. Follow [I/O and serialization](../rules/serialization.md) for saves and configuration. See [contracts and game logging](../rules/contracts.md) for error handling and ownership across reloads.

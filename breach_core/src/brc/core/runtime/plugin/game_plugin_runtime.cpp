@@ -20,12 +20,12 @@ in GAME-LINKING-EXCEPTION.md.
 
 */
 #include "game_plugin_runtime.hpp"
-#include "core/reflection/plugin_type_schema.hpp"
-
+#include "core/data/string_view.hpp"
 #include "core/io/assert.hpp"
 #include "core/io/log.hpp"
 #include "core/memory/memory.hpp"
 #include "core/platform/process.hpp"
+#include "core/reflection/plugin_type_schema.hpp"
 #include "core/runtime/stock_world_renderer/stock_world_renderer.hpp"
 #include "core/runtime/engine/engine_runtime.hpp"
 #include "core/runtime/world/world_config.hpp"
@@ -40,17 +40,22 @@ namespace brc
 	{
 		BRC_ASSERT(_library == nullptr);
 
-		return stage(path, diagnostics) && activate_staged(diagnostics);
+		const game_plugin_stage_result_e result = stage(path, game_plugin_target_e::packaged, diagnostics);
+
+		if (result != game_plugin_stage_result_e::ready)
+			return false;
+
+		return activate_staged(diagnostics);
 	}
 
-	bool game_plugin_runtime_t::stage(const char* path, string_t& diagnostics)
+	game_plugin_stage_result_e game_plugin_runtime_t::stage(const char* path, game_plugin_target_e target, string_t& diagnostics)
 	{
 		if (_staged_library != nullptr)
 		{
 			const bool discarded = discard_staged(diagnostics);
 
 			if (!discarded)
-				return false;
+				return game_plugin_stage_result_e::failed;
 		}
 
 		BRC_ASSERT(_playing_world_count == 0);
@@ -58,47 +63,81 @@ namespace brc
 		void* const library = process_t::load_library(path, diagnostics);
 
 		if (library == nullptr)
-			return false;
+			return game_plugin_stage_result_e::failed;
 
 		_staged_library = library;
+		diagnostics.resize(0);
 
-		const game_plugin_entry_fn entry	  = reinterpret_cast<game_plugin_entry_fn>(process_t::get_library_symbol(library, "brc_get_game_plugin_callbacks", diagnostics));
-		game_plugin_callbacks_t	   callbacks  = {};
-		bool					   compatible = false;
+		const game_plugin_entry_fn entry = reinterpret_cast<game_plugin_entry_fn>(process_t::get_library_symbol(library, "brc_get_game_plugin", diagnostics));
+		const game_plugin_descriptor_t* descriptor = entry != nullptr ? entry() : nullptr;
+		constexpr game_plugin_descriptor_t expected = {};
+		game_plugin_callbacks_t callbacks = {};
+		game_plugin_stage_result_e result = game_plugin_stage_result_e::incompatible;
 
-		if (entry != nullptr)
-			compatible = entry(GAME_PLUGIN_API_VERSION, callbacks);
-
-		const bool lifecycle_complete = callbacks.register_types != nullptr && callbacks.load != nullptr && callbacks.unload != nullptr;
-		const bool play_complete	  = callbacks.begin_play != nullptr && callbacks.end_play != nullptr;
-		const bool ticks_complete	  = callbacks.editor_tick != nullptr && callbacks.tick_logic != nullptr && callbacks.tick_post_physics != nullptr && callbacks.tick_post_animation != nullptr && callbacks.tick_post != nullptr;
-		const bool update_complete	  = callbacks.update != nullptr;
-		const bool keyboard_complete  = callbacks.key_event != nullptr && callbacks.focus_event != nullptr;
-		const bool mouse_complete	  = callbacks.mouse_button_event != nullptr && callbacks.mouse_move_event != nullptr && callbacks.mouse_wheel_event != nullptr;
-		const bool events_complete =
-			callbacks.physics_contact != nullptr && callbacks.animation_event != nullptr && callbacks.sequence_started != nullptr && callbacks.sequence_finished != nullptr && callbacks.sequence_event != nullptr && callbacks.canvas_event != nullptr;
-		const bool renderer_complete = (callbacks.create_world_renderer == nullptr) == (callbacks.destroy_world_renderer == nullptr);
-		const bool complete			 = lifecycle_complete && play_complete && ticks_complete && update_complete && keyboard_complete && mouse_complete && events_complete && renderer_complete;
-
-		if (!compatible || !complete)
+		if (descriptor == nullptr)
+			diagnostics = "Missing SDK game plugin entry. Build with the current Breach SDK. " + diagnostics;
+		else if (descriptor->api_version != expected.api_version || descriptor->abi_version != expected.abi_version)
 		{
-			if (entry != nullptr)
-				diagnostics = "Game plugin has an incompatible API or missing callbacks: " + string_t(path);
+			diagnostics = "Game plugin API " + std::to_string(descriptor->api_version) + ", ABI " + std::to_string(descriptor->abi_version) +
+						  " does not match engine API " + std::to_string(expected.api_version) + ", ABI " + std::to_string(expected.abi_version) + ".";
+		}
+		else if (descriptor->callbacks_size != expected.callbacks_size)
+			diagnostics = "Game plugin callback table size differs from the engine SDK.";
+#ifdef BRC_COMPILER_MSVC
+		else if (descriptor->iterator_debug_level != expected.iterator_debug_level)
+			diagnostics = "Game plugin _ITERATOR_DEBUG_LEVEL differs from the engine SDK.";
+		else if (descriptor->dynamic_crt != expected.dynamic_crt || descriptor->debug_crt != expected.debug_crt)
+			diagnostics = "Game plugin C++ runtime library differs from the engine SDK.";
+#endif
+		else if (descriptor->configuration == nullptr || string_view_t(descriptor->configuration) != expected.configuration)
+			diagnostics = "Game plugin must use the " + string_t(expected.configuration) + " engine configuration.";
+		else if (descriptor->editor != (target == game_plugin_target_e::editor))
+			diagnostics = descriptor->editor ? "Expected a packaged game plugin, found an editor plugin." : "Expected an editor game plugin, found a packaged plugin.";
+		else if (descriptor->register_callbacks == nullptr)
+			diagnostics = "Game plugin is missing the SDK callback registration function.";
+		else
+		{
+			descriptor->register_callbacks(callbacks);
+			const char* missing = nullptr;
 
-			BRC_ERR("{0}", diagnostics);
+			if (callbacks.load == nullptr)
+				missing = "load";
+			else if (callbacks.unload == nullptr)
+				missing = "unload";
+			else if (callbacks.create_world_renderer != nullptr && callbacks.destroy_world_renderer == nullptr)
+				missing = "destroy_world_renderer";
+			else if (callbacks.destroy_world_renderer != nullptr && callbacks.create_world_renderer == nullptr)
+				missing = "create_world_renderer";
 
+			if (missing == nullptr)
+				result = game_plugin_stage_result_e::ready;
+			else
+			{
+				result = game_plugin_stage_result_e::failed;
+				diagnostics = "Missing required game callback '" + string_t(missing) + "'. Bind it in game::register_callbacks in Source/game_plugin.cpp.";
+			}
+		}
+
+		if (result != game_plugin_stage_result_e::ready)
+		{
+			BRC_ERR("{0} DLL: {1}", diagnostics, path);
 			string_t unload_diagnostics = {};
 
 			if (!discard_staged(unload_diagnostics))
+			{
 				diagnostics += "\n" + unload_diagnostics;
+				return game_plugin_stage_result_e::failed;
+			}
 
-			return false;
+			return result;
 		}
 
 		_staged_callbacks = callbacks;
 		_staged_path	  = path;
 		_staged_schema.reset(new plugin_type_schema_t());
-		callbacks.register_types(*_staged_schema);
+
+		if (callbacks.register_types != nullptr)
+			callbacks.register_types(*_staged_schema);
 
 		if (!_staged_schema->validate(diagnostics))
 		{
@@ -107,10 +146,10 @@ namespace brc
 			if (!discard_staged(unload_diagnostics))
 				diagnostics += "\n" + unload_diagnostics;
 
-			return false;
+			return game_plugin_stage_result_e::failed;
 		}
 
-		return true;
+		return game_plugin_stage_result_e::ready;
 	}
 
 	bool game_plugin_runtime_t::discard_staged(string_t& diagnostics)
@@ -289,7 +328,7 @@ namespace brc
 
 	void game_plugin_runtime_t::editor_tick(world_t& world, f32 dt)
 	{
-		if (_library != nullptr)
+		if (_callbacks.editor_tick != nullptr)
 			_callbacks.editor_tick(world, dt);
 	}
 

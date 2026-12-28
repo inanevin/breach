@@ -183,7 +183,7 @@ Use `shader_type_e::custom_shader` when you need custom compile variants, custom
 Create a shader asset (`asset_create` with `type: "shader"`, `variant: "custom"`), and set `cook_options.custom_type_name` (e.g., `"my_post_effect"` or `"my_additive_object"`).
 
 ### Step 2 — Implement `cook_custom_shader` in Your Game Plugin
-Hook `callbacks.cook_custom_shader` in `brc_get_game_plugin_callbacks` (`<brc/core/runtime/resources/shader_cook.hpp>` and `<brc/core/runtime/resources/shader_cook_variants.hpp>`):
+Hook `callbacks.cook_custom_shader` in `game::register_callbacks` (`<brc/core/runtime/resources/shader_cook.hpp>` and `<brc/core/runtime/resources/shader_cook_variants.hpp>`):
 
 ```cpp
 bool cook_custom_shader(const brc::shader_custom_cook_request_t& request,

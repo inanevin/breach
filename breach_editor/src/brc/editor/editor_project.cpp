@@ -30,6 +30,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/platform/process.hpp>
 #include <brc/core/reflection/reflection_registry.hpp>
 #include <brc/core/runtime/engine/engine_runtime.hpp>
+#include <brc/core/runtime/plugin/game_plugin_api.hpp>
 #include <brc/core/serialization/serialization.hpp>
 #include <brc/core/vendor/nhlohmann/json.hpp>
 
@@ -555,18 +556,35 @@ namespace brc
 			sdk_paths_content += "plugin_build_log = " + build_path + "build.log\n";
 			sdk_paths_content += "plugin_generation_log = " + build_path + "generation.log\n";
 
-			const string_t agent_dir		  = intermediate_path + "Agent/";
+			const string_t agent_dir		  = intermediate_path + "Agents/";
 			const string_t agent_sig_path	  = agent_dir + "sync_signature.txt";
-			const string_t agent_entry		  = agent_dir + "BREACH_AGENT.md";
+			const string_t agent_entry		  = agent_dir + "index.md";
+			const string_t sdk_paths_file	  = agent_dir + "sdk_paths.txt";
 			const string_t agent_hash_path	  = sdk_agent_dir + "content_hash.txt";
 			const string_t agent_content_hash = file_system_t::exists(agent_hash_path.c_str()) ? file_system_t::read_file_as_string(agent_hash_path.c_str()) : "";
-			const string_t agent_signature	  = "agent-docs-v3\n" + agent_content_hash + sdk_paths_content;
+			const string_t agent_signature	  = "agent-docs-v4\n" + agent_content_hash + sdk_paths_content;
 
-			if (file_system_t::exists(agent_sig_path.c_str()) && file_system_t::exists(agent_entry.c_str()) && file_system_t::read_file_as_string(agent_sig_path.c_str()) == agent_signature)
-				return;
+			if (file_system_t::exists(agent_sig_path.c_str()))
+			{
+				const bool current = file_system_t::read_file_as_string(agent_sig_path.c_str()) == agent_signature;
 
-			if (file_system_t::exists(agent_dir.c_str()))
-				file_system_t::delete_directory(agent_dir.c_str());
+				if (current && file_system_t::exists(agent_entry.c_str()) && file_system_t::exists(sdk_paths_file.c_str()))
+					return;
+
+				if (!file_system_t::delete_file(agent_sig_path.c_str()))
+				{
+					BRC_WARN("could not invalidate agent sync signature {0}", agent_sig_path);
+					return;
+				}
+			}
+
+			for (const char* folder : {"rules/", "guides/"})
+			{
+				const string_t path = agent_dir + folder;
+
+				if (file_system_t::is_directory(path.c_str()) && !file_system_t::delete_directory(path.c_str()))
+					return;
+			}
 
 			if (!file_system_t::ensure_directory(agent_dir.c_str()))
 			{
@@ -590,17 +608,21 @@ namespace brc
 				if (!dst_parent.empty() && !file_system_t::ensure_directory(dst_parent.c_str()))
 				{
 					BRC_WARN("could not create agent docs subdirectory {0}", dst_parent);
-					continue;
+					return;
 				}
 
 				if (!file_system_t::copy_file(src_file.c_str(), dst_file.c_str()))
+				{
 					BRC_WARN("could not copy agent doc {0} to {1}", src_file, dst_file);
+					return;
+				}
 			}
 
-			const string_t sdk_paths_file = agent_dir + "sdk_paths.txt";
-
 			if (!serializer_t::write_to_file(sdk_paths_file.c_str(), sdk_paths_content))
+			{
 				BRC_WARN("could not write agent SDK paths file {0}", sdk_paths_file);
+				return;
+			}
 
 			if (!serializer_t::write_to_file(agent_sig_path.c_str(), agent_signature))
 				BRC_WARN("could not write agent sync signature {0}", agent_sig_path);
@@ -630,8 +652,30 @@ namespace brc
 		return true;
 	}
 
-	bool editor_project_t::ensure_plugin_project()
+	void editor_project_t::prepare_plugin_workspace() const
 	{
+		if (!file_system_t::ensure_directory(_runtime.library_path.c_str()))
+			BRC_ERR("could not create project library directory {0}", _runtime.library_path);
+
+		const string_t executable = process_t::get_executable_path();
+
+		if (executable.empty())
+			return;
+
+		const string_t assets_path = file_system_t::get_directory_of_file(executable.c_str()) + "assets/";
+		const string_t sdk_path = assets_path + "breach_sdk/";
+
+		if (!file_system_t::is_directory(sdk_path.c_str()))
+			return;
+
+		const string_t project_dir = file_system_t::get_directory_of_file(_runtime.path.c_str());
+		const string_t build_path = file_system_t::get_absolute_path(_runtime.plugin_intermediate_path.c_str());
+		sync_agent_workspace(project_dir, _runtime.intermediate_path, assets_path, sdk_path, sdk_path + "tools/cmake/bin/cmake.exe", build_path);
+	}
+
+	bool editor_project_t::ensure_plugin_project(string_t& diagnostics)
+	{
+		diagnostics = "Could not generate the C++ project. See the editor log for details.";
 		const string_t executable_path = process_t::get_executable_path();
 
 		if (executable_path.empty())
@@ -644,9 +688,12 @@ namespace brc
 		const string_t cmake_path	 = sdk_path + "tools/cmake/bin/cmake.exe";
 		const string_t package_path	 = sdk_path + "cmake/BreachConfig.cmake";
 
-		if (!file_system_t::exists(settings_path.c_str()) || !file_system_t::exists(cmake_path.c_str()) || !file_system_t::exists(package_path.c_str()))
+		const bool sdk_ready = file_system_t::exists(settings_path.c_str()) && file_system_t::exists(cmake_path.c_str()) && file_system_t::exists(package_path.c_str());
+
+		if (!sdk_ready)
 		{
-			BRC_ERR("plugin project generation needs a complete SDK at {0}", sdk_path);
+			diagnostics = "C++ project generation requires a complete Breach SDK at " + sdk_path;
+			BRC_ERR("{0}", diagnostics);
 			return false;
 		}
 
@@ -659,21 +706,44 @@ namespace brc
 			return false;
 		}
 
-		const nlohmann::json build_info	  = settings.value<nlohmann::json>("build_info", nlohmann::json::object());
-		const string_t		 generator	  = settings.value<string_t>("generator", "");
-		const string_t		 architecture = settings.value<string_t>("architecture", "");
-		const string_t		 toolset	  = settings.value<string_t>("toolset", "");
-		const string_t		 windows_sdk  = settings.value<string_t>("windows_sdk", "");
+		string_t generator = {};
+		string_t architecture = {};
+		string_t toolset = {};
+		string_t windows_sdk = {};
+		string_t compiler_version = {};
 
-		if (settings.value<i32>("sdk_format", 0) != 1 || settings.value<string_t>("configuration", "") != BRC_CONFIGURATION || build_info.value<string_t>("build_id", "") != BRC_BUILD)
+		try
 		{
-			BRC_ERR("SDK does not match this editor build ({0}, {1}): {2}", BRC_BUILD, BRC_CONFIGURATION, settings_path);
+			const nlohmann::json& build_info = settings.at("build_info");
+			const i32 format = settings.at("sdk_format").get<i32>();
+			const string_t configuration = settings.at("configuration").get<string_t>();
+			const string_t build_id = build_info.at("build_id").get<string_t>();
+
+			if (format != 1 || configuration != BRC_CONFIGURATION || build_id != BRC_BUILD)
+			{
+				diagnostics = "SDK does not match this editor build (" + string_t(BRC_BUILD) + ", " + BRC_CONFIGURATION + "): " + settings_path;
+				BRC_ERR("{0}", diagnostics);
+				return false;
+			}
+
+			settings.at("generator").get_to(generator);
+			settings.at("architecture").get_to(architecture);
+			settings.at("toolset").get_to(toolset);
+			settings.at("windows_sdk").get_to(windows_sdk);
+			settings.at("compiler_version").get_to(compiler_version);
+		}
+		catch (const nlohmann::json::exception& error)
+		{
+			diagnostics = "Invalid SDK build settings at " + settings_path + ": " + error.what();
+			BRC_ERR("{0}", diagnostics);
 			return false;
 		}
 
-		if (!generator.starts_with("Visual Studio ") || architecture.empty() || toolset.empty() || windows_sdk.empty())
+		const bool valid_generator = generator.starts_with("Visual Studio ") && !architecture.empty();
+
+		if (!valid_generator || toolset.empty() || windows_sdk.empty() || compiler_version.empty())
 		{
-			BRC_ERR("SDK does not contain the Visual Studio generator, architecture, toolset and Windows SDK settings needed to generate a solution: {0}", settings_path);
+			BRC_ERR("SDK is missing the Visual Studio settings needed to generate a solution: {0}", settings_path);
 			return false;
 		}
 
@@ -681,7 +751,15 @@ namespace brc
 		const string_t build_path	= file_system_t::get_absolute_path(_runtime.plugin_intermediate_path.c_str());
 		const string_t library_path = file_system_t::get_absolute_path(_runtime.plugin_library_path.c_str());
 
-		if (source_path.empty() || build_path.empty() || library_path.empty() || !file_system_t::ensure_directory(source_path.c_str()) || !file_system_t::ensure_directory(build_path.c_str()))
+		if (source_path.empty() || build_path.empty() || library_path.empty())
+		{
+			BRC_ERR("could not resolve plugin project paths for {0}", _runtime.path);
+			return false;
+		}
+
+		const bool directories_ready = file_system_t::ensure_directory(source_path.c_str()) && file_system_t::ensure_directory(build_path.c_str());
+
+		if (!directories_ready)
 		{
 			BRC_ERR("could not create plugin project directories for {0}", _runtime.path);
 			return false;
@@ -730,11 +808,8 @@ namespace brc
 			}
 		}
 
-		const string_t project_dir = file_system_t::get_directory_of_file(_runtime.path.c_str());
-		sync_agent_workspace(project_dir, _runtime.intermediate_path, assets_path, sdk_path, cmake_path, build_path);
-
 		const string_t signature_path = _runtime.plugin_intermediate_path + "breach_generation.txt";
-		const string_t signature	  = "game-plugin-v2\n" + sdk_path + "\n" + source_path + "\n" + library_path + "\n" + _runtime.name + "\n" + settings_text;
+		const string_t signature	  = "game-plugin-v3\n" + sdk_path + "\n" + source_path + "\n" + library_path + "\n" + _runtime.name + "\n" + settings_text;
 		const bool	   fresh		  = !file_system_t::exists(signature_path.c_str()) || file_system_t::read_file_as_string(signature_path.c_str()) != signature;
 		string_t	   command		  = "\"" + cmake_path + "\" -S \"" + source_path + "\" -B \"" + build_path + "\"";
 		command += " -G \"" + generator + "\" -A \"" + architecture + ",version=" + windows_sdk + "\" -T \"" + toolset + "\"";
@@ -757,12 +832,11 @@ namespace brc
 
 		if (!result.started || result.exit_code != 0)
 		{
-			BRC_ERR("plugin project generation failed (exit {0}). Install the Visual Studio C++ tools ({1}) and Windows SDK {2} required by this engine, or fix the CMake errors below. Log: {3}\n{4}",
-					result.exit_code,
-					toolset,
-					windows_sdk,
-					log_path,
-					result.output);
+			diagnostics = "CMake could not generate the game project. Check the generation log below. If build tools are missing, use Visual Studio Installer to add Desktop development with C++ for " + generator +
+						  " (" + architecture + ", " + toolset + ", MSVC " + compiler_version + " or newer) and Windows SDK " + windows_sdk +
+						  ". Then choose Recompile C++ Project.\n\n" + log_path;
+
+			BRC_ERR("{0} (exit {1})\n{2}", diagnostics, result.exit_code, result.output);
 			return false;
 		}
 
@@ -772,6 +846,7 @@ namespace brc
 			return false;
 		}
 
+		diagnostics.resize(0);
 		BRC_INFO("plugin game solution ready in {0}", build_path);
 		return true;
 	}
@@ -794,7 +869,7 @@ namespace brc
 		_runtime.library_path			  = dir + "Library/";
 		_runtime.plugin_source_path		  = dir + "Source/";
 		_runtime.plugin_intermediate_path = _runtime.intermediate_path + "Plugin/" + BRC_BUILD + "/" + BRC_CONFIGURATION + "/";
-		_runtime.plugin_library_path	  = _runtime.library_path + "Plugin/" + BRC_BUILD + "/";
+		_runtime.plugin_library_path	  = _runtime.library_path + "Plugin/" + std::to_string(GAME_PLUGIN_ABI_VERSION) + "/" + std::to_string(GAME_PLUGIN_API_VERSION) + "/";
 
 		if (!file_system_t::exists(_runtime.assets_path.c_str()))
 			file_system_t::create_directory(_runtime.assets_path.c_str());

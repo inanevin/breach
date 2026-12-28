@@ -243,6 +243,37 @@ namespace brc
 		return audio_engine_t::get().start_voice(system->voice);
 	}
 
+	bool world_audio_controller_t::play_one_shot(resource_handle_t resource)
+	{
+		BRC_ASSERT(_is_playing);
+
+		const audio_runtime_t* audio = resource_manager_t::get().find_runtime<audio_runtime_t>(resource);
+
+		if (audio == nullptr)
+			return false;
+
+		const audio_voice_create_desc_t desc{
+			.settings	  = {.spatialized = false},
+			.resource	  = resource,
+			.auto_destroy = true,
+		};
+
+		audio_engine_t& engine = audio_engine_t::get();
+		const audio_voice_handle_t voice = engine.create_voice(*audio, desc);
+
+		if (voice.is_null())
+			return false;
+
+		if (!engine.start_voice(voice))
+		{
+			engine.destroy_voice(voice);
+			BRC_ERR("failed to start one-shot audio: {0}", resource);
+			return false;
+		}
+
+		return true;
+	}
+
 	void world_audio_controller_t::pause(entity_id_t entity)
 	{
 		BRC_ASSERT(_is_playing);

@@ -97,13 +97,9 @@ namespace game
 	}
 }
 
-// Required DLL entry point queried by Breach to bind the plugin's callbacks.
-// Must reject mismatched API versions by returning false.
-BRC_GAME_PLUGIN_ENTRY bool brc_get_game_plugin_callbacks(u32 api_version, brc::game_plugin_callbacks_t& callbacks)
+// Breach checks the SDK entry point for compatibility before asking the game to bind callbacks.
+void game::register_callbacks(brc::game_plugin_callbacks_t& callbacks)
 {
-	if (api_version != brc::GAME_PLUGIN_API_VERSION)
-		return false;
-
 	callbacks = {
 		.cook_custom_shader	 = game::cook_custom_shader,
 		.get_world_config	 = game::game_world_t::get_world_config,
@@ -130,6 +126,4 @@ BRC_GAME_PLUGIN_ENTRY bool brc_get_game_plugin_callbacks(u32 api_version, brc::g
 		.tick_post			 = game::game_world_t::tick_post,
 		.update				 = game::game_world_t::update,
 	};
-
-	return true;
 }

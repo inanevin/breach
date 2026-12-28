@@ -74,7 +74,8 @@ namespace brc
 
 		bool					save(const char* path);
 		bool					try_load(const char* path);
-		bool					ensure_plugin_project();
+		void					prepare_plugin_workspace() const;
+		bool					ensure_plugin_project(string_t& diagnostics);
 		void					refresh_runtime(const char* path);
 		static bool				try_validate(const char* path);
 		static editor_project_t make_default_project(const char* path);

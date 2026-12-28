@@ -28,6 +28,21 @@ in GAME-LINKING-EXCEPTION.md.
 
 namespace brc
 {
+	/// <summary>[Engine Internal] Packaged plugins exclude editor-only code and dependencies.</summary>
+	enum class game_plugin_target_e : u8
+	{
+		editor,
+		packaged,
+	};
+
+	/// <summary>[Engine Internal] An incompatible binary can trigger an automatic rebuild. Registration failures require a source fix.</summary>
+	enum class game_plugin_stage_result_e : u8
+	{
+		ready,
+		incompatible,
+		failed,
+	};
+
 	struct plugin_type_schema_delta_t;
 	/// <summary>[Engine Internal] Notification callback invoked during <see cref="game_plugin_runtime_t::activate_staged"/> with the schema diff for live-reload migration.</summary>
 	using game_plugin_activated_fn = void (*)(const plugin_type_schema_t& previous, const plugin_type_schema_t& current, const plugin_type_schema_delta_t& delta);
@@ -63,7 +78,7 @@ namespace brc
 		bool unload(string_t& diagnostics);
 
 		/// <summary>[Engine Internal] Loads, ABI-checks, and validates the type schema of a candidate plugin DLL at <paramref name="path"/> without activating it yet.</summary>
-		bool stage(const char* path, string_t& diagnostics);
+		game_plugin_stage_result_e stage(const char* path, game_plugin_target_e target, string_t& diagnostics);
 
 		/// <summary>[Engine Internal] Swaps the staged plugin into the active slot, updates reflection types, invokes <paramref name="activated"/>, and calls the plugin's <c>load</c> callback.</summary>
 		bool activate_staged(string_t& diagnostics, game_plugin_activated_fn activated = nullptr);

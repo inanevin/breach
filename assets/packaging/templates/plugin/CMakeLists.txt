@@ -37,4 +37,4 @@ set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT "${PROJECT_NAME}")
 # Route global new/delete inside the game plugin DLL through Breach's allocator.
 set(_memory_operators "${Breach_DIR}/../include/brc/core/memory/memory_operators.cpp")
 set_source_files_properties("${_memory_operators}" PROPERTIES HEADER_FILE_ONLY FALSE)
-target_sources("${PROJECT_NAME}" PRIVATE "${_memory_operators}")
+target_sources("${PROJECT_NAME}" PRIVATE "${_memory_operators}" "${Breach_DIR}/../src/game_plugin_entry.cpp")

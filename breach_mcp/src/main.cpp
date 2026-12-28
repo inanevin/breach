@@ -174,7 +174,7 @@ namespace
 	nlohmann::json parse_sdk_paths_txt(const std::filesystem::path& project_dir)
 	{
 		nlohmann::json				result	 = nlohmann::json::object();
-		const std::filesystem::path txt_path = project_dir / "Intermediate" / "Agent" / "sdk_paths.txt";
+		const std::filesystem::path txt_path = project_dir / "Intermediate" / "Agents" / "sdk_paths.txt";
 		bool						ok		 = false;
 		const std::string			contents = read_text_file(txt_path, ok);
 
@@ -386,7 +386,7 @@ namespace
 	{
 		std::vector<resource_entry_t> entries	= {};
 		std::error_code				  ec		= {};
-		const std::filesystem::path	  agent_dir = project_dir / "Intermediate" / "Agent";
+		const std::filesystem::path	  agent_dir = project_dir / "Intermediate" / "Agents";
 
 		const std::filesystem::path agents_md = project_dir / "AGENTS.md";
 
@@ -401,14 +401,14 @@ namespace
 			});
 		}
 
-		const std::filesystem::path overview_md = agent_dir / "BREACH_AGENT.md";
+		const std::filesystem::path overview_md = agent_dir / "index.md";
 
 		if (std::filesystem::is_regular_file(overview_md, ec))
 		{
 			entries.push_back({
 				.uri		 = "breach://agent/overview",
 				.name		 = "Breach Agent Overview",
-				.description = "Engine-synced overview of Breach architecture, project layout, C++ plugins, asset formats, and MCP workflows.",
+				.description = "Start here for Breach project conventions, required C++ rules and task-specific guides.",
 				.mime_type	 = "text/markdown",
 				.file_path	 = overview_md,
 			});
@@ -427,27 +427,33 @@ namespace
 			});
 		}
 
-		const std::filesystem::path guides_dir = agent_dir / "guides";
-
-		if (std::filesystem::is_directory(guides_dir, ec))
+		for (const char* folder : {"rules", "guides"})
 		{
-			std::vector<std::filesystem::path> guide_files = {};
+			const std::filesystem::path directory = agent_dir / folder;
 
-			for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(guides_dir, ec))
+			if (!std::filesystem::is_directory(directory, ec))
+				continue;
+
+			std::vector<std::filesystem::path> files = {};
+
+			for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(directory, ec))
 			{
 				if (entry.is_regular_file(ec) && entry.path().extension() == ".md")
-					guide_files.push_back(entry.path());
+					files.push_back(entry.path());
 			}
 
-			std::sort(guide_files.begin(), guide_files.end());
+			std::sort(files.begin(), files.end());
+			const std::string prefix = std::string("breach://agent/") + folder + "/";
+			const std::string label = directory.filename() == "rules" ? "Rule" : "Guide";
 
-			for (const std::filesystem::path& file : guide_files)
+			for (const std::filesystem::path& file : files)
 			{
 				const std::string stem = file.stem().string();
+
 				entries.push_back({
-					.uri		 = "breach://agent/guides/" + stem,
-					.name		 = "Guide: " + stem,
-					.description = "Breach agent guide (" + stem + ".md).",
+					.uri		 = prefix + stem,
+					.name		 = label + ": " + stem,
+					.description = "Breach game project " + std::string(folder) + "/" + stem + ".md",
 					.mime_type	 = "text/markdown",
 					.file_path	 = file,
 				});
@@ -602,7 +608,7 @@ namespace
 				 {"type", "object"},
 				 {"properties",
 				  {
-					  {"output_path", {{"type", "string"}, {"description", "Optional output PNG path. Relative paths resolve under Intermediate/Agent/captures/. Omit for an auto-timestamped PNG."}}},
+					  {"output_path", {{"type", "string"}, {"description", "Optional output PNG path. Relative paths resolve under Intermediate/Agents/captures/. Omit for an auto-timestamped PNG."}}},
 				  }},
 				 {"additionalProperties", false},
 			 }},
@@ -1708,7 +1714,7 @@ int main(int argc, char** argv)
 					 {"name", BRC_MCP_SERVER_NAME},
 					 {"version", BRC_MCP_SERVER_VERSION},
 				 }},
-				{"instructions", "Breach Engine MCP server. Read breach://agent/overview and breach://agent/sdk_paths for project architecture and local engine header paths; use live tools when Breach Editor is open."},
+				{"instructions", "Read breach://agent/overview and breach://agent/sdk_paths first. Follow the required breach://agent/rules/ and breach://agent/guides/ resources listed in the overview. Use live tools when Breach Editor is open."},
 			};
 
 			send_response(make_jsonrpc_result(id, result));

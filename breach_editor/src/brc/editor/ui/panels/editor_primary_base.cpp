@@ -347,6 +347,7 @@ namespace brc
 		ui::layout_tree_t&	  tree							 = ui.get_tree();
 		ui::paint_layer_t&	  paint							 = ui.get_paint();
 		const f32			  item_height					 = theme.item_height;
+		const f32			  top_height					 = item_height * 3.0f;
 		const vec4f_t		  color_divider_dark_transparent = {theme.color_divider_dark.x, theme.color_divider_dark.y, theme.color_divider_dark.z, 0.0f};
 		ui::widget_id_t		  top_section					 = NULL_WIDGET;
 		ui::widget_id_t		  top_row_left					 = NULL_WIDGET;
@@ -392,7 +393,7 @@ namespace brc
 			ui::layout_in_t& in = tree.in(top_section);
 			in.size_mode_x		= ui::axis_mode_e::parent_relative;
 			in.size_mode_y		= ui::axis_mode_e::fixed;
-			in.size_value		= {1.0f, item_height * 3.0f};
+			in.size_value		= {1.0f, top_height};
 			in.flow				= ui::flow_e::row;
 			in.child_spacing	= 0.0f;
 			in.child_margins	= {0.0f, 0.0f, 0.0f, 0.0f};
@@ -417,7 +418,35 @@ namespace brc
 			in.size_value		= {0.0f, 1.0f};
 			in.flow				= ui::flow_e::row;
 			in.child_spacing	= 0.0f;
-			in.child_margins	= {0.0f, theme.margin_horizontal * 2, 0.0f, theme.margin_horizontal * 2};
+			in.child_margins	= {0.0f, theme.margin_horizontal * 2, 0.0f, theme.margin_horizontal};
+
+			const ui::widget_id_t logo_slot = ui.allocate_widget();
+			ui.set_widget_debug_name(logo_slot, "title_logo_slot");
+			tree.attach(top_row_left, logo_slot);
+
+			ui::layout_in_t& slot_in = tree.in(logo_slot);
+			slot_in.size_mode_x		 = ui::axis_mode_e::fixed;
+			slot_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
+			slot_in.size_value		 = {top_height, 1.0f};
+
+			const ui::widget_id_t logo = ui.allocate_widget();
+			ui.set_widget_debug_name(logo, "title_logo");
+			tree.attach(logo_slot, logo);
+
+			ui::layout_in_t& logo_in = tree.in(logo);
+			logo_in.pos_mode_y		 = ui::pos_mode_e::relative_in_parent;
+			logo_in.pos_value.y		 = 0.5f;
+			logo_in.anchor_y		 = ui::anchor_e::center;
+			logo_in.size_mode_x		 = ui::axis_mode_e::copy_other;
+			logo_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
+			logo_in.size_value.y	 = 1.0f;
+
+			const ui::ui_render_state_t logo_state{
+				.pipeline  = paint.get_pipelines().texture_pipeline,
+				.constants = {{.handle = "editor/resources/textures/breach_mark_theme_dark.png"_hs, .type = ui::ui_resource_type_e::texture}},
+			};
+
+			paint.set_rect(logo, {}, logo_state);
 
 			title_group = ui.allocate_widget();
 			ui.set_widget_debug_name(title_group, "title_group");
@@ -469,7 +498,7 @@ namespace brc
 			ui::layout_in_t& in = tree.in(top_row_strikes);
 			in.size_mode_x		= ui::axis_mode_e::fixed;
 			in.size_mode_y		= ui::axis_mode_e::parent_relative;
-			in.size_value		= {item_height * 3.0f, 1.0f};
+			in.size_value		= {top_height, 1.0f};
 
 			paint.set_custom(top_row_strikes, draw_top_row_strikes, &ui);
 		}
@@ -520,6 +549,7 @@ namespace brc
 			file_menu_style.padding_y				 = theme.item_spacing;
 			file_menu_style.shortcut_gap			 = theme.item_height * 1.75f;
 			file_menu_style.title_gap				 = theme.indent_horizontal;
+
 			for (u32 i = 0; i < FILE_MENU_TOP_COUNT; ++i)
 				_file_menu_items[i] = FILE_MENU_ITEMS[i];
 
@@ -612,6 +642,7 @@ namespace brc
 			project_in.anchor_y			= ui::anchor_e::center;
 
 			ui.set_widget_text(_project_label, "");
+
 			paint.set_text(_project_label,
 						   ui.widget_text(_project_label),
 						   ui.widget_text_len(_project_label),

@@ -958,7 +958,7 @@ namespace brc
 			}
 
 			const editor_project_t& proj		 = editor_project_t::get();
-			const string_t			captures_dir = proj._runtime.intermediate_path + "Agent/captures/";
+			const string_t			captures_dir = proj._runtime.intermediate_path + "Agents/captures/";
 			string_t				output_path	 = params.value<std::string>("output_path", "");
 
 			if (output_path.empty())

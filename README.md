@@ -114,7 +114,7 @@ Check [contributing guidelines](CONTRIBUTING.md) for extending Breach! All contr
 
 I would like Breach to take off, and become a solid alternative in the existing market. Because I do believe, even in the middle of AI age where everyone is posting an engine, Breach is visibly and feelingly different, and fills a spot in the market: a high quality template toolset for extremely performant desktop games.
 
-[Read the coding guidelines](docs/coding-guidelines/index.md) · [Report a bug](https://github.com/inanevin/breach/issues/new?template=bug_report.yml)
+[Read the coding guidelines](docs/agents/index.md) · [Report a bug](https://github.com/inanevin/breach/issues/new?template=bug_report.yml)
 
 ## Building & minimum requirements
 

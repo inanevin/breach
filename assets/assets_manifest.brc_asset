@@ -454,6 +454,32 @@
             "editor_only": true
         },
         {
+            "name": "breach_mark_theme_dark",
+            "path": "editor/resources/textures/breach_mark_theme_dark.png",
+            "type": 8,
+            "config": {
+                "schema": "brc.schema.texture",
+                "compression": 2,
+                "generate_mipmaps": true,
+                "is_linear": false,
+                "use_streaming": false
+            },
+            "editor_only": true
+        },
+        {
+            "name": "breach_lockup_theme_dark",
+            "path": "editor/resources/textures/breach_lockup_theme_dark.png",
+            "type": 8,
+            "config": {
+                "schema": "brc.schema.texture",
+                "compression": 2,
+                "generate_mipmaps": true,
+                "is_linear": false,
+                "use_streaming": false
+            },
+            "editor_only": true
+        },
+        {
             "name": "icon_audio",
             "path": "editor/resources/textures/icon_audio.png",
             "type": 8,

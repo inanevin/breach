@@ -283,6 +283,7 @@ def package(manifest):
 
     desired["build_info.txt"] = info.serialize().encode("utf-8")
     desired["cmake/BreachConfig.cmake"] = sdk_config(settings, definitions, options, flags)
+    desired["src/game_plugin_entry.cpp"] = Path(__file__).with_name("game_plugin_entry.cpp")
     metadata = {key: settings[key] for key in (
         "build_info", "configuration", "generator", "architecture", "pointer_size", "compiler_id", "compiler_version",
         "toolset", "toolset_version", "windows_sdk", "msvc_runtime", "debug_information_format",

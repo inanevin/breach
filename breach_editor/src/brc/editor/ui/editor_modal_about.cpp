@@ -61,6 +61,7 @@ namespace brc
 	{
 		editor_modal_about_t& about = *static_cast<editor_modal_about_t*>(user_data);
 		ui::layout_tree_t&	  tree	= ui.get_tree();
+		ui::paint_layer_t&	  paint = ui.get_paint();
 		const editor_theme_t& theme = editor_theme_t::get();
 
 		about._ui	= &ui;
@@ -69,10 +70,30 @@ namespace brc
 		tree.attach(parent, about._root);
 
 		ui::layout_in_t& root_in = tree.in(about._root);
-		root_in.size_mode_x		 = ui::axis_mode_e::max_children;
+		root_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
+		root_in.size_value.x	 = 1.0f;
 		root_in.size_mode_y		 = ui::axis_mode_e::sum_children;
 		root_in.flow			 = ui::flow_e::column;
 		root_in.child_spacing	 = theme.item_spacing;
+
+		const ui::widget_id_t lockup = ui.allocate_widget();
+		ui.set_widget_debug_name(lockup, "about_lockup");
+		tree.attach(about._root, lockup);
+
+		ui::layout_in_t& lockup_in = tree.in(lockup);
+		lockup_in.pos_mode_x	   = ui::pos_mode_e::relative_in_parent;
+		lockup_in.pos_value.x	   = 0.5f;
+		lockup_in.anchor_x		   = ui::anchor_e::center;
+		lockup_in.size_mode_x	   = ui::axis_mode_e::fixed;
+		lockup_in.size_mode_y	   = ui::axis_mode_e::fixed;
+		lockup_in.size_value	   = {260.0f, 76.0f};
+
+		const ui::ui_render_state_t lockup_state{
+			.pipeline  = paint.get_pipelines().texture_pipeline,
+			.constants = {{.handle = "editor/resources/textures/breach_lockup_theme_dark.png"_hs, .type = ui::ui_resource_type_e::texture}},
+		};
+
+		paint.set_rect(lockup, {}, lockup_state);
 
 		const char* lines[] = {
 			about._version,
@@ -88,7 +109,8 @@ namespace brc
 			const ui::widget_id_t label = ui.allocate_widget();
 			tree.attach(about._root, label);
 			ui.set_widget_text(label, line);
-			ui.get_paint().set_text(
+
+			paint.set_text(
 				label, ui.widget_text(label), ui.widget_text_len(label), {.font = theme.font_default, .color = theme.color_text0, .point_size = theme.text_default_px_size, .raster_mode = editor_text_rasterization_t::get_rasterization_type()});
 		}
 	}
