@@ -28,6 +28,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/ui/editor_popup_controller.hpp"
 #include "editor/ui/editor_text_rasterization.hpp"
 #include "editor/ui/panels/editor_theme.hpp"
+#include "editor/ui/widgets/editor_widgets_draws.hpp"
 #include "editor/ui/widgets/editor_widgets_icons.hpp"
 #include "editor/world/editor_world.hpp"
 #include "editor/world/editor_world_edit_context.hpp"
@@ -2517,43 +2518,9 @@ namespace brc
 
 		// playhead cap on ruler
 		const f32 cursor_x = out.pos.x + (SEQUENCER_TIMELINE_PAD + self._controller->get_cursor_time() * self._pixels_per_second + scroll_x) * scale;
-		const f32 cap_w	   = 38.0f * scale;
-		const f32 cap_h	   = 16.0f * scale;
-		const f32 cap_top  = out.pos.y + 3.0f * scale;
-
-		canvas.add_rect({cursor_x - cap_w * 0.5f, cap_top},
-						{cursor_x + cap_w * 0.5f, cap_top + cap_h},
-						{
-							.fill_color_a	   = theme.color_playhead_fill,
-							.fill_color_b	   = theme.color_playhead_fill,
-							.outline_color	   = theme.color_accent_green,
-							.rounding		   = theme.item_rounding * scale,
-							.outline_thickness = scale,
-							.rounding_segs	   = 4,
-						},
-						state,
-						draw_order + 1);
-
-		if (font != nullptr && font->face != nullptr)
-		{
-			char cur_txt[16] = {};
-			std::snprintf(cur_txt, sizeof(cur_txt), "%.2fs", self._controller->get_cursor_time());
-
-			ui::ui_render_state_t text_state = {};
-			text_state.pipeline				 = paint.get_pipelines().text_pipeline;
-
-			const ui::vg_text_paint_t cur_paint{
-				.font		 = font,
-				.color		 = vec4f_t::one,
-				.size_px	 = theme.text_small_px_size * scale,
-				.raster_px	 = ui::get_text_raster_px(theme.text_small_px_size * scale),
-				.raster_mode = editor_text_rasterization_t::get_rasterization_type(),
-			};
-
-			const u32	  len	   = static_cast<u32>(std::strlen(cur_txt));
-			const vec2f_t txt_size = ui::vg_canvas_t::measure_text(cur_txt, len, cur_paint);
-			canvas.add_text(cur_txt, len, {cursor_x - txt_size.x * 0.5f, cap_top + (cap_h - txt_size.y) * 0.5f}, cur_paint, text_state, draw_order + 2);
-		}
+		char cur_txt[16] = {};
+		std::snprintf(cur_txt, sizeof(cur_txt), "%.2fs", self._controller->get_cursor_time());
+		editor_custom_draws_t::add_playhead_cap(canvas, {cursor_x, out.pos.y}, scale, font, cur_txt, static_cast<u32>(std::strlen(cur_txt)), paint.get_pipelines(), draw_order);
 
 		// selection time-scale range bar + left/right retime handles on ruler
 		if (self._controller->get_active_sequence_guid() != NULL_SID && self.get_total_selection_count() >= 2)
@@ -3376,8 +3343,7 @@ namespace brc
 
 		// vertical green playhead line + subtle tint
 		const f32 cursor_x = out.pos.x + (SEQUENCER_TIMELINE_PAD + self._controller->get_cursor_time() * self._pixels_per_second + scroll_x) * scale;
-		canvas.add_rect({cursor_x - 2.0f * scale, out.pos.y}, {cursor_x + 2.0f * scale, out.pos.y + out.size.y}, {.fill_color_a = theme.color_playhead_tint, .fill_color_b = theme.color_playhead_tint}, state, draw_order);
-		canvas.add_line({cursor_x, out.pos.y}, {cursor_x, out.pos.y + out.size.y}, {.color = theme.color_accent_green, .thickness = 1.5f * scale}, state, draw_order);
+		editor_custom_draws_t::add_playhead_line(canvas, {cursor_x, out.pos.y}, out.size.y, scale, state, draw_order);
 
 		canvas.pop_clip(ui::clip_mode_e::scissor_rect);
 	}

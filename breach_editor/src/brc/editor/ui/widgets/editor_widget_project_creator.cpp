@@ -63,37 +63,9 @@ namespace brc
 #define PROJECT_CREATOR_RECENT_HEIGHT	 52.0f
 #define PROJECT_CREATOR_FOOTER_HEIGHT	 42.0f
 #define PROJECT_CREATOR_OUTPUT_HEIGHT	 26.0f
-#define PROJECT_CREATOR_PACK_CARD_HEIGHT 62.0f
 
 	namespace
 	{
-		const editor_starter_asset_pack_t STARTER_ASSET_PACKS[editor_widget_project_creator_t::STARTER_PACK_COUNT] = {
-			{
-				.id			 = "particles",
-				.name		 = "Particles Pack",
-				.description = "Sparks, fire, smoke & ambient VFX systems",
-				.icon		 = ICON_SUN,
-			},
-			{
-				.id			 = "scenes_3d",
-				.name		 = "3D Scenes Pack",
-				.description = "Lit test rooms, skyboxes & playground worlds",
-				.icon		 = ICON_CUBE,
-			},
-			{
-				.id			 = "prototyping",
-				.name		 = "Prototyping Pack",
-				.description = "Grid meshes, modular blocks & trim materials",
-				.icon		 = ICON_FRAME,
-			},
-			{
-				.id			 = "audio",
-				.name		 = "Audio Pack",
-				.description = "UI feedback, footsteps & ambient SFX loops",
-				.icon		 = ICON_AUDIO,
-			},
-		};
-
 		void format_relative_time(i64 timestamp, char* out_buf, size_t out_size)
 		{
 			if (timestamp <= 0)
@@ -150,9 +122,6 @@ namespace brc
 		_project_name	   = {};
 		_project_directory = {};
 		_search_text	   = {};
-
-		for (bool& selected : _pack_selected)
-			selected = false;
 
 		ui::layout_tree_t&	  tree	= ui.get_tree();
 		ui::paint_layer_t&	  paint = ui.get_paint();
@@ -608,143 +577,6 @@ namespace brc
 		output_lbl_in.pos_value.y	   = 0.5f;
 		output_lbl_in.anchor_y		   = ui::anchor_e::center;
 
-		// starter asset packs fold
-		_packs_fold.init(ui, _create_content, {.label = "Starter Asset Packs", .folded = false});
-		const ui::widget_id_t packs_body = _packs_fold.get_body();
-
-		ui::layout_in_t& packs_body_in = tree.in(packs_body);
-		packs_body_in.child_spacing	   = 8.0f;
-		packs_body_in.child_margins	   = {10.0f, 12.0f, 10.0f, 12.0f};
-
-		for (u32 row_index = 0; row_index < STARTER_PACK_COUNT; row_index += 2)
-		{
-			const ui::widget_id_t grid_row = ui.allocate_widget();
-			ui.set_widget_debug_name(grid_row, "project_creator_pack_row");
-			tree.attach(packs_body, grid_row);
-
-			ui::layout_in_t& grid_row_in = tree.in(grid_row);
-			grid_row_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
-			grid_row_in.size_mode_y		 = ui::axis_mode_e::fixed;
-			grid_row_in.size_value		 = {1.0f, PROJECT_CREATOR_PACK_CARD_HEIGHT};
-			grid_row_in.flow			 = ui::flow_e::row;
-			grid_row_in.child_spacing	 = 8.0f;
-
-			for (u32 col = 0; col < 2; ++col)
-			{
-				const u32 pack_index = row_index + col;
-
-				if (pack_index >= STARTER_PACK_COUNT)
-					break;
-
-				pack_card_t&					   card = _pack_cards[pack_index];
-				const editor_starter_asset_pack_t& pack = STARTER_ASSET_PACKS[pack_index];
-
-				card.owner		= this;
-				card.pack_index = pack_index;
-
-				card.root = ui.allocate_widget();
-				ui.set_widget_debug_name(card.root, "project_creator_pack_card");
-				tree.attach(grid_row, card.root);
-
-				ui::layout_in_t& card_in = tree.in(card.root);
-				card_in.flags			 = ui::wf_visible | ui::wf_input;
-				card_in.size_mode_x		 = ui::axis_mode_e::fill;
-				card_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
-				card_in.size_value		 = {1.0f, 1.0f};
-				card_in.flow			 = ui::flow_e::row;
-				card_in.child_spacing	 = 10.0f;
-				card_in.child_margins	 = {10.0f, 10.0f, 10.0f, 10.0f};
-				ui.get_input().set_listener(card.root, {.on_click = on_pack_card_clicked, .user_data = &card});
-
-				const u32 card_order = tree.draw_order(card.root);
-
-				card.icon_box = ui.allocate_widget();
-				ui.set_widget_debug_name(card.icon_box, "project_creator_pack_icon_box");
-				tree.attach(card.root, card.icon_box);
-				tree.draw_order(card.icon_box) = card_order + 1;
-
-				ui::layout_in_t& icon_box_in = tree.in(card.icon_box);
-				icon_box_in.pos_mode_y		 = ui::pos_mode_e::relative_in_parent;
-				icon_box_in.pos_value.y		 = 0.5f;
-				icon_box_in.anchor_y		 = ui::anchor_e::center;
-				icon_box_in.size_mode_x		 = ui::axis_mode_e::fixed;
-				icon_box_in.size_mode_y		 = ui::axis_mode_e::fixed;
-				icon_box_in.size_value		 = {32.0f, 32.0f};
-
-				card.icon_label					 = editor_icon_widgets_t::add_icon(ui, card.icon_box, pack.icon, theme.text_big_px_size, theme.color_text1);
-				tree.draw_order(card.icon_label) = card_order + 2;
-
-				const ui::widget_id_t text_col = ui.allocate_widget();
-				ui.set_widget_debug_name(text_col, "project_creator_pack_text_col");
-				tree.attach(card.root, text_col);
-
-				ui::layout_in_t& text_col_in = tree.in(text_col);
-				text_col_in.pos_mode_y		 = ui::pos_mode_e::relative_in_parent;
-				text_col_in.pos_value.y		 = 0.5f;
-				text_col_in.anchor_y		 = ui::anchor_e::center;
-				text_col_in.size_mode_x		 = ui::axis_mode_e::fill;
-				text_col_in.size_mode_y		 = ui::axis_mode_e::sum_children;
-				text_col_in.flow			 = ui::flow_e::column;
-				text_col_in.child_spacing	 = 3.0f;
-
-				const ui::widget_id_t top_line = ui.allocate_widget();
-				tree.attach(text_col, top_line);
-
-				ui::layout_in_t& top_line_in = tree.in(top_line);
-				top_line_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
-				top_line_in.size_mode_y		 = ui::axis_mode_e::fixed;
-				top_line_in.size_value		 = {1.0f, 16.0f};
-				top_line_in.flow			 = ui::flow_e::row;
-				top_line_in.child_spacing	 = 6.0f;
-
-				const ui::widget_id_t title_lbl = ui.allocate_widget();
-				tree.attach(top_line, title_lbl);
-				tree.draw_order(title_lbl) = card_order + 1;
-
-				ui::layout_in_t& title_in = tree.in(title_lbl);
-				title_in.pos_mode_y		  = ui::pos_mode_e::relative_in_parent;
-				title_in.pos_value.y	  = 0.5f;
-				title_in.anchor_y		  = ui::anchor_e::center;
-				ui.set_widget_text(title_lbl, pack.name);
-
-				paint.set_text(title_lbl,
-							   ui.widget_text(title_lbl),
-							   ui.widget_text_len(title_lbl),
-							   {.font = theme.font_title_bold, .color = theme.color_text0, .point_size = theme.text_default_px_size, .spacing = 0, .raster_mode = editor_text_rasterization_t::get_rasterization_type()});
-
-				const ui::widget_id_t top_line_filler = ui.allocate_widget();
-				tree.attach(top_line, top_line_filler);
-				tree.in(top_line_filler).size_mode_x = ui::axis_mode_e::fill;
-				tree.in(top_line_filler).size_mode_y = ui::axis_mode_e::parent_relative;
-				tree.in(top_line_filler).size_value	 = {1.0f, 1.0f};
-
-				card.check_box = ui.allocate_widget();
-				ui.set_widget_debug_name(card.check_box, "project_creator_pack_check");
-				tree.attach(top_line, card.check_box);
-				tree.draw_order(card.check_box) = card_order + 1;
-
-				ui::layout_in_t& check_in = tree.in(card.check_box);
-				check_in.pos_mode_y		  = ui::pos_mode_e::relative_in_parent;
-				check_in.pos_value.y	  = 0.5f;
-				check_in.anchor_y		  = ui::anchor_e::center;
-				check_in.size_mode_x	  = ui::axis_mode_e::fixed;
-				check_in.size_mode_y	  = ui::axis_mode_e::fixed;
-				check_in.size_value		  = {15.0f, 15.0f};
-
-				card.check_label				  = editor_icon_widgets_t::add_icon(ui, card.check_box, ICON_CHECK, 9.0f, theme.color_accent1);
-				tree.draw_order(card.check_label) = card_order + 2;
-
-				const ui::widget_id_t desc_lbl = ui.allocate_widget();
-				tree.attach(text_col, desc_lbl);
-				tree.draw_order(desc_lbl) = card_order + 1;
-				ui.set_widget_text(desc_lbl, pack.description);
-
-				paint.set_text(desc_lbl, ui.widget_text(desc_lbl), ui.widget_text_len(desc_lbl), {.font = theme.font_default, .color = theme.color_text1, .point_size = 11.0f, .spacing = 0, .raster_mode = editor_text_rasterization_t::get_rasterization_type()});
-
-				refresh_pack_card(pack_index);
-			}
-		}
-
 		// create footer (empty left unless error)
 		_create_footer = ui.allocate_widget();
 		ui.set_widget_debug_name(_create_footer, "project_creator_create_footer");
@@ -822,14 +654,6 @@ namespace brc
 		_ui->get_input().clear_listener(_cancel_create_button.get_root());
 		_ui->get_input().clear_listener(_create_button.get_root());
 
-		for (pack_card_t& card : _pack_cards)
-		{
-			if (card.root != NULL_WIDGET)
-				_ui->get_input().clear_listener(card.root);
-
-			card = {};
-		}
-
 		_open_existing_button.uninit();
 		_new_project_button.uninit();
 		_back_button.uninit();
@@ -844,7 +668,6 @@ namespace brc
 		_name_input.uninit();
 		_directory_input.uninit();
 		_subfolder_checkbox.uninit();
-		_packs_fold.uninit();
 		_setup_fold.uninit();
 		_ui->deallocate_widget(_root);
 
@@ -1295,47 +1118,6 @@ namespace brc
 		}
 	}
 
-	void editor_widget_project_creator_t::refresh_pack_card(u32 index)
-	{
-		const pack_card_t&	  card	   = _pack_cards[index];
-		const bool			  selected = _pack_selected[index];
-		const editor_theme_t& theme	   = editor_theme_t::get();
-		ui::paint_layer_t&	  paint	   = _ui->get_paint();
-
-		const ui::vg_rect_paint_t card_rect{
-			.fill_color_a	   = selected ? theme.color_accent1_subtle_bg : theme.color_frame_light,
-			.fill_color_b	   = selected ? theme.color_accent1_subtle_bg : theme.color_frame_light,
-			.outline_color	   = selected ? theme.color_accent1_subtle_border : theme.color_outline_light,
-			.outline_thickness = theme.outline_thickness,
-		};
-
-		paint.set_rect(card.root, card_rect);
-		paint.set_hover_color(card.root, selected ? theme.color_accent1_subtle_hover : theme.color_panel_light);
-		paint.set_press_color(card.root, theme.color_panel);
-
-		const ui::vg_rect_paint_t icon_rect{
-			.fill_color_a	   = selected ? theme.color_accent1_subtle_bg : theme.color_panel,
-			.fill_color_b	   = selected ? theme.color_accent1_subtle_bg : theme.color_panel,
-			.outline_color	   = selected ? theme.color_accent1_subtle_border : theme.color_outline_light,
-			.rounding		   = theme.item_rounding,
-			.outline_thickness = theme.outline_thickness,
-		};
-
-		paint.set_rect(card.icon_box, icon_rect);
-		paint.def(card.icon_label).text.color = selected ? theme.color_accent1 : theme.color_text1;
-
-		const ui::vg_rect_paint_t check_rect{
-			.fill_color_a	   = selected ? theme.color_accent1_subtle_bg : theme.color_panel,
-			.fill_color_b	   = selected ? theme.color_accent1_subtle_bg : theme.color_panel,
-			.outline_color	   = selected ? theme.color_accent1_subtle_border : theme.color_outline_light,
-			.rounding		   = theme.item_rounding,
-			.outline_thickness = theme.outline_thickness,
-		};
-
-		paint.set_rect(card.check_box, check_rect);
-		_ui->get_tree().set_visible(card.check_label, selected);
-	}
-
 	void editor_widget_project_creator_t::init_default_create_directory()
 	{
 		const editor_settings_t& settings = editor_settings_t::get();
@@ -1650,17 +1432,6 @@ namespace brc
 		widget._recent_refresh_pending = true;
 	}
 
-	void editor_widget_project_creator_t::on_pack_card_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data)
-	{
-		if (btn != ui::mouse_button_e::left)
-			return;
-
-		const pack_card_t&				 card	= *static_cast<const pack_card_t*>(user_data);
-		editor_widget_project_creator_t& widget = *card.owner;
-		widget._pack_selected[card.pack_index]	= !widget._pack_selected[card.pack_index];
-		widget.refresh_pack_card(card.pack_index);
-	}
-
 	void editor_widget_project_creator_t::draw_header_strikes(ui::paint_layer_t& paint, ui::widget_id_t id, ui::vg_canvas_t& canvas, void* user_data)
 	{
 		const ui::ui_context_t& ui	  = *static_cast<const ui::ui_context_t*>(user_data);
@@ -1726,7 +1497,6 @@ namespace brc
 		if (out.size.x <= 0.0f || out.size.y <= 0.0f)
 			return;
 
-		const f32					scale	   = ui::get_valid_scale(ui.get_ui_scale());
 		const u32					draw_order = ui.get_tree().draw_order(id);
 		const ui::ui_render_state_t state{.pipeline = paint.get_pipelines().default_pipeline};
 
@@ -1736,13 +1506,6 @@ namespace brc
 		};
 
 		canvas.add_rect({out.pos.x, out.pos.y}, {out.pos.x + out.size.x, out.pos.y + out.size.y}, bg_rect, state, draw_order);
-
-		const ui::vg_rect_paint_t accent_rect{
-			.fill_color_a = theme.color_accent1,
-			.fill_color_b = theme.color_accent1,
-		};
-
-		canvas.add_rect({out.pos.x, out.pos.y}, {out.pos.x + theme.tree_accent_width * scale, out.pos.y + out.size.y}, accent_rect, state, draw_order);
 
 		const ui::vg_rect_paint_t border_rect{
 			.fill_color_a = theme.color_row_border,

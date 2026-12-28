@@ -29,6 +29,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 namespace brc::ui
 {
+	struct paint_pipelines_t;
 	class vg_canvas_t;
 }
 
@@ -39,6 +40,10 @@ namespace brc
 	class BRC_EDITOR_API editor_custom_draws_t final
 	{
 	public:
+		static inline constexpr f32 PLAYHEAD_CAP_WIDTH = 38.0f;
+
 		static void add_leaned_convex_rect(ui::vg_canvas_t& canvas, const vec2f_t& pos, const vec2f_t& size, f32 lean, const ui::vg_convex_paint_t& paint, const ui::ui_render_state_t& state, u32 draw_order);
+		static void add_playhead_cap(ui::vg_canvas_t& canvas, const vec2f_t& pos, f32 scale, const font_runtime_t* font, const char* label, u32 length, const ui::paint_pipelines_t& pipelines, u32 draw_order);
+		static void add_playhead_line(ui::vg_canvas_t& canvas, const vec2f_t& pos, f32 height, f32 scale, const ui::ui_render_state_t& state, u32 draw_order);
 	};
 }

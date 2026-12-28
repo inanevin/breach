@@ -54,19 +54,9 @@ namespace brc
 		vec2f_t							  fixed_size		  = vec2f_t::zero;
 	};
 
-	struct editor_starter_asset_pack_t
-	{
-		const char* id			= nullptr;
-		const char* name		= nullptr;
-		const char* description = nullptr;
-		const char* icon		= nullptr;
-	};
-
 	class BRC_EDITOR_API editor_widget_project_creator_t final
 	{
 	public:
-		static constexpr u32 STARTER_PACK_COUNT = 4;
-
 		editor_widget_project_creator_t()												   = default;
 		~editor_widget_project_creator_t()												   = default;
 		editor_widget_project_creator_t(const editor_widget_project_creator_t&)			   = delete;
@@ -109,23 +99,11 @@ namespace brc
 			bool							 is_alt		   = false;
 		};
 
-		struct pack_card_t
-		{
-			editor_widget_project_creator_t* owner		 = nullptr;
-			ui::widget_id_t					 root		 = NULL_WIDGET;
-			ui::widget_id_t					 icon_box	 = NULL_WIDGET;
-			ui::widget_id_t					 icon_label	 = NULL_WIDGET;
-			ui::widget_id_t					 check_box	 = NULL_WIDGET;
-			ui::widget_id_t					 check_label = NULL_WIDGET;
-			u32								 pack_index	 = 0;
-		};
-
 		void set_view_mode(view_mode_e mode);
 		void clear_recent_rows();
 		void refresh_recent_list();
 		void refresh_recent_selection();
 		void refresh_create_preview();
-		void refresh_pack_card(u32 index);
 		void init_default_create_directory();
 		void show_recent_error(const char* text);
 		void show_create_error(const char* text);
@@ -148,7 +126,6 @@ namespace brc
 		static void on_recent_row_double_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data);
 		static void on_recent_reveal_pressed(bool toggled, void* user_data);
 		static void on_recent_remove_pressed(bool toggled, void* user_data);
-		static void on_pack_card_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data);
 		static void draw_header_strikes(ui::paint_layer_t& paint, ui::widget_id_t id, ui::vg_canvas_t& canvas, void* user_data);
 		static void draw_footer_bar(ui::paint_layer_t& paint, ui::widget_id_t id, ui::vg_canvas_t& canvas, void* user_data);
 		static void draw_output_strip(ui::paint_layer_t& paint, ui::widget_id_t id, ui::vg_canvas_t& canvas, void* user_data);
@@ -167,11 +144,9 @@ namespace brc
 		editor_input_field_t				   _directory_input					  = {};
 		editor_checkbox_t					   _subfolder_checkbox				  = {};
 		editor_widget_fold_t				   _setup_fold						  = {};
-		editor_widget_fold_t				   _packs_fold						  = {};
 		editor_scrollbar_t					   _recent_scrollbar				  = {};
 		editor_scrollbar_t					   _create_scrollbar				  = {};
 		vector_t<recent_row_t>				   _recent_rows						  = {};
-		pack_card_t							   _pack_cards[STARTER_PACK_COUNT]	  = {};
 		string_t							   _search_text						  = {};
 		string_t							   _project_name					  = {};
 		string_t							   _project_directory				  = {};
@@ -195,7 +170,6 @@ namespace brc
 		ui::widget_id_t						   _create_footer					  = NULL_WIDGET;
 		ui::widget_id_t						   _create_error_label				  = NULL_WIDGET;
 		view_mode_e							   _view_mode						  = view_mode_e::recent_projects;
-		bool								   _pack_selected[STARTER_PACK_COUNT] = {};
 		u8									   _create_subfolder				  = 1;
 		bool								   _recent_refresh_pending			  = false;
 	};

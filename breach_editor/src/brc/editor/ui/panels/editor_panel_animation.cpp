@@ -31,6 +31,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/ui/editor_text_rasterization.hpp"
 #include "editor/ui/panels/editor_theme.hpp"
 #include "editor/ui/widgets/editor_widgets_dividers.hpp"
+#include "editor/ui/widgets/editor_widgets_draws.hpp"
 #include "editor/ui/widgets/editor_widgets_icons.hpp"
 #include "editor/ui/widgets/editor_widgets_misc.hpp"
 #include "editor/world/editor_world.hpp"
@@ -80,16 +81,13 @@ namespace brc
 #define ANIMATION_VIEWER_SPLIT_BORDER_THICKNESS_MULT 2.0f
 #define ANIMATION_VIEWER_TIMELINE_FRAME_RATE		 30.0f
 #define ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME	 12.0f
-#define ANIMATION_VIEWER_TIMELINE_PADDING			 16.0f
+#define ANIMATION_VIEWER_TIMELINE_PADDING (editor_custom_draws_t::PLAYHEAD_CAP_WIDTH * 0.5f + 1.0f)
 #define ANIMATION_VIEWER_TIMELINE_LABEL_INTERVAL	 5
 #define ANIMATION_VIEWER_TIMELINE_MINOR_TICK_HEIGHT	 4.0f
 #define ANIMATION_VIEWER_TIMELINE_MAJOR_TICK_HEIGHT	 8.0f
 #define ANIMATION_VIEWER_TIMELINE_KEY_SIZE			 4.0f
-#define ANIMATION_VIEWER_TIMELINE_CURSOR_WIDTH		 1.0f
-#define ANIMATION_VIEWER_TIMELINE_CURSOR_HEAD_WIDTH	 24.0f
-#define ANIMATION_VIEWER_TIMELINE_CURSOR_HEAD_HEIGHT 16.0f
-#define ANIMATION_VIEWER_TIMELINE_CURSOR_TIP_HEIGHT	 5.0f
-#define ANIMATION_VIEWER_TIMELINE_CURSOR_HEAD_MARGIN 2.0f
+#define ANIMATION_VIEWER_TIMELINE_SCRUB_LABEL_OFFSET 24.0f
+#define ANIMATION_VIEWER_TIMELINE_LABEL_MARGIN 2.0f
 
 	struct editor_panel_animation_t::event_item_t
 	{
@@ -1306,11 +1304,13 @@ namespace brc
 			.thickness	  = scale,
 			.aa_thickness = theme.aa_thickness * scale,
 		};
+
 		const ui::vg_line_paint_t major_tick_paint{
 			.color		  = theme.color_text2,
 			.thickness	  = scale,
 			.aa_thickness = theme.aa_thickness * scale,
 		};
+
 		const f32 visible_min_frame = ((out.clip.x - out.pos.x) / scale - in.scroll_offset.x - ANIMATION_VIEWER_TIMELINE_PADDING) / ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME;
 		const f32 visible_max_frame = ((out.clip.x + out.clip.z - out.pos.x) / scale - in.scroll_offset.x - ANIMATION_VIEWER_TIMELINE_PADDING) / ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME;
 		const u32 min_tick_frame	= visible_min_frame > 1.0f ? static_cast<u32>(visible_min_frame) - 1u : 0u;
@@ -1330,36 +1330,13 @@ namespace brc
 		const auto label_begin = std::lower_bound(panel._timeline_labels.begin(), panel._timeline_labels.end(), first_frame, [](const timeline_label_t& label, u32 frame) { return label.frame < frame; });
 		const auto label_end   = std::upper_bound(label_begin, panel._timeline_labels.end(), last_frame, [](u32 frame, const timeline_label_t& label) { return frame < label.frame; });
 
-		// shield playhead cap in upper ruler strip
+		// playhead cap in upper ruler strip
 		const f32 cursor_x	  = out.pos.x + (ANIMATION_VIEWER_TIMELINE_PADDING + panel._cursor_time * ANIMATION_VIEWER_TIMELINE_FRAME_RATE * ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME + in.scroll_offset.x) * scale;
-		const f32 head_half	  = ANIMATION_VIEWER_TIMELINE_CURSOR_HEAD_WIDTH * 0.5f * scale;
-		const f32 tip_h		  = ANIMATION_VIEWER_TIMELINE_CURSOR_TIP_HEIGHT * scale;
-		const f32 head_bottom = ruler_bottom - tip_h;
-		const f32 head_top	  = head_bottom - ANIMATION_VIEWER_TIMELINE_CURSOR_HEAD_HEIGHT * scale;
-
-		const ui::vg_rect_paint_t head_paint{
-			.fill_color_a	   = theme.color_playhead_fill,
-			.fill_color_b	   = theme.color_playhead_fill,
-			.outline_color	   = theme.color_accent_green,
-			.rounding		   = theme.item_rounding * scale,
-			.outline_thickness = theme.outline_thickness * scale,
-			.aa_thickness	   = theme.aa_thickness * scale,
-			.rounding_segs	   = 4,
-		};
-
-		canvas.add_rect({cursor_x - head_half, head_top}, {cursor_x + head_half, head_bottom}, head_paint, state, draw_order + 1);
-
-		const vec2f_t tip_path[3] = {
-			{cursor_x - tip_h, head_bottom},
-			{cursor_x + tip_h, head_bottom},
-			{cursor_x, ruler_bottom},
-		};
-
-		canvas.add_convex({tip_path, 3}, {.fill_color_a = theme.color_accent_green, .fill_color_b = theme.color_accent_green, .aa_thickness = theme.aa_thickness * scale}, state, draw_order + 1);
-
 		const font_runtime_t* mono_font = resource_manager_t::get().find_runtime<font_runtime_t>(theme.font_default_mono);
 		const font_runtime_t* ui_font	= resource_manager_t::get().find_runtime<font_runtime_t>(theme.font_default);
 		const font_runtime_t* font		= mono_font != nullptr && mono_font->face != nullptr ? mono_font : ui_font;
+
+		editor_custom_draws_t::add_playhead_cap(canvas, {cursor_x, out.pos.y}, scale, font, panel._timeline_cursor_label, panel._timeline_cursor_label_length, paint.get_pipelines(), draw_order);
 
 		// event diamonds + inline name pills in lower event strip
 		const f32 event_y	 = ruler_bottom + (out.pos.y + out.size.y - ruler_bottom) * 0.5f;
@@ -1374,6 +1351,7 @@ namespace brc
 
 			const bool	  is_selected = index == panel._selected_event;
 			const vec4f_t color		  = is_selected ? theme.color_accent0_light : theme.color_accent0;
+
 			const vec2f_t path[4]	  = {
 				{x, event_y - event_size},
 				{x + event_size, event_y},
@@ -1384,6 +1362,7 @@ namespace brc
 			if (is_selected)
 			{
 				const f32	  ring_size	   = event_size + 1.5f * scale;
+
 				const vec2f_t ring_path[4] = {
 					{x, event_y - ring_size},
 					{x + ring_size, event_y},
@@ -1409,6 +1388,7 @@ namespace brc
 					.raster_px	 = ui::get_text_raster_px(theme.text_small_px_size * scale),
 					.raster_mode = raster_mode,
 				};
+
 				const size_t  name_len	 = std::strlen(panel._events[index].name);
 				const vec2f_t name_size	 = ui::vg_canvas_t::measure_text(panel._events[index].name, static_cast<u32>(name_len), pill_text_paint);
 				const f32	  pill_pad_x = 5.0f * scale;
@@ -1448,23 +1428,9 @@ namespace brc
 			{
 				const f32	  x			 = out.pos.x + (ANIMATION_VIEWER_TIMELINE_PADDING + static_cast<f32>(label->frame) * ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME + in.scroll_offset.x) * scale;
 				const vec2f_t label_size = ui::vg_canvas_t::measure_text(label->text, label->text_length, text_paint);
-				const vec2f_t label_pos	 = {x - label_size.x * 0.5f, out.pos.y + ANIMATION_VIEWER_TIMELINE_CURSOR_HEAD_MARGIN * scale};
+				const vec2f_t label_pos	 = {x - label_size.x * 0.5f, out.pos.y + ANIMATION_VIEWER_TIMELINE_LABEL_MARGIN * scale};
 				canvas.add_text(label->text, label->text_length, label_pos, text_paint, text_state, draw_order);
 			}
-
-			const ui::vg_text_paint_t cursor_text_paint{
-				.font		 = font,
-				.color		 = vec4f_t::one,
-				.size_px	 = theme.text_small_px_size * scale,
-				.raster_px	 = ui::get_text_raster_px(theme.text_small_px_size * scale),
-				.raster_mode = raster_mode,
-			};
-			const vec2f_t cursor_label_size = ui::vg_canvas_t::measure_text(panel._timeline_cursor_label, panel._timeline_cursor_label_length, cursor_text_paint);
-			const vec2f_t cursor_label_pos	= {
-				cursor_x - cursor_label_size.x * 0.5f,
-				head_top + (head_bottom - head_top - cursor_label_size.y) * 0.5f,
-			};
-			canvas.add_text(panel._timeline_cursor_label, panel._timeline_cursor_label_length, cursor_label_pos, cursor_text_paint, text_state, draw_order + 2);
 		}
 
 		canvas.pop_clip(ui::clip_mode_e::scissor_rect);
@@ -1584,18 +1550,8 @@ namespace brc
 			canvas.add_line({event_x, out.pos.y}, {event_x, out.pos.y + out.size.y}, {.color = guide_color, .thickness = scale}, state, draw_order);
 		}
 
-		const f32 x			= out.pos.x + (ANIMATION_VIEWER_TIMELINE_PADDING + panel._cursor_time * ANIMATION_VIEWER_TIMELINE_FRAME_RATE * ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME + body_in.scroll_offset.x) * scale;
-		const f32 tint_half = 6.0f * scale;
-
-		canvas.add_rect({x - tint_half, out.pos.y}, {x + tint_half, out.pos.y + out.size.y}, {.fill_color_a = theme.color_playhead_tint, .fill_color_b = theme.color_playhead_tint}, state, draw_order);
-
-		const ui::vg_line_paint_t line_paint{
-			.color		  = theme.color_accent_green,
-			.thickness	  = ANIMATION_VIEWER_TIMELINE_CURSOR_WIDTH * scale,
-			.aa_thickness = theme.aa_thickness * scale,
-		};
-
-		canvas.add_line({x, out.pos.y}, {x, out.pos.y + out.size.y}, line_paint, state, draw_order);
+		const f32 x = out.pos.x + (ANIMATION_VIEWER_TIMELINE_PADDING + panel._cursor_time * ANIMATION_VIEWER_TIMELINE_FRAME_RATE * ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME + body_in.scroll_offset.x) * scale;
+		editor_custom_draws_t::add_playhead_line(canvas, {x, out.pos.y}, out.size.y, scale, state, draw_order);
 		canvas.pop_clip(ui::clip_mode_e::scissor_rect);
 	}
 
@@ -1759,7 +1715,7 @@ namespace brc
 		const f32		 available_width = tree.out(panel._left_pane_bottom_right).size.x / scale;
 		const f32		 frame_width	 = tree.out(panel._scrub_seconds_frame).size.x / scale;
 
-		frame_in.pos_value = {math::clamp(cursor_x + ANIMATION_VIEWER_TIMELINE_CURSOR_HEAD_WIDTH, 0.0f, math::max(0.0f, available_width - frame_width)), theme.item_area_height + theme.item_height + theme.item_spacing};
+		frame_in.pos_value = {math::clamp(cursor_x + ANIMATION_VIEWER_TIMELINE_SCRUB_LABEL_OFFSET, 0.0f, math::max(0.0f, available_width - frame_width)), theme.item_area_height + theme.item_height + theme.item_spacing};
 
 		if (!panel._is_playing || panel._display_entity == NULL_ENTITY_ID)
 			return;
