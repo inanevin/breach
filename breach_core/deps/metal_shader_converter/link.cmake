@@ -1,0 +1,8 @@
+macro(link_metal_shader_converter project)
+    if(APPLE)
+        set(MSC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/deps/metal_shader_converter")
+        target_include_directories(${project} PRIVATE "${MSC_DIR}")
+        target_link_libraries(${project} PRIVATE "${MSC_DIR}/libmetalirconverter.dylib")
+        message("${project} -> metal_shader_converter has been linked.")
+    endif()
+endmacro()

@@ -76,18 +76,6 @@ namespace brc
 	{
 	}
 
-	bool metal_backend_t::compile_shader_vertex_pixel(u8 stage, const string_t& source, const vector_t<string_t>& defines, const vector_t<string_t>& source_paths, const char* entry, span_t<u8>& out, bool compile_layout, span_t<u8>& out_layout)
-	{
-		BRC_ERR("metal_backend_t::compile_shader_vertex_pixel is not implemented yet");
-		return false;
-	}
-
-	bool metal_backend_t::compile_shader_compute(const string_t& source, const vector_t<string_t>& source_paths, const char* entry, span_t<u8>& out, bool compile_layout, span_t<u8>& out_layout)
-	{
-		BRC_ERR("metal_backend_t::compile_shader_compute is not implemented yet");
-		return false;
-	}
-
 	gpu_index_t metal_backend_t::get_resource_gpu_index(gfx_handle_t resource, bool use_secondary)
 	{
 		return NULL_GPU_INDEX;

@@ -40,7 +40,11 @@ namespace brc
 	public:
 		shader_loader_t() = delete;
 
-		static constexpr u32 WIRE_MAGIC	  = make_resource_wire_magic('S', 'H', 'D', 'R');
+#ifdef BRC_PLATFORM_OSX
+		static constexpr u32 WIRE_MAGIC = make_resource_wire_magic('S', 'H', 'D', 'M');
+#else
+		static constexpr u32 WIRE_MAGIC = make_resource_wire_magic('S', 'H', 'D', 'R');
+#endif
 		static constexpr u32 WIRE_VERSION = 6;
 
 		/// <summary>[Engine Internal] Loads cooked shader bytecode variants and queues GPU pipeline state creation.</summary>

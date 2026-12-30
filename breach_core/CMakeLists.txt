@@ -250,6 +250,11 @@ if(WIN32)
         PUBLIC Winmm.lib
     )
 elseif(APPLE)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/deps/dxc/link.cmake)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/deps/metal_shader_converter/link.cmake)
+    link_dxc(${BRC_CORE_TARGET})
+    link_metal_shader_converter(${BRC_CORE_TARGET})
+
     target_compile_definitions(${BRC_CORE_TARGET} PRIVATE MA_NO_RUNTIME_LINKING)
     target_link_libraries(${BRC_CORE_TARGET}
         PRIVATE
@@ -268,6 +273,13 @@ elseif(APPLE)
         INSTALL_NAME_DIR "@rpath"
         BUILD_WITH_INSTALL_RPATH ON
         INSTALL_RPATH "@loader_path;@executable_path;@executable_path/../Frameworks"
+    )
+    add_custom_command(TARGET ${BRC_CORE_TARGET} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/deps/dxc/MacOS/lib/libdxcompiler.dylib"
+            "${CMAKE_CURRENT_SOURCE_DIR}/deps/dxc/MacOS/lib/libdxil.dylib"
+            "${CMAKE_CURRENT_SOURCE_DIR}/deps/metal_shader_converter/libmetalirconverter.dylib"
+            "$<TARGET_FILE_DIR:${BRC_CORE_TARGET}>"
     )
 endif()
 
