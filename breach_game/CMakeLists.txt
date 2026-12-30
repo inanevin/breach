@@ -52,6 +52,17 @@ if(WIN32)
     )
 
     add_executable(${BRC_GAME_TARGET} WIN32)
+elseif(APPLE)
+    file(GLOB PLATFORM_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/osx/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/osx/*.mm
+    )
+
+    file(GLOB PLATFORM_HEADERS
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/osx/*.hpp
+    )
+
+    add_executable(${BRC_GAME_TARGET} MACOSX_BUNDLE)
 else()
     add_executable(${BRC_GAME_TARGET})
 endif()
@@ -65,8 +76,10 @@ target_sources(${BRC_GAME_TARGET} PRIVATE
 )
 
 if(APPLE)
+    target_link_libraries(${BRC_GAME_TARGET} PRIVATE "-framework Foundation")
     set_target_properties(${BRC_GAME_TARGET} PROPERTIES
         MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/osx/Info.plist.in"
         BUILD_WITH_INSTALL_RPATH ON
         INSTALL_RPATH "@executable_path;@executable_path/../Frameworks"
     )

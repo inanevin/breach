@@ -38,6 +38,20 @@ if(WIN32)
     )
 
     add_executable(${BRC_EDITOR_LAUNCHER_TARGET} WIN32 src/platform/win32/breach_editor.rc)
+elseif(APPLE)
+    file(GLOB PLATFORM_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/osx/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/osx/*.mm
+    )
+
+    file(GLOB PLATFORM_HEADERS
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/osx/*.hpp
+    )
+
+    set(MACOS_ICON "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/osx/AppIcon.icns")
+    set_source_files_properties(${MACOS_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+
+    add_executable(${BRC_EDITOR_LAUNCHER_TARGET} MACOSX_BUNDLE ${MACOS_ICON})
 else()
     add_executable(${BRC_EDITOR_LAUNCHER_TARGET})
 endif()
@@ -51,8 +65,10 @@ target_sources(${BRC_EDITOR_LAUNCHER_TARGET} PRIVATE
 
 
 if(APPLE)
+    target_link_libraries(${BRC_EDITOR_LAUNCHER_TARGET} PRIVATE "-framework Foundation")
     set_target_properties(${BRC_EDITOR_LAUNCHER_TARGET} PROPERTIES
         MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/osx/Info.plist.in"
         BUILD_WITH_INSTALL_RPATH ON
         INSTALL_RPATH "@executable_path;@executable_path/../Frameworks"
     )
