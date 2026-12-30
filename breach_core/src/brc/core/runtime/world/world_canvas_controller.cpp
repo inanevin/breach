@@ -60,7 +60,7 @@ namespace brc
 				.type		 = type,
 				.button		 = button,
 				.action		 = action,
-				.from_nav	 = from_nav ? 1u : 0u,
+				.from_nav	 = static_cast<u8>(from_nav ? 1u : 0u),
 			});
 		}
 

@@ -44,12 +44,12 @@ namespace brc
 
 		vec4i16_t operator-(const vec4i16_t& other) const
 		{
-			return {x - other.x, y - other.y, z - other.z, w - other.w};
+			return {static_cast<i16>(x - other.x), static_cast<i16>(y - other.y), static_cast<i16>(z - other.z), static_cast<i16>(w - other.w)};
 		}
 
 		vec4i16_t operator+(const vec4i16_t& other) const
 		{
-			return {x + other.x, y + other.y, z + other.z, w + other.w};
+			return {static_cast<i16>(x + other.x), static_cast<i16>(y + other.y), static_cast<i16>(z + other.z), static_cast<i16>(w + other.w)};
 		}
 
 		i16 x;

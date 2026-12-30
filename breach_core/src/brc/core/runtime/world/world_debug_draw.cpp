@@ -73,8 +73,8 @@ namespace brc
 				.vertex_pool_budget_bytes		= config.text_vertex_max_count * sizeof(ui::vg_vertex_t),
 				.index_pool_budget_bytes		= config.text_index_max_count * sizeof(ui::vg_index_t),
 				.draw_capacity					= config.text_command_max_count,
-				.text_cache_vertex_budget_bytes = config.text_vertex_max_count * sizeof(ui::vg_vertex_t),
-				.text_cache_index_budget_bytes	= config.text_index_max_count * sizeof(ui::vg_index_t),
+				.text_cache_vertex_budget_bytes = static_cast<u32>(config.text_vertex_max_count * sizeof(ui::vg_vertex_t)),
+				.text_cache_index_budget_bytes	= static_cast<u32>(config.text_index_max_count * sizeof(ui::vg_index_t)),
 				.clip_stack_initial_capacity	= 1,
 			});
 		}

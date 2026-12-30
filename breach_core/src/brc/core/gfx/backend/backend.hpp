@@ -23,16 +23,28 @@ in GAME-LINKING-EXCEPTION.md.
 
 #ifdef BRC_PLATFORM_WINDOWS
 #include "core/gfx/backend/dx12/dx12_backend.hpp"
-#else
+#elif defined(BRC_PLATFORM_OSX)
+#include "core/gfx/backend/metal/metal_backend.hpp"
 #endif
 
 namespace brc
 {
+#ifndef BEGIN_DEBUG_EVENT
+#ifdef BRC_PROFILE
+#define BEGIN_DEBUG_EVENT(backend, CMD_BUF, LABEL) backend->cmd_begin_event(CMD_BUF, LABEL)
+#define END_DEBUG_EVENT(backend, CMD_BUF)		   backend->cmd_end_event(CMD_BUF)
+#else
+#define BEGIN_DEBUG_EVENT(backend, CMD_BUF, LABEL)
+#define END_DEBUG_EVENT(backend, CMD_BUF)
+#endif
+#endif
+
 #ifdef BRC_PLATFORM_WINDOWS
 	/// <summary>Platform alias resolving to the active low-level graphics backend implementation (<see cref="dx12_backend_t"/> on Windows).</summary>
 	using gfx_backend_t = dx12_backend_t;
-#else
-
+#elif defined(BRC_PLATFORM_OSX)
+	/// <summary>Platform alias resolving to the active low-level graphics backend implementation (<see cref="metal_backend_t"/> on macOS).</summary>
+	using gfx_backend_t = metal_backend_t;
 #endif
 
 }

@@ -87,12 +87,14 @@ namespace brc
 	struct command_dispatch_t;
 	struct command_barrier_t;
 
+#ifndef BEGIN_DEBUG_EVENT
 #ifdef BRC_PROFILE
 #define BEGIN_DEBUG_EVENT(backend, CMD_BUF, LABEL) backend->cmd_begin_event(CMD_BUF, LABEL)
 #define END_DEBUG_EVENT(backend, CMD_BUF)		   backend->cmd_end_event(CMD_BUF)
 #else
 #define BEGIN_DEBUG_EVENT(backend, CMD_BUF, LABEL)
 #define END_DEBUG_EVENT(backend, CMD_BUF)
+#endif
 #endif
 
 	/// <summary>

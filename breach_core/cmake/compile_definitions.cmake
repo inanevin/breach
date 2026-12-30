@@ -8,6 +8,8 @@ if(MSVC)
     add_definitions("/MP")
     add_compile_options(/GR-)
     add_compile_definitions(_SILENCE_ALL_MS_EXT_DEPRECATION_WARNINGS)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-fno-rtti>)
 endif()
 
 

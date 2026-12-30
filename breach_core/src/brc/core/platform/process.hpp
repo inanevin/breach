@@ -153,6 +153,12 @@ namespace brc
 
 #pragma region os query
 
+		/// <summary>Returns <c>true</c> if a native debugger is currently attached to this process.</summary>
+		static bool is_debugger_present();
+
+		/// <summary>Returns the operating-system identifier of the current process.</summary>
+		static u32 get_process_id();
+
 		/// <summary>
 		/// Queries the current process's resident memory usage (working set) in bytes.
 		/// </summary>

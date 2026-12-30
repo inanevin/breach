@@ -24,6 +24,8 @@ in GAME-LINKING-EXCEPTION.md.
 
 #ifdef BRC_PLATFORM_WINDOWS
 #include "core/gfx/backend/dx12/dx12_backend_config.hpp"
+#elif defined(BRC_PLATFORM_OSX)
+#include "core/gfx/backend/metal/metal_backend_config.hpp"
 #endif
 
 namespace brc
@@ -31,5 +33,8 @@ namespace brc
 #ifdef BRC_PLATFORM_WINDOWS
 	/// <summary>[Engine Internal] Platform alias resolving to the active graphics backend initialization configuration (<see cref="dx12_backend_config_t"/> on Windows).</summary>
 	typedef dx12_backend_config_t gfx_backend_config_t;
+#elif defined(BRC_PLATFORM_OSX)
+	/// <summary>[Engine Internal] Platform alias resolving to the active graphics backend initialization configuration (<see cref="metal_backend_config_t"/> on macOS).</summary>
+	typedef metal_backend_config_t gfx_backend_config_t;
 #endif
 }

@@ -25,6 +25,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 #include "core/reflection/reflection_container_ops.hpp"
 #include "core/reflection/reflection_registry.hpp"
+#include <cfloat>
 
 namespace brc
 {

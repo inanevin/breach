@@ -1985,4 +1985,14 @@ namespace brc
 		CloseHandle(process_info.hProcess);
 		return result;
 	}
+
+	bool process_t::is_debugger_present()
+	{
+		return IsDebuggerPresent() != FALSE;
+	}
+
+	u32 process_t::get_process_id()
+	{
+		return static_cast<u32>(GetCurrentProcessId());
+	}
 }

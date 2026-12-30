@@ -65,7 +65,11 @@ target_sources(${BRC_GAME_TARGET} PRIVATE
 )
 
 if(APPLE)
-        set_target_properties(${BRC_GAME_TARGET} PROPERTIES MACOSX_BUNDLE TRUE)
+    set_target_properties(${BRC_GAME_TARGET} PROPERTIES
+        MACOSX_BUNDLE TRUE
+        BUILD_WITH_INSTALL_RPATH ON
+        INSTALL_RPATH "@executable_path;@executable_path/../Frameworks"
+    )
 endif()
 
 if(MSVC)

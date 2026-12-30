@@ -86,6 +86,14 @@ target_precompile_headers(${BRC_EDITOR_TARGET} PRIVATE
     "$<$<COMPILE_LANGUAGE:CXX>:${CMAKE_CURRENT_SOURCE_DIR}/src/brc/editor/editor_pch.hpp>"
 )
 
+if(APPLE)
+    set_target_properties(${BRC_EDITOR_TARGET} PROPERTIES
+        INSTALL_NAME_DIR "@rpath"
+        BUILD_WITH_INSTALL_RPATH ON
+        INSTALL_RPATH "@loader_path;@executable_path;@executable_path/../Frameworks"
+    )
+endif()
+
 set_target_properties(${BRC_EDITOR_TARGET} PROPERTIES FOLDER "breach")
 include(${BRC_CORE_DIR}/cmake/common_functions.cmake)
 brc_group_sources(HEADERS SOURCES)

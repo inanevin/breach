@@ -198,6 +198,17 @@ if(WIN32)
     ${CMAKE_CURRENT_SOURCE_DIR}/src/brc/core/gfx/backend/dx12/sdk/Residency/*.hpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/brc/core/gfx/backend/dx12/sdk/Residency/*.h
     )
+elseif(APPLE)
+    file(GLOB PLATFORM_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/brc/core/platform/osx/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/brc/core/platform/osx/*.mm
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/brc/core/gfx/backend/metal/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/brc/core/gfx/backend/metal/*.mm
+    )
+
+    file(GLOB PLATFORM_HEADERS
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/brc/core/gfx/backend/metal/*.hpp
+    )
 endif()
 
 set(BRC_CORE_TARGET breach_core)
@@ -222,6 +233,7 @@ target_include_directories(${BRC_CORE_TARGET} PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/brc
 )
 target_include_directories(${BRC_CORE_TARGET} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/deps/phmap/include)
+target_include_directories(${BRC_CORE_TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/deps/fidelityfx-1.1.4/include)
 
 if(WIN32)
     include(${CMAKE_CURRENT_SOURCE_DIR}/deps/dxc/link.cmake)
@@ -230,7 +242,6 @@ if(WIN32)
     link_pix(${BRC_CORE_TARGET})
 
     target_link_libraries(${BRC_CORE_TARGET}
-        PUBLIC Jolt
         PUBLIC d3d12.lib
         PUBLIC dxgi.lib
         PUBLIC dxguid.lib
@@ -238,9 +249,29 @@ if(WIN32)
         PUBLIC Shcore.lib
         PUBLIC Winmm.lib
     )
+elseif(APPLE)
+    target_compile_definitions(${BRC_CORE_TARGET} PRIVATE MA_NO_RUNTIME_LINKING)
+    target_link_libraries(${BRC_CORE_TARGET}
+        PRIVATE
+        "-framework Cocoa"
+        "-framework Metal"
+        "-framework QuartzCore"
+        "-framework CoreFoundation"
+        "-framework CoreGraphics"
+        "-framework CoreServices"
+        "-framework Carbon"
+        "-framework CoreAudio"
+        "-framework AudioToolbox"
+        "-framework UniformTypeIdentifiers"
+    )
+    set_target_properties(${BRC_CORE_TARGET} PROPERTIES
+        INSTALL_NAME_DIR "@rpath"
+        BUILD_WITH_INSTALL_RPATH ON
+        INSTALL_RPATH "@loader_path;@executable_path;@executable_path/../Frameworks"
+    )
 endif()
 
-target_link_libraries(${BRC_CORE_TARGET} PUBLIC lz4 freetype)
+target_link_libraries(${BRC_CORE_TARGET} PUBLIC Jolt lz4 freetype)
 target_link_libraries(${BRC_CORE_TARGET} PUBLIC Tracy::TracyClient)
 target_link_libraries(${BRC_CORE_TARGET} PRIVATE brc_compressonator)
 target_link_libraries(${BRC_CORE_TARGET} PRIVATE meshoptimizer)

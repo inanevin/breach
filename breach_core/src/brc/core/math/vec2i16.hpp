@@ -37,12 +37,12 @@ namespace brc
 
 		vec2i16_t operator-(const vec2i16_t& other) const
 		{
-			return {x - other.x, y - other.y};
+			return {static_cast<i16>(x - other.x), static_cast<i16>(y - other.y)};
 		}
 
 		vec2i16_t operator+(const vec2i16_t& other) const
 		{
-			return {x + other.x, y + other.y};
+			return {static_cast<i16>(x + other.x), static_cast<i16>(y + other.y)};
 		}
 
 		bool operator==(const vec2i16_t& other) const
