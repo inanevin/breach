@@ -29,12 +29,15 @@ in GAME-LINKING-EXCEPTION.md.
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
+#import <QuartzCore/CATransaction.h>
 #include <metal_irconverter_runtime/metal_irconverter_runtime.h>
 
+#include "core/common/perf_metric.hpp"
 #include "core/data/vector.hpp"
 #include "core/gfx/common/descriptor_handle.hpp"
 #include "core/gfx/common/descriptions.hpp"
 #include "core/gfx/common/gfx_constants.hpp"
+#include "core/gfx/util/gfx_util.hpp"
 #include "core/memory/dynamic_gen_pool.hpp"
 
 namespace brc
@@ -101,6 +104,64 @@ namespace brc
 		u32						_current_index	  = 0;
 	};
 
+	/// <summary>[Engine Internal] Metal GPU buffer pool entry.</summary>
+	struct metal_resource_t
+	{
+		id<MTLBuffer> ptr						 = nil;
+		gfx_handle_t  descriptor_index			 = {};
+		gfx_handle_t  descriptor_index_secondary = {};
+		u32			  size						 = 0;
+		bool		  is_vram					 = false;
+	};
+
+	/// <summary>[Engine Internal] Single texture view entry (SRV, UAV, RTV, or DSV) owned by <see cref="metal_texture_t"/>.</summary>
+	struct metal_texture_view_t
+	{
+		id<MTLTexture> view_texture	  = nil;
+		gfx_handle_t   handle		  = {};
+		u8			   type			  = 0;
+		u8			   base_arr_level = 0;
+		u8			   level_count	  = 1;
+		u8			   base_mip_level = 0;
+		u8			   mip_count	  = 1;
+		u8			   read_only	  = 0;
+	};
+
+	/// <summary>[Engine Internal] Metal GPU texture pool entry and its attached views.</summary>
+	struct metal_texture_t
+	{
+		id<MTLTexture>		 ptr					  = nil;
+		metal_texture_view_t views[TEXTURE_MAX_VIEWS] = {};
+		MTLPixelFormat		 metal_format			  = MTLPixelFormatInvalid;
+		u64					 allocated_size			  = 0;
+		u32					 state					  = 0;
+		format_e			 brc_format				  = format_e::undefined;
+		u8					 view_count				  = 0;
+		u8					 mip_levels				  = 1;
+		u8					 array_length			  = 1;
+		bool				 is_depth				  = false;
+	};
+
+	/// <summary>[Engine Internal] Metal bindless sampler pool entry.</summary>
+	struct metal_sampler_t
+	{
+		id<MTLSamplerState> ptr				 = nil;
+		gfx_handle_t		descriptor_index = {};
+	};
+
+	/// <summary>[Engine Internal] Metal presentation swapchain backed by a <c>CAMetalLayer</c>.</summary>
+	struct metal_swapchain_t
+	{
+		CAMetalLayer*		layer			 = nil;
+		id<CAMetalDrawable> current_drawable = nil;
+		id<MTLSharedEvent>	latency_event	 = nil;
+		MTLPixelFormat		metal_format	 = MTLPixelFormatBGRA8Unorm_sRGB;
+		u64					submitted_frame	 = 0;
+		u64					size			 = 0;
+		u8					image_index		 = 0;
+		u8					vsync			 = 1;
+	};
+
 	/// <summary>[Engine Internal] Metal command queue pool entry.</summary>
 	struct metal_queue_t
 	{
@@ -125,6 +186,42 @@ namespace brc
 		bool finalized			  = false;
 	};
 
+	/// <summary>[Engine Internal] Identifies which Metal command encoder is currently open on a <see cref="metal_command_buffer_t"/>.</summary>
+	enum class metal_encoder_kind_e : u8
+	{
+		none,
+		render,
+		compute,
+		blit,
+	};
+
+	/// <summary>[Engine Internal] Metal command buffer pool entry managing lazy encoder switching, intra-buffer fence sync, debug groups, and GPU timings.</summary>
+	struct metal_command_buffer_t
+	{
+		static constexpr u8 MAX_DEBUG_GROUP_DEPTH = 32;
+
+		id<MTLCommandBuffer>		 cmd_buf		   = nil;
+		id<MTLCommandBuffer>		 submitted_cmd_buf = nil;
+		id<MTLRenderCommandEncoder>	 render_enc		   = nil;
+		id<MTLComputeCommandEncoder> compute_enc	   = nil;
+		id<MTLBlitCommandEncoder>	 blit_enc		   = nil;
+		id<MTLFence>				 sync_fence		   = nil;
+
+		gfx_handle_t		 bound_layout								= {};
+		gfx_handle_t		 bound_pipeline								= {};
+		u32					 root_constants[constant_max]				= {};
+		u8					 debug_group_targets[MAX_DEBUG_GROUP_DEPTH] = {};
+		char				 debug_name[32]								= {};
+		command_type_e		 type										= command_type_e::graphics;
+		metal_encoder_kind_e active_encoder								= metal_encoder_kind_e::none;
+		gpu_timing_queue_e	 gpu_timing_queue							= gpu_timing_queue_e::graphics;
+		u8					 debug_group_depth							= 0;
+		bool				 record_timings								= false;
+		bool				 timings_collected							= true;
+		bool				 fence_signaled								= false;
+		bool				 render_pass_skipped						= false;
+	};
+
 	/// <summary>[Engine Internal] PIMPL state owned by <see cref="metal_backend_t"/> holding Objective-C/Metal objects and resource pools.</summary>
 	struct metal_backend_state_t
 	{
@@ -135,10 +232,15 @@ namespace brc
 		metal_descriptor_heap_t heap_gpu_buffer	 = {};
 		metal_descriptor_heap_t heap_gpu_sampler = {};
 
-		dynamic_gen_pool_t<metal_queue_t, gfx_id_t, gfx_handle_tag>		  queues	   = {};
-		dynamic_gen_pool_t<metal_semaphore_t, gfx_id_t, gfx_handle_tag>	  semaphores   = {};
-		dynamic_gen_pool_t<descriptor_handle_t, gfx_id_t, gfx_handle_tag> descriptors  = {};
-		dynamic_gen_pool_t<metal_bind_layout_t, gfx_id_t, gfx_handle_tag> bind_layouts = {};
+		dynamic_gen_pool_t<metal_resource_t, gfx_id_t, gfx_handle_tag>		 resources		 = {};
+		dynamic_gen_pool_t<metal_texture_t, gfx_id_t, gfx_handle_tag>		 textures		 = {};
+		dynamic_gen_pool_t<metal_sampler_t, gfx_id_t, gfx_handle_tag>		 samplers		 = {};
+		dynamic_gen_pool_t<metal_swapchain_t, gfx_id_t, gfx_handle_tag>		 swapchains		 = {};
+		dynamic_gen_pool_t<metal_queue_t, gfx_id_t, gfx_handle_tag>			 queues			 = {};
+		dynamic_gen_pool_t<metal_semaphore_t, gfx_id_t, gfx_handle_tag>		 semaphores		 = {};
+		dynamic_gen_pool_t<metal_command_buffer_t, gfx_id_t, gfx_handle_tag> command_buffers = {};
+		dynamic_gen_pool_t<descriptor_handle_t, gfx_id_t, gfx_handle_tag>	 descriptors	 = {};
+		dynamic_gen_pool_t<metal_bind_layout_t, gfx_id_t, gfx_handle_tag>	 bind_layouts	 = {};
 
 		/// <summary>[Engine Internal] Marks <paramref name="allocation"/> for inclusion in the persistent residency set.</summary>
 		void add_residency_allocation(id<MTLAllocation> allocation);

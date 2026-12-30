@@ -45,7 +45,7 @@ namespace brc
 #else
 		static constexpr u32 WIRE_MAGIC = make_resource_wire_magic('S', 'H', 'D', 'R');
 #endif
-		static constexpr u32 WIRE_VERSION = 6;
+		static constexpr u32 WIRE_VERSION = 7;
 
 		/// <summary>[Engine Internal] Loads cooked shader bytecode variants and queues GPU pipeline state creation.</summary>
 		static bool load(resource_entry_t& entry, resource_context_t& ctx, resource_file_system_t& rfs, size_t payload_offset);

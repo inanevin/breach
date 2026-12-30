@@ -102,6 +102,7 @@ namespace brc
 		shader_variant_flags_canvas_3d					  = 1u << 15,
 		shader_variant_flags_gi							  = 1u << 16,
 		shader_variant_flags_wireframe					  = 1u << 17,
+		shader_variant_flags_swapchain					  = 1u << 18,
 	};
 
 	BRC_DEFINE_TYPE_ID(shader_type_e);

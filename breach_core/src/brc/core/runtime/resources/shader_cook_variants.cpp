@@ -712,8 +712,10 @@ namespace brc
 		desc.depth_stencil_desc.attachment_format = format_e::undefined;
 		desc.depth_stencil_desc.flags			  = 0;
 		add_attachment(desc, format_e::r8g8b8a8_srgb, blend_attachments_t::get_none());
-
 		out_psos.push_back({.desc = desc, .variant_flags = 0, .compile_variant_index = 0});
+
+		desc.attachments[0].format = format_e::b8g8r8a8_srgb;
+		out_psos.push_back({.desc = desc, .variant_flags = shader_variant_flags_swapchain, .compile_variant_index = 0});
 		return true;
 	}
 

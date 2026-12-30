@@ -69,7 +69,7 @@ namespace brc
 		if (blit_shader == nullptr)
 			return false;
 
-		_blit_shader = render_resources.get_shader_hw(blit_shader->find_pso(0));
+		_blit_shader = render_resources.get_shader_hw(blit_shader->find_pso(shader_variant_flags_swapchain));
 
 		if (_blit_shader.is_null())
 			return false;
@@ -129,7 +129,7 @@ namespace brc
 			.window	   = window.window_handle,
 			.os_handle = window.platform_handle,
 			.scaling   = window.monitor_info.dpi_scale == 0.0f ? 1.0f : window.monitor_info.dpi_scale,
-			.format	   = format_e::r8g8b8a8_srgb,
+			.format	   = format_e::b8g8r8a8_srgb,
 			.pos	   = vec2u16_t::zero,
 			.size	   = _size,
 			.flags	   = flags,
