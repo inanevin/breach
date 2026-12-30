@@ -26,7 +26,7 @@ in GAME-LINKING-EXCEPTION.md.
 namespace brc
 {
 
-#define BREACH_DIR "Breach/"
+#define BREACH_DIR	  "Breach/"
 #define SETTINGS_FILE "editor.brc"
 
 	string_t editor_directories_t::s_user_directory		   = "";

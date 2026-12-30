@@ -663,13 +663,13 @@ namespace brc
 			return;
 
 		const string_t assets_path = resources_dir + "assets/";
-		const string_t sdk_path = assets_path + "breach_sdk/";
+		const string_t sdk_path	   = assets_path + "breach_sdk/";
 
 		if (!file_system_t::is_directory(sdk_path.c_str()))
 			return;
 
 		const string_t project_dir = file_system_t::get_directory_of_file(_runtime.path.c_str());
-		const string_t build_path = file_system_t::get_absolute_path(_runtime.plugin_intermediate_path.c_str());
+		const string_t build_path  = file_system_t::get_absolute_path(_runtime.plugin_intermediate_path.c_str());
 		sync_agent_workspace(project_dir, _runtime.intermediate_path, assets_path, sdk_path, sdk_path + "tools/cmake/bin/cmake.exe", build_path);
 	}
 
@@ -706,18 +706,18 @@ namespace brc
 			return false;
 		}
 
-		string_t generator = {};
-		string_t architecture = {};
-		string_t toolset = {};
-		string_t windows_sdk = {};
+		string_t generator		  = {};
+		string_t architecture	  = {};
+		string_t toolset		  = {};
+		string_t windows_sdk	  = {};
 		string_t compiler_version = {};
 
 		try
 		{
-			const nlohmann::json& build_info = settings.at("build_info");
-			const i32 format = settings.at("sdk_format").get<i32>();
-			const string_t configuration = settings.at("configuration").get<string_t>();
-			const string_t build_id = build_info.at("build_id").get<string_t>();
+			const nlohmann::json& build_info	= settings.at("build_info");
+			const i32			  format		= settings.at("sdk_format").get<i32>();
+			const string_t		  configuration = settings.at("configuration").get<string_t>();
+			const string_t		  build_id		= build_info.at("build_id").get<string_t>();
 
 			if (format != 1 || configuration != BRC_CONFIGURATION || build_id != BRC_BUILD)
 			{
@@ -832,9 +832,8 @@ namespace brc
 
 		if (!result.started || result.exit_code != 0)
 		{
-			diagnostics = "CMake could not generate the game project. Check the generation log below. If build tools are missing, use Visual Studio Installer to add Desktop development with C++ for " + generator +
-						  " (" + architecture + ", " + toolset + ", MSVC " + compiler_version + " or newer) and Windows SDK " + windows_sdk +
-						  ". Then choose Recompile C++ Project.\n\n" + log_path;
+			diagnostics = "CMake could not generate the game project. Check the generation log below. If build tools are missing, use Visual Studio Installer to add Desktop development with C++ for " + generator + " (" + architecture + ", " + toolset +
+						  ", MSVC " + compiler_version + " or newer) and Windows SDK " + windows_sdk + ". Then choose Recompile C++ Project.\n\n" + log_path;
 
 			BRC_ERR("{0} (exit {1})\n{2}", diagnostics, result.exit_code, result.output);
 			return false;

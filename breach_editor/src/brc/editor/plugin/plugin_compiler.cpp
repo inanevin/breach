@@ -168,9 +168,9 @@ namespace brc
 		if (resources_dir.empty())
 			return result;
 
-		const string_t target = file_system_t::get_filename_from_path(output_game_dll);
-		const string_t cmake  = resources_dir + "assets/breach_sdk/tools/cmake/bin/cmake.exe";
-		string_t command = "\"" + cmake + "\" --build \"" + build_directory + "\" --config " + configuration + " --target \"" + target + "\"";
+		const string_t target  = file_system_t::get_filename_from_path(output_game_dll);
+		const string_t cmake   = resources_dir + "assets/breach_sdk/tools/cmake/bin/cmake.exe";
+		string_t	   command = "\"" + cmake + "\" --build \"" + build_directory + "\" --config " + configuration + " --target \"" + target + "\"";
 
 		if (clean)
 			command += " --clean-first";

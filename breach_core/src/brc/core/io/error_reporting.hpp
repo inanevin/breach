@@ -120,14 +120,14 @@ namespace brc
 		bool			  write_crash_details(void* context) noexcept;
 #endif
 		bool write_line(const char* level, const char* message) noexcept;
-		void		close_file();
+		void close_file();
 
 	private:
 		char	 _gpu_info[576] = "Unavailable (no adapter selected)";
-		mutex_t	 _mutex		= {};
-		string_t _filename	= {};
-		string_t _log_path	= {};
-		void*	 _file		= nullptr;
-		bool	 _io_failed = false;
+		mutex_t	 _mutex			= {};
+		string_t _filename		= {};
+		string_t _log_path		= {};
+		void*	 _file			= nullptr;
+		bool	 _io_failed		= false;
 	};
 }

@@ -295,7 +295,18 @@ namespace brc
 		gmtime_r(&tv.tv_sec, &utc);
 
 		char	  prefix[128] = {};
-		const int prefix_size = std::snprintf(prefix, sizeof(prefix), "%04d-%02d-%02d %02d:%02d:%02d.%03d UTC [%llu] [%s] ", utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday, utc.tm_hour, utc.tm_min, utc.tm_sec, static_cast<int>(tv.tv_usec / 1000), static_cast<unsigned long long>(get_current_thread_id()), level);
+		const int prefix_size = std::snprintf(prefix,
+											  sizeof(prefix),
+											  "%04d-%02d-%02d %02d:%02d:%02d.%03d UTC [%llu] [%s] ",
+											  utc.tm_year + 1900,
+											  utc.tm_mon + 1,
+											  utc.tm_mday,
+											  utc.tm_hour,
+											  utc.tm_min,
+											  utc.tm_sec,
+											  static_cast<int>(tv.tv_usec / 1000),
+											  static_cast<unsigned long long>(get_current_thread_id()),
+											  level);
 
 		if (prefix_size <= 0)
 			return false;
@@ -369,7 +380,8 @@ namespace brc
 			}
 
 			if (sym != nullptr)
-				std::snprintf(text, sizeof(text), "#%02d 0x%016llX %s+0x%llX!%s+0x%llX", index, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(frames[index])), mod, static_cast<unsigned long long>(mod_off), sym, static_cast<unsigned long long>(sym_off));
+				std::snprintf(
+					text, sizeof(text), "#%02d 0x%016llX %s+0x%llX!%s+0x%llX", index, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(frames[index])), mod, static_cast<unsigned long long>(mod_off), sym, static_cast<unsigned long long>(sym_off));
 			else
 				std::snprintf(text, sizeof(text), "#%02d 0x%016llX %s+0x%llX", index, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(frames[index])), mod, static_cast<unsigned long long>(mod_off));
 
@@ -420,7 +432,7 @@ namespace brc
 					if ([alert runModal] == NSAlertFirstButtonReturn && path[0] != '\0')
 					{
 						NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
-						[[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[url]];
+						[[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[ url ]];
 					}
 				}
 			}

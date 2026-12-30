@@ -251,9 +251,9 @@ in GAME-LINKING-EXCEPTION.md.
 #define BRC_KEY_MINUS		  0x1B // '-'
 #define BRC_KEY_TILDE		  0x32 // '`'
 #define BRC_KEY_ANGLE_BRACKET 0x0A // kVK_ISO_Section
-#define BRC_KEY_COMMA		  0x2B	// ','
-#define BRC_KEY_PERIOD		  0x2F	// '.'
-#define BRC_KEY_SLASH		  0x2C	// '/'
+#define BRC_KEY_COMMA		  0x2B // ','
+#define BRC_KEY_PERIOD		  0x2F // '.'
+#define BRC_KEY_SLASH		  0x2C // '/'
 #define BRC_KEY_CAPSLOCK	  0x39
 
 #define BRC_KEY_F1	0x7A

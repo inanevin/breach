@@ -50,16 +50,12 @@ namespace brc::parallel_util
 		}
 
 #ifdef BRC_PLATFORM_OSX
-		dispatch_apply_f(
-			count,
-			dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
-			const_cast<F*>(&fn),
-			[](void* context, size_t index) { (*static_cast<const F*>(context))(static_cast<u32>(index)); });
+		dispatch_apply_f(count, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), const_cast<F*>(&fn), [](void* context, size_t index) { (*static_cast<const F*>(context))(static_cast<u32>(index)); });
 #else
 		for (u32 offset = 0; offset < count; offset += PARALLEL_RANGE_MAX_CHUNKS)
 		{
-			const u32 remaining								 = count - offset;
-			const u32 batch									 = remaining < PARALLEL_RANGE_MAX_CHUNKS ? remaining : PARALLEL_RANGE_MAX_CHUNKS;
+			const u32 remaining							 = count - offset;
+			const u32 batch								 = remaining < PARALLEL_RANGE_MAX_CHUNKS ? remaining : PARALLEL_RANGE_MAX_CHUNKS;
 			u32		  indices[PARALLEL_RANGE_MAX_CHUNKS] = {};
 
 			for (u32 i = 0; i < batch; ++i)

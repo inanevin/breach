@@ -60,18 +60,18 @@ namespace
 {
 	struct osx_cursor_state_t
 	{
-		bool						 cursor_hidden	  = false;
-		bool						 mouse_disassoc	  = false;
-		brc::window_cursor_state_e	 current_cursor	  = brc::window_cursor_state_e::arrow;
-		brc::window_cursor_confinement_e confinement  = brc::window_cursor_confinement_e::none;
-		brc::vec2i16_t				 lock_pos		  = brc::vec2i16_t::zero;
-		NSWindow*					 confined_window  = nil;
+		bool							 cursor_hidden	 = false;
+		bool							 mouse_disassoc	 = false;
+		brc::window_cursor_state_e		 current_cursor	 = brc::window_cursor_state_e::arrow;
+		brc::window_cursor_confinement_e confinement	 = brc::window_cursor_confinement_e::none;
+		brc::vec2i16_t					 lock_pos		 = brc::vec2i16_t::zero;
+		NSWindow*						 confined_window = nil;
 	};
 
-	osx_cursor_state_t g_cursor_state	  = {};
-	bool			   g_key_down_map[256] = {};
-	bool			   g_mouse_down_map[8] = {};
-	NSEventModifierFlags g_last_modifiers  = 0;
+	osx_cursor_state_t	 g_cursor_state		 = {};
+	bool				 g_key_down_map[256] = {};
+	bool				 g_mouse_down_map[8] = {};
+	NSEventModifierFlags g_last_modifiers	 = 0;
 
 	CGFloat get_primary_screen_height_pt()
 	{
@@ -152,8 +152,8 @@ namespace
 		info.is_primary			  = screens != nil && [screens count] > 0 && screen == screens[0];
 
 		NSNumber* screen_number = screen.deviceDescription[@"NSScreenNumber"];
-		const u32 display_id = screen_number != nil ? [screen_number unsignedIntValue] : 0u;
-		info.device_hash		  = brc::hashing_t::hash_u64(&display_id, sizeof(display_id));
+		const u32 display_id	= screen_number != nil ? [screen_number unsignedIntValue] : 0u;
+		info.device_hash		= brc::hashing_t::hash_u64(&display_id, sizeof(display_id));
 		return info;
 	}
 
@@ -322,10 +322,10 @@ namespace
 			return border_hit_e::none;
 
 		const i32 border = std::max<i32>(static_cast<i32>(runtime.resize_border_width), static_cast<i32>(std::round(6.0f * runtime.monitor_info.dpi_scale)));
-		const i32 w	  = static_cast<i32>(runtime.size.x);
-		const i32 h	  = static_cast<i32>(runtime.size.y);
-		const i32 x	  = static_cast<i32>(client_px.x);
-		const i32 y	  = static_cast<i32>(client_px.y);
+		const i32 w		 = static_cast<i32>(runtime.size.x);
+		const i32 h		 = static_cast<i32>(runtime.size.y);
+		const i32 x		 = static_cast<i32>(client_px.x);
+		const i32 y		 = static_cast<i32>(client_px.y);
 
 		const bool on_left	 = x >= 0 && x < border;
 		const bool on_right	 = x >= w - border && x <= w;
@@ -413,12 +413,12 @@ namespace
 	}
 }
 
-@interface BrcWindow : NSWindow
-@property (nonatomic, assign) brc::window_runtime_t* brcRuntime;
-@property (nonatomic, strong) BrcWindowDelegate*	 brcDelegate;
-@property (nonatomic, assign) BOOL					 brcIsAlpha;
-@property (nonatomic, assign) BOOL					 brcMaximized;
-@property (nonatomic, assign) NSRect				 brcRestoreFrame;
+@interface											BrcWindow : NSWindow
+@property(nonatomic, assign) brc::window_runtime_t* brcRuntime;
+@property(nonatomic, strong) BrcWindowDelegate*		brcDelegate;
+@property(nonatomic, assign) BOOL					brcIsAlpha;
+@property(nonatomic, assign) BOOL					brcMaximized;
+@property(nonatomic, assign) NSRect					brcRestoreFrame;
 @end
 
 @implementation BrcWindow
@@ -447,8 +447,8 @@ namespace
 	double		 _scrollAccumX;
 	double		 _scrollAccumY;
 }
-@property (nonatomic, assign) brc::window_runtime_t* brcRuntime;
-@property (nonatomic, weak) BrcWindow*				 brcWindow;
+@property(nonatomic, assign) brc::window_runtime_t* brcRuntime;
+@property(nonatomic, weak) BrcWindow*				brcWindow;
 @end
 
 @implementation BrcMetalView
@@ -500,9 +500,9 @@ namespace
 	if (runtime == nullptr)
 		return;
 
-	const NSPoint local_pt	 = [self convertPoint:[event locationInWindow] fromView:nil];
-	const CGFloat win_scale	 = get_window_scale(self.brcWindow);
-	runtime->mouse_position	 = {static_cast<i16>(std::round(local_pt.x * win_scale)), static_cast<i16>(std::round(local_pt.y * win_scale))};
+	const NSPoint local_pt		= [self convertPoint:[event locationInWindow] fromView:nil];
+	const CGFloat win_scale		= get_window_scale(self.brcWindow);
+	runtime->mouse_position		= {static_cast<i16>(std::round(local_pt.x * win_scale)), static_cast<i16>(std::round(local_pt.y * win_scale))};
 	runtime->mouse_position_abs = screen_pt_to_top_left_px([NSEvent mouseLocation]);
 }
 
@@ -745,8 +745,8 @@ namespace
 	if (runtime == nullptr)
 		return;
 
-	const u16 code	  = static_cast<u16>([event keyCode]);
-	const bool	   repeat = [event isARepeat] != NO;
+	const u16  code	  = static_cast<u16>([event keyCode]);
+	const bool repeat = [event isARepeat] != NO;
 
 	if (code < 256)
 		g_key_down_map[code] = true;
@@ -784,7 +784,7 @@ namespace
 	if (runtime == nullptr)
 		return;
 
-	const u16			   code	 = static_cast<u16>([event keyCode]);
+	const u16				   code	 = static_cast<u16>([event keyCode]);
 	const NSEventModifierFlags flags = [event modifierFlags];
 	bool					   down	 = false;
 
@@ -828,8 +828,8 @@ namespace
 
 @end
 
-@interface BrcWindowDelegate : NSObject <NSWindowDelegate>
-@property (nonatomic, assign) brc::window_runtime_t* brcRuntime;
+@interface											BrcWindowDelegate : NSObject <NSWindowDelegate>
+@property(nonatomic, assign) brc::window_runtime_t* brcRuntime;
 @end
 
 @implementation BrcWindowDelegate
@@ -841,9 +841,9 @@ namespace
 	if (runtime == nullptr || window == nil)
 		return;
 
-	const CGFloat		scale	  = get_window_scale(window);
-	const NSRect		frame	  = [window frame];
-	const NSRect		content	  = [[window contentView] bounds];
+	const CGFloat		 scale	  = get_window_scale(window);
+	const NSRect		 frame	  = [window frame];
+	const NSRect		 content  = [[window contentView] bounds];
 	const brc::vec2u16_t new_size = {static_cast<u16>(std::round(content.size.width * scale)), static_cast<u16>(std::round(content.size.height * scale))};
 	const brc::vec2u16_t true_sz  = {static_cast<u16>(std::round(frame.size.width * scale)), static_cast<u16>(std::round(frame.size.height * scale))};
 	const brc::vec2i16_t new_pos  = screen_pt_to_top_left_px(NSMakePoint(frame.origin.x, frame.origin.y + frame.size.height));
@@ -1155,15 +1155,15 @@ namespace brc
 		const string_t safe_msg	  = msg != nullptr ? msg : "";
 
 		void (^show_alert)(void) = ^{
-			@autoreleasepool
-			{
-				NSAlert* alert = [[NSAlert alloc] init];
-				[alert setAlertStyle:NSAlertStyleInformational];
-				[alert setMessageText:[NSString stringWithUTF8String:safe_title.c_str()]];
-				[alert setInformativeText:[NSString stringWithUTF8String:safe_msg.c_str()]];
-				[alert addButtonWithTitle:@"OK"];
-				[alert runModal];
-			}
+		  @autoreleasepool
+		  {
+			  NSAlert* alert = [[NSAlert alloc] init];
+			  [alert setAlertStyle:NSAlertStyleInformational];
+			  [alert setMessageText:[NSString stringWithUTF8String:safe_title.c_str()]];
+			  [alert setInformativeText:[NSString stringWithUTF8String:safe_msg.c_str()]];
+			  [alert addButtonWithTitle:@"OK"];
+			  [alert runModal];
+		  }
 		};
 
 		if ([NSThread isMainThread])
@@ -1415,9 +1415,9 @@ namespace brc
 
 	bool process_t::is_debugger_present()
 	{
-		int				   mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()};
-		struct kinfo_proc  info	  = {};
-		size_t			   size	  = sizeof(info);
+		int				  mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()};
+		struct kinfo_proc info	 = {};
+		size_t			  size	 = sizeof(info);
 
 		if (sysctl(mib, 4, &info, &size, nullptr, 0) != 0)
 			return false;
@@ -1490,9 +1490,9 @@ namespace brc
 			return 0;
 		}
 
-		const UCKeyboardLayout* layout		  = reinterpret_cast<const UCKeyboardLayout*>(CFDataGetBytePtr(layout_data));
-		const NSEventModifierFlags ns_mods	  = [NSEvent modifierFlags];
-		UInt32					carbon_mods	  = 0;
+		const UCKeyboardLayout*	   layout	   = reinterpret_cast<const UCKeyboardLayout*>(CFDataGetBytePtr(layout_data));
+		const NSEventModifierFlags ns_mods	   = [NSEvent modifierFlags];
+		UInt32					   carbon_mods = 0;
 
 		if ((ns_mods & NSEventModifierFlagShift) != 0)
 			carbon_mods |= shiftKey;
@@ -1518,14 +1518,15 @@ namespace brc
 
 	u16 process_t::get_character_mask_from_key(u32 keycode, char ch)
 	{
-		u16				   mask = 0;
-		const unsigned char uc	= static_cast<unsigned char>(ch);
+		u16					mask = 0;
+		const unsigned char uc	 = static_cast<unsigned char>(ch);
 
 		if (ch == ' ')
 			mask |= static_cast<u16>(character_mask_e::whitespace);
 		else if (std::isalnum(uc) != 0)
 		{
-			const bool is_kp_digit = keycode == BRC_KEY_KP_0 || keycode == BRC_KEY_KP_1 || keycode == BRC_KEY_KP_2 || keycode == BRC_KEY_KP_3 || keycode == BRC_KEY_KP_4 || keycode == BRC_KEY_KP_5 || keycode == BRC_KEY_KP_6 || keycode == BRC_KEY_KP_7 || keycode == BRC_KEY_KP_8 || keycode == BRC_KEY_KP_9;
+			const bool is_kp_digit = keycode == BRC_KEY_KP_0 || keycode == BRC_KEY_KP_1 || keycode == BRC_KEY_KP_2 || keycode == BRC_KEY_KP_3 || keycode == BRC_KEY_KP_4 || keycode == BRC_KEY_KP_5 || keycode == BRC_KEY_KP_6 || keycode == BRC_KEY_KP_7 ||
+									 keycode == BRC_KEY_KP_8 || keycode == BRC_KEY_KP_9;
 
 			if (std::isdigit(uc) != 0 || is_kp_digit)
 				mask |= static_cast<u16>(character_mask_e::number);
