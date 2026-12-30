@@ -107,10 +107,17 @@ namespace brc
 		};
 
 		void server_thread_main();
+#ifdef BRC_PLATFORM_WINDOWS
 		bool handle_pipe_client(void* pipe_handle);
 		bool read_frame(void* pipe_handle, string_t& out_payload);
 		bool write_frame(void* pipe_handle, const string_t& payload);
 		bool wait_overlapped(void* pipe_handle, void* overlapped_ptr, u32& out_bytes);
+#elif defined(BRC_PLATFORM_OSX)
+		bool handle_pipe_client(int client_fd);
+		bool read_frame(int client_fd, string_t& out_payload);
+		bool write_frame(int client_fd, const string_t& payload);
+		bool wait_fd_ready(int fd, short events);
+#endif
 		bool write_discovery_file();
 		void remove_discovery_file();
 		void dispatch_request(const string_t& request_json);
@@ -126,13 +133,18 @@ namespace brc
 		string_t				_discovery_path		 = {};
 		string_t				_token				 = {};
 		vector_t<sid_t>			_import_before_guids = {};
-		void*					_stop_event			 = nullptr;
-		atomic_t<u64>			_request_count		 = 0;
-		atomic_t<i64>			_last_request_us	 = 0;
-		i64						_async_deadline_us	 = 0;
-		atomic_t<bool>			_running			 = false;
-		atomic_t<bool>			_stopping			 = false;
-		async_operation_e		_async_operation	 = async_operation_e::none;
-		bool					_async_seen_busy	 = false;
+#ifdef BRC_PLATFORM_WINDOWS
+		void* _stop_event = nullptr;
+#elif defined(BRC_PLATFORM_OSX)
+		int _listen_fd	  = -1;
+		int _wake_pipe[2] = {-1, -1};
+#endif
+		atomic_t<u64>	  _request_count	 = 0;
+		atomic_t<i64>	  _last_request_us	 = 0;
+		i64				  _async_deadline_us = 0;
+		atomic_t<bool>	  _running			 = false;
+		atomic_t<bool>	  _stopping			 = false;
+		async_operation_e _async_operation	 = async_operation_e::none;
+		bool			  _async_seen_busy	 = false;
 	};
 }

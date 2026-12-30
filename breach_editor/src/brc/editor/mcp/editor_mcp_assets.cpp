@@ -1611,8 +1611,12 @@ namespace brc
 		result["success"]			= ok;
 		result["output_dir"]		= rt.cook_path;
 		result["package_meta_path"] = cooker.get_last_target_path();
-		result["executable_path"]	= rt.cook_path + rt.name + ".exe";
-		result["failure_reason"]	= failure;
+#ifdef BRC_PLATFORM_OSX
+		result["executable_path"] = rt.cook_path + rt.name + ".app";
+#else
+		result["executable_path"] = rt.cook_path + rt.name + ".exe";
+#endif
+		result["failure_reason"] = failure;
 		return result;
 	}
 }

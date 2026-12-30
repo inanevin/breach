@@ -19,12 +19,23 @@ holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 
 #include <fcntl.h>
 #include <io.h>
+#else
+#include <cerrno>
+#include <chrono>
+#include <cstring>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <thread>
+#include <unistd.h>
+#endif
 
 #include <json.hpp>
 
@@ -99,6 +110,7 @@ namespace
 		if (pid == 0)
 			return process_probe_e::dead;
 
+#ifdef _WIN32
 		HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
 
 		if (proc == nullptr)
@@ -108,6 +120,12 @@ namespace
 		const BOOL queried	 = GetExitCodeProcess(proc, &exit_code);
 		CloseHandle(proc);
 		return queried != FALSE && exit_code == STILL_ACTIVE ? process_probe_e::alive : process_probe_e::dead;
+#else
+		if (::kill(static_cast<pid_t>(pid), 0) == 0)
+			return process_probe_e::alive;
+
+		return errno == EPERM ? process_probe_e::access_denied : process_probe_e::dead;
+#endif
 	}
 
 	std::string find_project_file(const std::filesystem::path& project_dir)
@@ -242,6 +260,7 @@ namespace
 		return info;
 	}
 
+#ifdef _WIN32
 	bool read_exact_pipe(HANDLE pipe, void* dest, uint32_t total_bytes)
 	{
 		uint8_t* dst	   = static_cast<uint8_t*>(dest);
@@ -282,11 +301,12 @@ namespace
 		return true;
 	}
 
-	bool call_editor_pipe(const editor_discovery_t& discovery, const std::string& method, const nlohmann::json& params, nlohmann::json& out_envelope, std::string& out_transport_error, DWORD& out_win32_error)
+	bool call_editor_pipe(const editor_discovery_t& discovery, const std::string& method, const nlohmann::json& params, nlohmann::json& out_envelope, std::string& out_transport_error, int32_t& out_os_error, bool& out_endpoint_missing)
 	{
-		out_win32_error = 0;
-		HANDLE pipe		= INVALID_HANDLE_VALUE;
-		DWORD  last_err = 0;
+		out_os_error		 = 0;
+		out_endpoint_missing = false;
+		HANDLE pipe			 = INVALID_HANDLE_VALUE;
+		DWORD  last_err		 = 0;
 
 		for (int attempt = 0; attempt < 3; ++attempt)
 		{
@@ -305,7 +325,8 @@ namespace
 
 		if (pipe == INVALID_HANDLE_VALUE)
 		{
-			out_win32_error = last_err;
+			out_os_error		 = static_cast<int32_t>(last_err);
+			out_endpoint_missing = last_err == ERROR_FILE_NOT_FOUND;
 
 			if (last_err == ERROR_ACCESS_DENIED)
 			{
@@ -342,9 +363,9 @@ namespace
 
 		if (!wrote)
 		{
-			out_win32_error = GetLastError();
+			out_os_error = static_cast<int32_t>(GetLastError());
 			CloseHandle(pipe);
-			out_transport_error = "failed writing request to Breach Editor pipe (Windows error " + std::to_string(out_win32_error) + ")";
+			out_transport_error = "failed writing request to Breach Editor pipe (Windows error " + std::to_string(out_os_error) + ")";
 			return false;
 		}
 
@@ -352,9 +373,9 @@ namespace
 
 		if (!read_exact_pipe(pipe, &resp_len, sizeof(uint32_t)) || resp_len == 0 || resp_len > BRC_MCP_MAX_FRAME_BYTES)
 		{
-			out_win32_error = GetLastError();
+			out_os_error = static_cast<int32_t>(GetLastError());
 			CloseHandle(pipe);
-			out_transport_error = "failed reading response header from Breach Editor pipe (Windows error " + std::to_string(out_win32_error) + ")";
+			out_transport_error = "failed reading response header from Breach Editor pipe (Windows error " + std::to_string(out_os_error) + ")";
 			return false;
 		}
 
@@ -362,9 +383,9 @@ namespace
 
 		if (!read_exact_pipe(pipe, resp_payload.data(), resp_len))
 		{
-			out_win32_error = GetLastError();
+			out_os_error = static_cast<int32_t>(GetLastError());
 			CloseHandle(pipe);
-			out_transport_error = "failed reading response body from Breach Editor pipe (Windows error " + std::to_string(out_win32_error) + ")";
+			out_transport_error = "failed reading response body from Breach Editor pipe (Windows error " + std::to_string(out_os_error) + ")";
 			return false;
 		}
 
@@ -381,6 +402,188 @@ namespace
 		out_envelope = parsed;
 		return true;
 	}
+#else
+	bool read_exact_fd(int fd, void* dest, uint32_t total_bytes)
+	{
+		uint8_t* dst	   = static_cast<uint8_t*>(dest);
+		uint32_t remaining = total_bytes;
+
+		while (remaining > 0)
+		{
+			const ssize_t n = ::recv(fd, dst, remaining, 0);
+
+			if (n > 0)
+			{
+				dst += static_cast<size_t>(n);
+				remaining -= static_cast<uint32_t>(n);
+				continue;
+			}
+
+			if (n < 0 && errno == EINTR)
+				continue;
+
+			return false;
+		}
+
+		return true;
+	}
+
+	bool write_exact_fd(int fd, const void* src_ptr, uint32_t total_bytes)
+	{
+		const uint8_t* src		 = static_cast<const uint8_t*>(src_ptr);
+		uint32_t	   remaining = total_bytes;
+
+		while (remaining > 0)
+		{
+			const ssize_t n = ::send(fd, src, remaining, 0);
+
+			if (n > 0)
+			{
+				src += static_cast<size_t>(n);
+				remaining -= static_cast<uint32_t>(n);
+				continue;
+			}
+
+			if (n < 0 && errno == EINTR)
+				continue;
+
+			return false;
+		}
+
+		return true;
+	}
+
+	bool call_editor_pipe(const editor_discovery_t& discovery, const std::string& method, const nlohmann::json& params, nlohmann::json& out_envelope, std::string& out_transport_error, int32_t& out_os_error, bool& out_endpoint_missing)
+	{
+		out_os_error		 = 0;
+		out_endpoint_missing = false;
+
+		sockaddr_un addr = {};
+		addr.sun_family	 = AF_UNIX;
+
+		if (discovery.pipe.size() >= sizeof(addr.sun_path))
+		{
+			out_transport_error = "Breach Editor socket path exceeds maximum Unix domain socket length (" + discovery.pipe + ")";
+			return false;
+		}
+
+		std::memcpy(addr.sun_path, discovery.pipe.c_str(), discovery.pipe.size() + 1);
+
+		const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+
+		if (fd < 0)
+		{
+			out_os_error		= errno;
+			out_transport_error = "failed creating Unix domain socket (errno " + std::to_string(out_os_error) + ": " + std::strerror(out_os_error) + ")";
+			return false;
+		}
+
+#ifdef SO_NOSIGPIPE
+		const int no_sigpipe = 1;
+		::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe, sizeof(no_sigpipe));
+#endif
+
+		int	 last_err  = 0;
+		bool connected = false;
+
+		for (int attempt = 0; attempt < 3; ++attempt)
+		{
+			if (::connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == 0)
+			{
+				connected = true;
+				break;
+			}
+
+			last_err = errno;
+
+			if (last_err == EINTR)
+				continue;
+
+			if (last_err == EAGAIN)
+				std::this_thread::sleep_for(std::chrono::milliseconds(100));
+			else
+				break;
+		}
+
+		if (!connected)
+		{
+			::close(fd);
+			out_os_error		 = last_err;
+			out_endpoint_missing = last_err == ENOENT || last_err == ECONNREFUSED;
+
+			if (last_err == EACCES || last_err == EPERM)
+			{
+				out_transport_error = "permission denied (errno " + std::to_string(last_err) + ") connecting to Breach Editor socket (" + discovery.pipe + "). The editor appears to be running (PID " + std::to_string(discovery.pid) +
+									  "), but this MCP process lacks permission to open the socket (likely sandbox restrictions or user mismatch)";
+			}
+			else if (out_endpoint_missing)
+				out_transport_error = "Breach Editor socket not available (" + discovery.pipe + ", errno " + std::to_string(last_err) + "). The editor may have closed or disabled its MCP server";
+			else
+				out_transport_error = "could not connect to Breach Editor socket (" + discovery.pipe + ", errno " + std::to_string(last_err) + ": " + std::strerror(last_err) + ")";
+
+			return false;
+		}
+
+		const nlohmann::json request = {
+			{"token", discovery.token},
+			{"method", method},
+			{"params", params.is_object() ? params : nlohmann::json::object()},
+		};
+
+		const std::string payload = request.dump();
+
+		if (payload.size() > BRC_MCP_MAX_FRAME_BYTES)
+		{
+			::close(fd);
+			out_transport_error = "request payload exceeds maximum MCP frame size";
+			return false;
+		}
+
+		const uint32_t req_len = static_cast<uint32_t>(payload.size());
+		const bool	   wrote   = write_exact_fd(fd, &req_len, sizeof(uint32_t)) && write_exact_fd(fd, payload.data(), req_len);
+
+		if (!wrote)
+		{
+			out_os_error = errno;
+			::close(fd);
+			out_transport_error = "failed writing request to Breach Editor socket (errno " + std::to_string(out_os_error) + ")";
+			return false;
+		}
+
+		uint32_t resp_len = 0;
+
+		if (!read_exact_fd(fd, &resp_len, sizeof(uint32_t)) || resp_len == 0 || resp_len > BRC_MCP_MAX_FRAME_BYTES)
+		{
+			out_os_error = errno;
+			::close(fd);
+			out_transport_error = "failed reading response header from Breach Editor socket (errno " + std::to_string(out_os_error) + ")";
+			return false;
+		}
+
+		std::string resp_payload(resp_len, '\0');
+
+		if (!read_exact_fd(fd, resp_payload.data(), resp_len))
+		{
+			out_os_error = errno;
+			::close(fd);
+			out_transport_error = "failed reading response body from Breach Editor socket (errno " + std::to_string(out_os_error) + ")";
+			return false;
+		}
+
+		::close(fd);
+
+		const nlohmann::json parsed = nlohmann::json::parse(resp_payload, nullptr, false);
+
+		if (parsed.is_discarded() || !parsed.is_object())
+		{
+			out_transport_error = "received malformed JSON from Breach Editor socket";
+			return false;
+		}
+
+		out_envelope = parsed;
+		return true;
+	}
+#endif
 
 	std::vector<resource_entry_t> discover_resources(const std::filesystem::path& project_dir)
 	{
@@ -444,7 +647,7 @@ namespace
 
 			std::sort(files.begin(), files.end());
 			const std::string prefix = std::string("breach://agent/") + folder + "/";
-			const std::string label = directory.filename() == "rules" ? "Rule" : "Guide";
+			const std::string label	 = directory.filename() == "rules" ? "Rule" : "Guide";
 
 			for (const std::filesystem::path& file : files)
 			{
@@ -1589,10 +1792,11 @@ namespace
 
 		if (discovery.valid)
 		{
-			nlohmann::json envelope		  = nlohmann::json::object();
-			std::string	   pipe_err		  = {};
-			DWORD		   pipe_win32_err = 0;
-			const bool	   connected	  = call_editor_pipe(discovery, tool_name, arguments, envelope, pipe_err, pipe_win32_err);
+			nlohmann::json envelope		= nlohmann::json::object();
+			std::string	   pipe_err		= {};
+			int32_t		   pipe_os_err	= 0;
+			bool		   pipe_missing = false;
+			const bool	   connected	= call_editor_pipe(discovery, tool_name, arguments, envelope, pipe_err, pipe_os_err, pipe_missing);
 
 			if (connected)
 			{
@@ -1611,22 +1815,28 @@ namespace
 			if (tool_name != "project_info")
 				return make_tool_result_text(pipe_err, true);
 
-			const bool	   pipe_missing = pipe_win32_err == ERROR_FILE_NOT_FOUND;
-			nlohmann::json info			= nlohmann::json::object();
-			info["editor_running"]		= !pipe_missing;
-			info["editor_connected"]	= false;
-			info["editor_pid"]			= discovery.pid;
-			info["pipe"]				= discovery.pipe;
-			info["project_dir"]			= normalize_slashes(project_dir.string());
-			info["project_file"]		= find_project_file(project_dir);
-			info["discovery_file"]		= normalize_slashes((project_dir / "Intermediate" / "editor_mcp.json").string());
-			info["sdk_paths"]			= parse_sdk_paths_txt(project_dir);
-			info["connection_error"]	= pipe_err;
-			info["windows_error"]		= static_cast<uint32_t>(pipe_win32_err);
+			nlohmann::json info		 = nlohmann::json::object();
+			info["editor_running"]	 = !pipe_missing;
+			info["editor_connected"] = false;
+			info["editor_pid"]		 = discovery.pid;
+			info["pipe"]			 = discovery.pipe;
+			info["project_dir"]		 = normalize_slashes(project_dir.string());
+			info["project_file"]	 = find_project_file(project_dir);
+			info["discovery_file"]	 = normalize_slashes((project_dir / "Intermediate" / "editor_mcp.json").string());
+			info["sdk_paths"]		 = parse_sdk_paths_txt(project_dir);
+			info["connection_error"] = pipe_err;
+#ifdef _WIN32
+			info["windows_error"] = static_cast<uint32_t>(pipe_os_err);
 
 			info["hint"] = pipe_missing ? "Breach Editor is not currently running or its MCP server is stopped. Open the project in Breach Editor (and ensure the bottom-right MCP indicator is ON) to use live tools."
 										: "Breach Editor appears to be running, but the MCP bridge could not connect to its named pipe. Check connection_error and windows_error (for Windows error 5, run the MCP server outside a sandbox and at the same "
 										  "elevation level as the editor).";
+#else
+			info["os_error"] = pipe_os_err;
+
+			info["hint"] = pipe_missing ? "Breach Editor is not currently running or its MCP server is stopped. Open the project in Breach Editor (and ensure the bottom-right MCP indicator is ON) to use live tools."
+										: "Breach Editor appears to be running, but the MCP bridge could not connect to its Unix domain socket. Check connection_error and os_error (verify sandbox permissions allow connecting to the socket path).";
+#endif
 
 			return make_tool_result_text(info.dump(2), false);
 		}
@@ -1665,8 +1875,12 @@ namespace
 
 int main(int argc, char** argv)
 {
+#ifdef _WIN32
 	_setmode(_fileno(stdin), _O_BINARY);
 	_setmode(_fileno(stdout), _O_BINARY);
+#else
+	::signal(SIGPIPE, SIG_IGN);
+#endif
 	std::ios::sync_with_stdio(false);
 	std::cin.tie(nullptr);
 

@@ -63,6 +63,16 @@ in GAME-LINKING-EXCEPTION.md.
 #include <cstdio>
 #include <random>
 
+#ifdef BRC_PLATFORM_OSX
+#include <cerrno>
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
+#endif
+
 namespace brc
 {
 #define EDITOR_MCP_PROTOCOL_VERSION		1
@@ -120,7 +130,11 @@ namespace brc
 
 			const sid_t hash	= TO_SID(canonical);
 			char		buf[96] = {};
+#ifdef BRC_PLATFORM_WINDOWS
 			std::snprintf(buf, sizeof(buf), "\\\\.\\pipe\\breach_editor_%016llx", static_cast<unsigned long long>(hash));
+#elif defined(BRC_PLATFORM_OSX)
+			std::snprintf(buf, sizeof(buf), "/tmp/breach_editor_%016llx.sock", static_cast<unsigned long long>(hash));
+#endif
 			return buf;
 		}
 
@@ -374,7 +388,7 @@ namespace brc
 			nlohmann::json			result = nlohmann::json::object();
 
 			result["pong"]		   = true;
-			result["pid"]		   = static_cast<u32>(GetCurrentProcessId());
+			result["pid"]		   = process_t::get_process_id();
 			result["project_name"] = proj._runtime.name;
 			result["tick_count"]   = editor_app_t::get().get_tick_count();
 			return result;
@@ -410,7 +424,7 @@ namespace brc
 
 			nlohmann::json result			   = nlohmann::json::object();
 			result["editor_running"]		   = true;
-			result["pid"]					   = static_cast<u32>(GetCurrentProcessId());
+			result["pid"]					   = process_t::get_process_id();
 			result["build_id"]				   = BRC_BUILD;
 			result["configuration"]			   = BRC_CONFIGURATION;
 			result["project_name"]			   = proj._runtime.name;
@@ -1027,6 +1041,7 @@ namespace brc
 		_import_before_guids.resize(0);
 		_pending = {};
 
+#ifdef BRC_PLATFORM_WINDOWS
 		HANDLE stop_event = CreateEventA(nullptr, TRUE, FALSE, nullptr);
 
 		if (stop_event == nullptr)
@@ -1043,6 +1058,102 @@ namespace brc
 			_stop_event = nullptr;
 			return false;
 		}
+#elif defined(BRC_PLATFORM_OSX)
+		if (::pipe(_wake_pipe) != 0)
+		{
+			BRC_ERR("failed to create MCP wake pipe");
+			_wake_pipe[0] = -1;
+			_wake_pipe[1] = -1;
+			return false;
+		}
+
+		for (int i = 0; i < 2; ++i)
+		{
+			::fcntl(_wake_pipe[i], F_SETFD, FD_CLOEXEC);
+			const int flags = ::fcntl(_wake_pipe[i], F_GETFL, 0);
+
+			if (flags >= 0)
+				::fcntl(_wake_pipe[i], F_SETFL, flags | O_NONBLOCK);
+		}
+
+		_listen_fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+
+		if (_listen_fd < 0)
+		{
+			BRC_ERR("failed to create MCP Unix domain socket");
+			::close(_wake_pipe[0]);
+			::close(_wake_pipe[1]);
+			_wake_pipe[0] = -1;
+			_wake_pipe[1] = -1;
+			return false;
+		}
+
+		::fcntl(_listen_fd, F_SETFD, FD_CLOEXEC);
+		const int listen_flags = ::fcntl(_listen_fd, F_GETFL, 0);
+
+		if (listen_flags >= 0)
+			::fcntl(_listen_fd, F_SETFL, listen_flags | O_NONBLOCK);
+
+		const int no_sigpipe = 1;
+		::setsockopt(_listen_fd, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe, sizeof(no_sigpipe));
+
+		sockaddr_un addr = {};
+		addr.sun_family	 = AF_UNIX;
+
+		if (_pipe_name.size() >= sizeof(addr.sun_path))
+		{
+			BRC_ERR("MCP socket path too long: {0}", _pipe_name.c_str());
+			::close(_listen_fd);
+			_listen_fd = -1;
+			::close(_wake_pipe[0]);
+			::close(_wake_pipe[1]);
+			_wake_pipe[0] = -1;
+			_wake_pipe[1] = -1;
+			return false;
+		}
+
+		BRC_MEMCPY(addr.sun_path, _pipe_name.c_str(), _pipe_name.size() + 1);
+		::unlink(_pipe_name.c_str());
+
+		if (::bind(_listen_fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0)
+		{
+			BRC_ERR("failed to bind MCP Unix domain socket at {0} (errno {1})", _pipe_name.c_str(), errno);
+			::close(_listen_fd);
+			_listen_fd = -1;
+			::close(_wake_pipe[0]);
+			::close(_wake_pipe[1]);
+			_wake_pipe[0] = -1;
+			_wake_pipe[1] = -1;
+			return false;
+		}
+
+		::chmod(_pipe_name.c_str(), 0600);
+
+		if (::listen(_listen_fd, 16) != 0)
+		{
+			BRC_ERR("failed to listen on MCP Unix domain socket at {0} (errno {1})", _pipe_name.c_str(), errno);
+			::close(_listen_fd);
+			_listen_fd = -1;
+			::unlink(_pipe_name.c_str());
+			::close(_wake_pipe[0]);
+			::close(_wake_pipe[1]);
+			_wake_pipe[0] = -1;
+			_wake_pipe[1] = -1;
+			return false;
+		}
+
+		if (!write_discovery_file())
+		{
+			::close(_listen_fd);
+			_listen_fd = -1;
+			::unlink(_pipe_name.c_str());
+			::close(_wake_pipe[0]);
+			::close(_wake_pipe[1]);
+			_wake_pipe[0] = -1;
+			_wake_pipe[1] = -1;
+			return false;
+		}
+#endif
 
 		_running.store(true, std::memory_order_release);
 		_thread = std::thread(&editor_mcp_server_t::server_thread_main, this);
@@ -1052,13 +1163,26 @@ namespace brc
 
 	void editor_mcp_server_t::uninit()
 	{
+#ifdef BRC_PLATFORM_WINDOWS
 		if (!_running.load(std::memory_order_acquire) && _stop_event == nullptr)
 			return;
+#elif defined(BRC_PLATFORM_OSX)
+		if (!_running.load(std::memory_order_acquire) && _listen_fd < 0 && _wake_pipe[0] < 0)
+			return;
+#endif
 
 		_stopping.store(true, std::memory_order_release);
 
+#ifdef BRC_PLATFORM_WINDOWS
 		if (_stop_event != nullptr)
 			SetEvent(static_cast<HANDLE>(_stop_event));
+#elif defined(BRC_PLATFORM_OSX)
+		if (_wake_pipe[1] >= 0)
+		{
+			const u8 wake_byte = 1;
+			::write(_wake_pipe[1], &wake_byte, sizeof(wake_byte));
+		}
+#endif
 
 		{
 			LOCK_GUARD(_mutex);
@@ -1077,11 +1201,34 @@ namespace brc
 
 		remove_discovery_file();
 
+#ifdef BRC_PLATFORM_WINDOWS
 		if (_stop_event != nullptr)
 		{
 			CloseHandle(static_cast<HANDLE>(_stop_event));
 			_stop_event = nullptr;
 		}
+#elif defined(BRC_PLATFORM_OSX)
+		if (_listen_fd >= 0)
+		{
+			::close(_listen_fd);
+			_listen_fd = -1;
+		}
+
+		if (!_pipe_name.empty())
+			::unlink(_pipe_name.c_str());
+
+		if (_wake_pipe[0] >= 0)
+		{
+			::close(_wake_pipe[0]);
+			_wake_pipe[0] = -1;
+		}
+
+		if (_wake_pipe[1] >= 0)
+		{
+			::close(_wake_pipe[1]);
+			_wake_pipe[1] = -1;
+		}
+#endif
 
 		_running.store(false, std::memory_order_release);
 		_request_count.store(0, std::memory_order_release);
@@ -1136,7 +1283,7 @@ namespace brc
 
 		nlohmann::json doc		= nlohmann::json::object();
 		doc["protocol_version"] = EDITOR_MCP_PROTOCOL_VERSION;
-		doc["pid"]				= static_cast<u32>(GetCurrentProcessId());
+		doc["pid"]				= process_t::get_process_id();
 		doc["pipe"]				= _pipe_name;
 		doc["token"]			= _token;
 		doc["project_path"]		= project_dir;
@@ -1162,6 +1309,7 @@ namespace brc
 			file_system_t::delete_file(_discovery_path.c_str());
 	}
 
+#ifdef BRC_PLATFORM_WINDOWS
 	void editor_mcp_server_t::server_thread_main()
 	{
 		while (!_stopping.load(std::memory_order_acquire))
@@ -1379,6 +1527,223 @@ namespace brc
 
 		return write_exact(payload.data(), payload_size);
 	}
+#elif defined(BRC_PLATFORM_OSX)
+	void editor_mcp_server_t::server_thread_main()
+	{
+		while (!_stopping.load(std::memory_order_acquire))
+		{
+			pollfd fds[2] = {
+				{.fd = _wake_pipe[0], .events = POLLIN, .revents = 0},
+				{.fd = _listen_fd, .events = POLLIN, .revents = 0},
+			};
+
+			const int res = ::poll(fds, 2, -1);
+
+			if (res < 0)
+			{
+				if (errno == EINTR)
+					continue;
+
+				break;
+			}
+
+			if ((fds[0].revents & POLLIN) != 0 || _stopping.load(std::memory_order_acquire))
+				break;
+
+			if ((fds[1].revents & POLLIN) == 0)
+				continue;
+
+			const int client_fd = ::accept(_listen_fd, nullptr, nullptr);
+
+			if (client_fd < 0)
+			{
+				if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
+					continue;
+
+				time_t::go_to_sleep(50);
+				continue;
+			}
+
+			::fcntl(client_fd, F_SETFD, FD_CLOEXEC);
+			const int client_flags = ::fcntl(client_fd, F_GETFL, 0);
+
+			if (client_flags >= 0)
+				::fcntl(client_fd, F_SETFL, client_flags | O_NONBLOCK);
+
+			const int no_sigpipe = 1;
+			::setsockopt(client_fd, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe, sizeof(no_sigpipe));
+
+			if (!_stopping.load(std::memory_order_acquire))
+				handle_pipe_client(client_fd);
+
+			::close(client_fd);
+		}
+	}
+
+	bool editor_mcp_server_t::handle_pipe_client(int client_fd)
+	{
+		while (!_stopping.load(std::memory_order_acquire))
+		{
+			string_t request_json = {};
+
+			if (!read_frame(client_fd, request_json))
+				return false;
+
+			string_t response_json = {};
+
+			{
+				std::unique_lock<mutex_t> lock(_mutex);
+				_pending.request_json = std::move(request_json);
+				_pending.response_json.resize(0);
+				_pending.active	   = true;
+				_pending.completed = false;
+
+				_reply_cv.wait(lock, [this]() { return _pending.completed || _stopping.load(std::memory_order_acquire); });
+
+				response_json	   = std::move(_pending.response_json);
+				_pending.active	   = false;
+				_pending.completed = false;
+			}
+
+			if (_stopping.load(std::memory_order_acquire))
+				return false;
+
+			if (!write_frame(client_fd, response_json))
+				return false;
+		}
+
+		return true;
+	}
+
+	bool editor_mcp_server_t::wait_fd_ready(int fd, short events)
+	{
+		while (!_stopping.load(std::memory_order_acquire))
+		{
+			pollfd fds[2] = {
+				{.fd = _wake_pipe[0], .events = POLLIN, .revents = 0},
+				{.fd = fd, .events = events, .revents = 0},
+			};
+
+			const int res = ::poll(fds, 2, -1);
+
+			if (res < 0)
+			{
+				if (errno == EINTR)
+					continue;
+
+				return false;
+			}
+
+			if ((fds[0].revents & POLLIN) != 0 || _stopping.load(std::memory_order_acquire))
+				return false;
+
+			if ((fds[1].revents & POLLNVAL) != 0)
+				return false;
+
+			if (fds[1].revents != 0)
+				return true;
+		}
+
+		return false;
+	}
+
+	bool editor_mcp_server_t::read_frame(int client_fd, string_t& out_payload)
+	{
+		const auto read_exact = [this, client_fd](void* dest, u32 total_bytes) -> bool {
+			u8* dst		  = static_cast<u8*>(dest);
+			u32 remaining = total_bytes;
+
+			while (remaining > 0)
+			{
+				const ssize_t n = ::recv(client_fd, dst, remaining, 0);
+
+				if (n > 0)
+				{
+					dst += static_cast<size_t>(n);
+					remaining -= static_cast<u32>(n);
+					continue;
+				}
+
+				if (n == 0)
+					return false;
+
+				if (errno == EINTR)
+					continue;
+
+				if (errno == EAGAIN || errno == EWOULDBLOCK)
+				{
+					if (!wait_fd_ready(client_fd, POLLIN))
+						return false;
+
+					continue;
+				}
+
+				return false;
+			}
+
+			return true;
+		};
+
+		u32 payload_size = 0;
+
+		if (!read_exact(&payload_size, sizeof(u32)))
+			return false;
+
+		if (payload_size == 0 || payload_size > EDITOR_MCP_MAX_FRAME_BYTES)
+			return false;
+
+		out_payload.resize(payload_size);
+		return read_exact(out_payload.data(), payload_size);
+	}
+
+	bool editor_mcp_server_t::write_frame(int client_fd, const string_t& payload)
+	{
+		if (payload.size() > EDITOR_MCP_MAX_FRAME_BYTES)
+			return false;
+
+		const auto write_exact = [this, client_fd](const void* src_ptr, u32 total_bytes) -> bool {
+			const u8* src		= static_cast<const u8*>(src_ptr);
+			u32		  remaining = total_bytes;
+
+			while (remaining > 0)
+			{
+				const ssize_t n = ::send(client_fd, src, remaining, 0);
+
+				if (n > 0)
+				{
+					src += static_cast<size_t>(n);
+					remaining -= static_cast<u32>(n);
+					continue;
+				}
+
+				if (n == 0)
+					return false;
+
+				if (errno == EINTR)
+					continue;
+
+				if (errno == EAGAIN || errno == EWOULDBLOCK)
+				{
+					if (!wait_fd_ready(client_fd, POLLOUT))
+						return false;
+
+					continue;
+				}
+
+				return false;
+			}
+
+			return true;
+		};
+
+		const u32 payload_size = static_cast<u32>(payload.size());
+
+		if (!write_exact(&payload_size, sizeof(u32)))
+			return false;
+
+		return write_exact(payload.data(), payload_size);
+	}
+#endif
 
 	void editor_mcp_server_t::complete_request(const string_t& response_json)
 	{
