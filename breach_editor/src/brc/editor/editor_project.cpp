@@ -657,12 +657,12 @@ namespace brc
 		if (!file_system_t::ensure_directory(_runtime.library_path.c_str()))
 			BRC_ERR("could not create project library directory {0}", _runtime.library_path);
 
-		const string_t executable = process_t::get_executable_path();
+		const string_t resources_dir = file_system_t::get_resources_directory();
 
-		if (executable.empty())
+		if (resources_dir.empty())
 			return;
 
-		const string_t assets_path = file_system_t::get_directory_of_file(executable.c_str()) + "assets/";
+		const string_t assets_path = resources_dir + "assets/";
 		const string_t sdk_path = assets_path + "breach_sdk/";
 
 		if (!file_system_t::is_directory(sdk_path.c_str()))
@@ -675,13 +675,13 @@ namespace brc
 
 	bool editor_project_t::ensure_plugin_project(string_t& diagnostics)
 	{
-		diagnostics = "Could not generate the C++ project. See the editor log for details.";
-		const string_t executable_path = process_t::get_executable_path();
+		diagnostics					 = "Could not generate the C++ project. See the editor log for details.";
+		const string_t resources_dir = file_system_t::get_resources_directory();
 
-		if (executable_path.empty())
+		if (resources_dir.empty())
 			return false;
 
-		const string_t assets_path	 = file_system_t::get_directory_of_file(executable_path.c_str()) + "assets/";
+		const string_t assets_path	 = resources_dir + "assets/";
 		const string_t sdk_path		 = assets_path + "breach_sdk/";
 		const string_t template_path = assets_path + "packaging/templates/plugin/";
 		const string_t settings_path = sdk_path + "build_settings.json";

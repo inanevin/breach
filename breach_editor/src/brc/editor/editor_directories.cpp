@@ -61,7 +61,7 @@ namespace brc
 		s_editor_settings = s_user_directory + SETTINGS_FILE;
 
 		// editor assets
-		s_editor_assets = file_system_t::get_running_directory() + "assets/";
+		s_editor_assets = file_system_t::get_resources_directory() + "assets/";
 
 		// editor res cache
 		s_editor_resource_cache = s_user_directory + "editor/resource_cache/";

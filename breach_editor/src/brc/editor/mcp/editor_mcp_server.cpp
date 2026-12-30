@@ -322,8 +322,12 @@ namespace brc
 
 		string_t resolve_sdk_path()
 		{
-			const string_t assets_path = file_system_t::get_absolute_path("assets/");
-			string_t	   sdk_path	   = assets_path + "breach_sdk/";
+			const string_t resources_dir = file_system_t::get_resources_directory();
+
+			if (resources_dir.empty())
+				return {};
+
+			string_t sdk_path = resources_dir + "assets/breach_sdk/";
 			file_system_t::fix_path(sdk_path);
 			return sdk_path;
 		}

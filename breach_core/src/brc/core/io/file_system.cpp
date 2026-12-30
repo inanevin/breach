@@ -22,6 +22,8 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/io/file_system.hpp"
 #include "core/io/log.hpp"
 #include "core/data/string_util.hpp"
+#include "core/data/string_view.hpp"
+#include "core/platform/process.hpp"
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -348,20 +350,56 @@ namespace brc
 		}
 	}
 
+#ifdef BRC_PLATFORM_OSX
+	namespace
+	{
+		string_t resolve_bundle_subdirectory(const char* subdirectory)
+		{
+			const string_t running_dir = file_system_t::get_running_directory();
+
+			if (running_dir.empty())
+				return {};
+
+			const string_view_t bundle_suffix = ".app/Contents/MacOS/";
+			const string_view_t macos_segment = "MacOS/";
+
+			if (running_dir.ends_with(bundle_suffix))
+				return running_dir.substr(0, running_dir.size() - macos_segment.size()) + subdirectory;
+
+			return running_dir;
+		}
+	}
+#endif
+
 	string_t file_system_t::get_running_directory()
 	{
-		try
-		{
-			auto	 path = std::filesystem::current_path();
-			string_t s	  = path.string();
-			fix_path(s);
-			fix_path_end_slash(s);
-			return s;
-		}
-		catch (std::exception e)
-		{
-			return "";
-		}
+		const string_t executable_path = process_t::get_executable_path();
+
+		if (executable_path.empty())
+			return {};
+
+		string_t dir = get_directory_of_file(executable_path.c_str());
+		fix_path(dir);
+		fix_path_end_slash(dir);
+		return dir;
+	}
+
+	string_t file_system_t::get_resources_directory()
+	{
+#ifdef BRC_PLATFORM_OSX
+		return resolve_bundle_subdirectory("Resources/");
+#else
+		return get_running_directory();
+#endif
+	}
+
+	string_t file_system_t::get_frameworks_directory()
+	{
+#ifdef BRC_PLATFORM_OSX
+		return resolve_bundle_subdirectory("Frameworks/");
+#else
+		return get_running_directory();
+#endif
 	}
 
 	string_t file_system_t::get_user_directory()

@@ -53,8 +53,8 @@ namespace brc
 
 			if (!file_system_t::is_absolute_path(path.c_str()))
 			{
-				const string_t running_dir = file_system_t::get_running_directory();
-				path					   = running_dir + path;
+				const string_t resources_dir = file_system_t::get_resources_directory();
+				path						 = resources_dir + path;
 			}
 
 			out.push_back(path);

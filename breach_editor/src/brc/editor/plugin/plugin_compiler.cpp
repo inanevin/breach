@@ -42,9 +42,9 @@ namespace brc
 
 	bool plugin_compiler_t::run_visual_studio(const char* solution_path, const string_t& arguments, string_t& diagnostics)
 	{
-		const string_t executable = process_t::get_executable_path();
+		const string_t resources_dir = file_system_t::get_resources_directory();
 
-		if (executable.empty())
+		if (resources_dir.empty())
 			return false;
 
 		wchar_t	   system_directory[MAX_PATH] = {};
@@ -57,7 +57,7 @@ namespace brc
 			return false;
 		}
 
-		const string_t script			 = file_system_t::get_directory_of_file(executable.c_str()) + "assets/packaging/visual_studio/open_project.ps1";
+		const string_t script			 = resources_dir + "assets/packaging/visual_studio/open_project.ps1";
 		const string_t absolute_solution = file_system_t::get_absolute_path(solution_path);
 
 		if (!file_system_t::exists(script.c_str()))
@@ -162,15 +162,14 @@ namespace brc
 
 	plugin_compile_result_t plugin_compiler_t::compile(const char* build_directory, const char* output_game_dll, const char* configuration, bool clean)
 	{
-		plugin_compile_result_t result	   = {};
-		const string_t			executable = process_t::get_executable_path();
+		plugin_compile_result_t result		  = {};
+		const string_t			resources_dir = file_system_t::get_resources_directory();
 
-		if (executable.empty())
+		if (resources_dir.empty())
 			return result;
 
 		const string_t target = file_system_t::get_filename_from_path(output_game_dll);
-
-		const string_t			 cmake	   = file_system_t::get_directory_of_file(executable.c_str()) + "assets/breach_sdk/tools/cmake/bin/cmake.exe";
+		const string_t cmake  = resources_dir + "assets/breach_sdk/tools/cmake/bin/cmake.exe";
 		string_t command = "\"" + cmake + "\" --build \"" + build_directory + "\" --config " + configuration + " --target \"" + target + "\"";
 
 		if (clean)

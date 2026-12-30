@@ -176,9 +176,19 @@ namespace brc
 		static string_t read_file_as_string(const char* file);
 
 		/// <summary>
-		/// Returns the process's current working directory with forward slashes and a trailing <c>'/'</c>, or an empty string on error.
+		/// Returns the directory containing the running executable with forward slashes and a trailing <c>'/'</c>, or an empty string on error.
 		/// </summary>
 		static string_t get_running_directory();
+
+		/// <summary>
+		/// Returns the directory containing bundled application resources with forward slashes and a trailing <c>'/'</c> (<c>Contents/Resources/</c> inside a macOS <c>.app</c> bundle; otherwise identical to <see cref="get_running_directory"/>).
+		/// </summary>
+		static string_t get_resources_directory();
+
+		/// <summary>
+		/// Returns the directory containing bundled dynamic libraries and plugins with forward slashes and a trailing <c>'/'</c> (<c>Contents/Frameworks/</c> inside a macOS <c>.app</c> bundle; otherwise identical to <see cref="get_running_directory"/>).
+		/// </summary>
+		static string_t get_frameworks_directory();
 
 		/// <summary>
 		/// Returns the OS user application-data directory (Windows <c>%APPDATA%</c> with forward slashes; macOS <c>~/Library/Application Support/</c>), or an empty string on error.
