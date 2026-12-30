@@ -27,13 +27,23 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/io/assert.hpp>
 #include <brc/core/io/file_system.hpp>
 #include <brc/core/io/log.hpp>
+#include <brc/core/memory/memory.hpp>
 #include <brc/core/platform/time.hpp>
 #include <brc/core/runtime/engine/engine_threads.hpp>
 #include <tracy/Tracy.hpp>
 
+#include <cctype>
+#include <cstring>
+
 #ifdef BRC_PLATFORM_WINDOWS
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
+#elif defined(BRC_PLATFORM_OSX)
+#include <CoreServices/CoreServices.h>
+#include <dispatch/dispatch.h>
+#include <limits.h>
+#include <stdlib.h>
+#include <unistd.h>
 #endif
 
 namespace brc
@@ -43,20 +53,6 @@ namespace brc
 #define EDITOR_FILE_RAW_CHANGE_MAX_PER_TICK 4096
 #define EDITOR_FILE_WATCH_BUFFER_SIZE		(64 * 1024)
 #define EDITOR_FILE_WATCH_PATH_CAPACITY		2048
-
-#ifdef BRC_PLATFORM_WINDOWS
-	struct editor_file_watch_platform_state_t
-	{
-		struct watch_t
-		{
-			OVERLAPPED overlapped									= {};
-			HANDLE	   handle										= INVALID_HANDLE_VALUE;
-			alignas(void*) u8 buffer[EDITOR_FILE_WATCH_BUFFER_SIZE] = {};
-		};
-
-		watch_t watches[static_cast<u8>(editor_file_watch_root_e::count)] = {};
-		HANDLE	completion_port											  = nullptr;
-	};
 
 	namespace
 	{
@@ -77,7 +73,24 @@ namespace brc
 			const size_t end   = path.size() - extension.size();
 			return start < end && path.find_first_not_of("0123456789", start) == end;
 		}
+	}
 
+#ifdef BRC_PLATFORM_WINDOWS
+	struct editor_file_watch_platform_state_t
+	{
+		struct watch_t
+		{
+			OVERLAPPED overlapped									= {};
+			HANDLE	   handle										= INVALID_HANDLE_VALUE;
+			alignas(void*) u8 buffer[EDITOR_FILE_WATCH_BUFFER_SIZE] = {};
+		};
+
+		watch_t watches[static_cast<u8>(editor_file_watch_root_e::count)] = {};
+		HANDLE	completion_port											  = nullptr;
+	};
+
+	namespace
+	{
 		bool request_file_notifications(editor_file_watch_platform_state_t::watch_t& watch)
 		{
 			watch.overlapped = {};
@@ -92,6 +105,50 @@ namespace brc
 										 nullptr) != FALSE;
 		}
 	}
+#elif defined(BRC_PLATFORM_OSX)
+	struct editor_file_watch_platform_state_t
+	{
+		struct stream_context_t
+		{
+			editor_file_watch_controller_t* owner			  = nullptr;
+			string_t						canonical_root	  = {};
+			sid_t							previous_asset_id = NULL_SID;
+			u8								root_index		  = 0;
+		};
+
+		stream_context_t contexts[static_cast<u8>(editor_file_watch_root_e::count)] = {};
+		FSEventStreamRef streams[static_cast<u8>(editor_file_watch_root_e::count)]	= {};
+		dispatch_queue_t queue														= nullptr;
+
+		static void on_fsevents_callback(ConstFSEventStreamRef stream_ref, void* client_callback_info, size_t num_events, void* event_paths, const FSEventStreamEventFlags event_flags[], const FSEventStreamEventId event_ids[])
+		{
+			auto* ctx = static_cast<stream_context_t*>(client_callback_info);
+
+			if (ctx == nullptr || ctx->owner == nullptr)
+				return;
+
+			ctx->owner->on_osx_fsevents(ctx->root_index, num_events, static_cast<const char* const*>(event_paths), event_flags);
+		}
+	};
+
+	namespace
+	{
+		void flush_dispatch_queue_noop(void* context)
+		{
+		}
+
+		string_t resolve_canonical_root(const string_t& path)
+		{
+			char resolved[PATH_MAX] = {};
+
+			string_t out = realpath(path.c_str(), resolved) != nullptr ? string_t(resolved) : path;
+
+			while (out.size() > 1 && out.back() == '/')
+				out.pop_back();
+
+			return out;
+		}
+	}
 #else
 	struct editor_file_watch_platform_state_t
 	{
@@ -103,7 +160,7 @@ namespace brc
 		BRC_ASSERT(is_main_thread());
 		BRC_ASSERT(_platform_state == nullptr);
 
-#ifndef BRC_PLATFORM_WINDOWS
+#if !defined(BRC_PLATFORM_WINDOWS) && !defined(BRC_PLATFORM_OSX)
 		BRC_ERR("native editor file watching is not implemented on this platform");
 		return false;
 #else
@@ -118,7 +175,9 @@ namespace brc
 			_root_path_hash_seeds[i] = hashing_t::hash_u64(normalized_root_path.c_str(), normalized_root_path.size());
 		}
 
-		_platform_state					 = new editor_file_watch_platform_state_t();
+		_platform_state = new editor_file_watch_platform_state_t();
+
+#ifdef BRC_PLATFORM_WINDOWS
 		_platform_state->completion_port = CreateIoCompletionPort(INVALID_HANDLE_VALUE, nullptr, 0, 1);
 
 		if (_platform_state->completion_port == nullptr)
@@ -171,6 +230,102 @@ namespace brc
 		_stop_requested.store(false, std::memory_order_relaxed);
 		_worker_thread = std::thread(&editor_file_watch_controller_t::worker_loop, this);
 		return true;
+#elif defined(BRC_PLATFORM_OSX)
+		_platform_state->queue = dispatch_queue_create("com.inanevin.breach.editor.filewatch", DISPATCH_QUEUE_SERIAL);
+
+		if (_platform_state->queue == nullptr)
+		{
+			BRC_ERR("failed to create FSEvents dispatch queue");
+			delete _platform_state;
+			_platform_state = nullptr;
+			return false;
+		}
+
+		_pending_changes.clear();
+		_pending_changes.reserve(4096);
+		_changes.resize(0);
+		_changes.reserve(EDITOR_FILE_CHANGE_MAX_PER_TICK);
+		_stop_requested.store(false, std::memory_order_relaxed);
+
+		for (u8 i = 0; i < static_cast<u8>(editor_file_watch_root_e::count); ++i)
+		{
+			editor_file_watch_platform_state_t::stream_context_t& ctx = _platform_state->contexts[i];
+			ctx.owner												  = this;
+			ctx.canonical_root										  = resolve_canonical_root(_root_paths[i]);
+			ctx.previous_asset_id									  = NULL_SID;
+			ctx.root_index											  = i;
+
+			CFStringRef cf_path = CFStringCreateWithCString(kCFAllocatorDefault, ctx.canonical_root.c_str(), kCFStringEncodingUTF8);
+
+			if (cf_path == nullptr)
+			{
+				BRC_ERR("failed to create CFString for file watch directory {0}", ctx.canonical_root);
+
+				for (u8 close_i = 0; close_i < i; ++close_i)
+				{
+					FSEventStreamStop(_platform_state->streams[close_i]);
+					FSEventStreamInvalidate(_platform_state->streams[close_i]);
+					FSEventStreamRelease(_platform_state->streams[close_i]);
+				}
+
+				dispatch_release(_platform_state->queue);
+				delete _platform_state;
+				_platform_state = nullptr;
+				return false;
+			}
+
+			CFArrayRef			 paths_to_watch = CFArrayCreate(kCFAllocatorDefault, reinterpret_cast<const void**>(&cf_path), 1, &kCFTypeArrayCallBacks);
+			FSEventStreamContext stream_ctx		= {0, &ctx, nullptr, nullptr, nullptr};
+
+			const FSEventStreamCreateFlags flags  = kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer;
+			FSEventStreamRef			   stream = FSEventStreamCreate(kCFAllocatorDefault, &editor_file_watch_platform_state_t::on_fsevents_callback, &stream_ctx, paths_to_watch, kFSEventStreamEventIdSinceNow, 0.05, flags);
+
+			CFRelease(paths_to_watch);
+			CFRelease(cf_path);
+
+			if (stream == nullptr)
+			{
+				BRC_ERR("failed to create FSEventStream for directory {0}", ctx.canonical_root);
+
+				for (u8 close_i = 0; close_i < i; ++close_i)
+				{
+					FSEventStreamStop(_platform_state->streams[close_i]);
+					FSEventStreamInvalidate(_platform_state->streams[close_i]);
+					FSEventStreamRelease(_platform_state->streams[close_i]);
+				}
+
+				dispatch_release(_platform_state->queue);
+				delete _platform_state;
+				_platform_state = nullptr;
+				return false;
+			}
+
+			FSEventStreamSetDispatchQueue(stream, _platform_state->queue);
+
+			if (!FSEventStreamStart(stream))
+			{
+				BRC_ERR("failed to start FSEventStream for directory {0}", ctx.canonical_root);
+				FSEventStreamInvalidate(stream);
+				FSEventStreamRelease(stream);
+
+				for (u8 close_i = 0; close_i < i; ++close_i)
+				{
+					FSEventStreamStop(_platform_state->streams[close_i]);
+					FSEventStreamInvalidate(_platform_state->streams[close_i]);
+					FSEventStreamRelease(_platform_state->streams[close_i]);
+				}
+
+				dispatch_release(_platform_state->queue);
+				delete _platform_state;
+				_platform_state = nullptr;
+				return false;
+			}
+
+			_platform_state->streams[i] = stream;
+		}
+
+		return true;
+#endif
 #endif
 	}
 
@@ -192,6 +347,26 @@ namespace brc
 			CloseHandle(watch.handle);
 
 		CloseHandle(_platform_state->completion_port);
+#elif defined(BRC_PLATFORM_OSX)
+		_stop_requested.store(true, std::memory_order_release);
+
+		for (FSEventStreamRef& stream : _platform_state->streams)
+		{
+			if (stream == nullptr)
+				continue;
+
+			FSEventStreamStop(stream);
+			FSEventStreamInvalidate(stream);
+			FSEventStreamRelease(stream);
+			stream = nullptr;
+		}
+
+		if (_platform_state->queue != nullptr)
+		{
+			dispatch_sync_f(_platform_state->queue, nullptr, &flush_dispatch_queue_noop);
+			dispatch_release(_platform_state->queue);
+			_platform_state->queue = nullptr;
+		}
 #endif
 
 		delete _platform_state;
@@ -266,6 +441,101 @@ namespace brc
 			it = _pending_changes.erase(it);
 		}
 	}
+
+#ifdef BRC_PLATFORM_OSX
+	void editor_file_watch_controller_t::on_osx_fsevents(u8 root_index, size_t num_events, const char* const* event_paths, const u32* event_flags)
+	{
+		if (_stop_requested.load(std::memory_order_acquire) || _platform_state == nullptr)
+			return;
+
+		editor_file_watch_platform_state_t::stream_context_t& ctx		   = _platform_state->contexts[root_index];
+		const auto											  root		   = static_cast<editor_file_watch_root_e>(root_index);
+		const string_t&										  root_prefix  = ctx.canonical_root;
+		const size_t										  prefix_len   = root_prefix.size();
+		bool												  changes_lost = false;
+
+		constexpr u32 lost_flags	 = kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped | kFSEventStreamEventFlagRootChanged;
+		constexpr u32 relevant_flags = kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRemoved | kFSEventStreamEventFlagItemModified | kFSEventStreamEventFlagItemRenamed;
+
+		for (size_t i = 0; i < num_events; ++i)
+		{
+			const u32 flags = event_flags[i];
+
+			if ((flags & lost_flags) != 0)
+			{
+				ctx.previous_asset_id = NULL_SID;
+				changes_lost		  = true;
+				continue;
+			}
+
+			if ((flags & relevant_flags) == 0)
+				continue;
+
+			const char* raw_path = event_paths[i];
+
+			if (raw_path == nullptr)
+				continue;
+
+			const size_t raw_len = std::strlen(raw_path);
+
+			if (raw_len <= prefix_len || std::strncmp(raw_path, root_prefix.c_str(), prefix_len) != 0 || raw_path[prefix_len] != '/')
+				continue;
+
+			const char*	 rel_start = raw_path + prefix_len + 1;
+			const size_t rel_len   = raw_len - prefix_len - 1;
+
+			if (rel_len == 0 || rel_len >= EDITOR_FILE_WATCH_PATH_CAPACITY)
+			{
+				changes_lost = true;
+				continue;
+			}
+
+			char relative_path[EDITOR_FILE_WATCH_PATH_CAPACITY] = {};
+			BRC_MEMCPY(relative_path, rel_start, rel_len);
+			relative_path[rel_len] = '\0';
+
+			const bool is_renamed = (flags & kFSEventStreamEventFlagItemRenamed) != 0;
+			const bool exists_now = is_renamed && access(raw_path, F_OK) == 0;
+
+			editor_file_change_t change = {.root = root};
+
+			if (root == editor_file_watch_root_e::assets)
+			{
+				change.relative_path.assign(relative_path, rel_len);
+
+				if (is_renamed && exists_now && ctx.previous_asset_id != NULL_SID)
+				{
+					change.previous_path_id = ctx.previous_asset_id;
+					ctx.previous_asset_id	= NULL_SID;
+				}
+				else if (!is_renamed)
+				{
+					ctx.previous_asset_id = NULL_SID;
+				}
+			}
+
+			for (size_t c = 0; c < rel_len; ++c)
+				relative_path[c] = static_cast<char>(std::tolower(static_cast<unsigned char>(relative_path[c])));
+
+			if (root != editor_file_watch_root_e::assets || !is_temporary_asset_file({relative_path, rel_len}))
+			{
+				change.path_id = hashing_t::hash_u64(_root_path_hash_seeds[root_index], relative_path, rel_len);
+
+				if (root == editor_file_watch_root_e::assets && is_renamed && !exists_now)
+					ctx.previous_asset_id = change.path_id;
+
+				if (!_raw_changes.enqueue(_raw_change_producer, std::move(change)))
+					changes_lost = true;
+			}
+		}
+
+		if (changes_lost)
+		{
+			BRC_ERR("file watch notification failed or overflowed for {0}; file changes were lost", _root_paths[root_index]);
+			_raw_changes.enqueue(_raw_change_producer, {.path_id = NULL_SID, .root = root});
+		}
+	}
+#endif
 
 	void editor_file_watch_controller_t::worker_loop()
 	{

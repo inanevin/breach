@@ -87,6 +87,7 @@ target_precompile_headers(${BRC_EDITOR_TARGET} PRIVATE
 )
 
 if(APPLE)
+    target_link_libraries(${BRC_EDITOR_TARGET} PRIVATE "-framework CoreServices")
     set_target_properties(${BRC_EDITOR_TARGET} PROPERTIES
         INSTALL_NAME_DIR "@rpath"
         BUILD_WITH_INSTALL_RPATH ON

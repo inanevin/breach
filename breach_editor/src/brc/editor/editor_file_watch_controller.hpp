@@ -79,6 +79,8 @@ namespace brc
 #pragma endregion
 
 	private:
+		friend struct editor_file_watch_platform_state_t;
+
 		struct pending_change_t
 		{
 			editor_file_change_t change		   = {};
@@ -86,6 +88,9 @@ namespace brc
 		};
 
 		void worker_loop();
+#ifdef BRC_PLATFORM_OSX
+		void on_osx_fsevents(u8 root_index, size_t num_events, const char* const* event_paths, const u32* event_flags);
+#endif
 
 	private:
 		moodycamel::ConcurrentQueue<editor_file_change_t> _raw_changes{4096};
