@@ -225,6 +225,9 @@ namespace brc
 		if (field.flags.is_set(reflected_field_flags_e::reflected_field_flag_no_ui))
 			return false;
 
+		if (field.ui_definition.visibility_predicate != nullptr && !field.ui_definition.visibility_predicate())
+			return false;
+
 		if (field.ui_definition.dependency_field == 0 && field.ui_definition.secondary_dependency_field == 0)
 			return true;
 
@@ -450,6 +453,9 @@ namespace brc
 					create_bitmask_dropdown(parent, *type, *field, {.data = fields.data(), .size = fields.size()}, track_rows, sub_item, false, indentation);
 					break;
 				}
+				case reflected_value_type_e::notice:
+					create_notice(parent, field, track_rows, indentation);
+					break;
 				case reflected_value_type_e::f32:
 				case reflected_value_type_e::u32:
 				case reflected_value_type_e::i32:
@@ -495,7 +501,7 @@ namespace brc
 			if (divider != NULL_WIDGET)
 				_field_dividers.push_back({.widget = field_widget, .divider = divider});
 
-			if (field->ui_definition.dependency_field != 0 || field->ui_definition.secondary_dependency_field != 0)
+			if (field->ui_definition.dependency_field != 0 || field->ui_definition.secondary_dependency_field != 0 || field->ui_definition.visibility_predicate != nullptr)
 			{
 				dependent_field_t& dependent_field = _dependent_fields.emplace_back();
 				dependent_field.type			   = type;
@@ -510,6 +516,42 @@ namespace brc
 			if (pushed_path)
 				--_build_field_path_depth;
 		}
+	}
+
+	void editor_widget_reflection_t::create_notice(ui::widget_id_t parent, const reflected_field_t* const field, bool track_row, f32 indentation)
+	{
+		ui::layout_tree_t&	  tree	= _ui->get_tree();
+		const editor_theme_t& theme = editor_theme_t::get();
+
+		const ui::widget_id_t notice_row = _ui->allocate_widget();
+		_ui->set_widget_debug_name(notice_row, "reflection_notice_row");
+		tree.attach(parent, notice_row);
+
+		ui::layout_in_t& row_in = tree.in(notice_row);
+		row_in.flow				= ui::flow_e::column;
+		row_in.size_mode_x		= ui::axis_mode_e::parent_relative;
+		row_in.size_mode_y		= ui::axis_mode_e::sum_children;
+		row_in.size_value		= {1.0f, 1.0f};
+		row_in.child_margins	= {theme.item_spacing * 0.5f, theme.margin_horizontal, theme.item_spacing * 0.5f, theme.margin_horizontal + indentation};
+
+		editor_notice_severity_e severity = editor_notice_severity_e::info;
+
+		if (field->ui_definition.notice_severity == reflected_notice_severity_e::warning)
+			severity = editor_notice_severity_e::warning;
+		else if (field->ui_definition.notice_severity == reflected_notice_severity_e::error)
+			severity = editor_notice_severity_e::error;
+
+		const char*				  text = field->display_name != nullptr ? field->display_name : "";
+		const editor_notice_box_t box  = editor_misc_widgets_t::make_notice_box(*_ui, notice_row, text, severity, "reflection_notice");
+
+		if (field->tooltip != nullptr && field->tooltip[0] != '\0')
+		{
+			tree.in(box.root).flags |= ui::wf_input;
+			install_tooltip(box.root, field->tooltip);
+		}
+
+		if (track_row)
+			_rows.push_back(notice_row);
 	}
 
 	void editor_widget_reflection_t::fit_control(ui::widget_id_t widget)

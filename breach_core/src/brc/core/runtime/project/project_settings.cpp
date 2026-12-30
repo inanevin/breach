@@ -21,6 +21,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 #include "core/runtime/project/project_settings.hpp"
 
+#include "core/gfx/common/brixelizer_gi_backend.hpp"
 #include "core/math/math.hpp"
 #include "core/reflection/reflection_container_ops.hpp"
 #include "core/reflection/reflection_registry.hpp"
@@ -168,6 +169,16 @@ namespace brc
 			.display_name = "Brixelizer GI",
 			.fields =
 				{
+					{
+						.ui_definition =
+							{
+								.visibility_predicate = []() { return !brixelizer_gi_backend_t::is_supported(); },
+								.notice_severity	  = reflected_notice_severity_e::warning,
+							},
+						.name		  = "gi_unsupported_notice",
+						.display_name = "Brixelizer GI is not supported on this platform.",
+						.type		  = reflected_value_type_e::notice,
+					},
 					{
 						.name		  = "resolution",
 						.display_name = "Resolution",

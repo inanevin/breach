@@ -488,8 +488,13 @@ namespace brc
 
 			if (in.flow == ui::flow_e::row && (in.flags & ui::wf_input) == 0)
 			{
-				paint.set_custom(child, (visible_row_index & 1u) != 0 ? draw_property_row_odd : draw_property_row_even, &ui);
-				++visible_row_index;
+				const ui::paint_def_t& def = paint.def(child);
+
+				if (def.kind == ui::paint_kind_e::none || def.custom_fn == draw_property_row_even || def.custom_fn == draw_property_row_odd)
+				{
+					paint.set_custom(child, (visible_row_index & 1u) != 0 ? draw_property_row_odd : draw_property_row_even, &ui);
+					++visible_row_index;
+				}
 			}
 			else if (in.flow == ui::flow_e::column && (in.flags & ui::wf_input) == 0)
 			{

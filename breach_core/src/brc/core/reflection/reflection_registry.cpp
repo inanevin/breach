@@ -545,6 +545,9 @@ namespace brc
 		{
 			const reflected_field_t& field = *get_field(static_cast<u32>(i));
 
+			if (field.value_type == reflected_value_type_e::notice || field.flags.is_set(reflected_field_flags_e::reflected_field_flag_no_serialization))
+				continue;
+
 			if (!field_to_stream(field, obj, entities, out_stream))
 				return false;
 		}
@@ -593,6 +596,9 @@ namespace brc
 			{
 				const reflected_field_t& field = *get_field(static_cast<u32>(i));
 
+				if (field.value_type == reflected_value_type_e::notice || field.flags.is_set(reflected_field_flags_e::reflected_field_flag_no_serialization))
+					continue;
+
 				if (!field_to_json(field, obj, entities, type_json[field.name]))
 					return false;
 			}
@@ -631,6 +637,9 @@ namespace brc
 		for (size_t i = type->fields.start; i < type->fields.end; i++)
 		{
 			const reflected_field_t& field = *get_field(static_cast<u32>(i));
+
+			if (field.value_type == reflected_value_type_e::notice || field.flags.is_set(reflected_field_flags_e::reflected_field_flag_no_serialization))
+				continue;
 
 			if (!field_from_stream(field, obj, entities, in_stream))
 				return false;
@@ -677,7 +686,11 @@ namespace brc
 			for (size_t i = type->fields.start; i < type->fields.end; i++)
 			{
 				const reflected_field_t& field = *get_field(static_cast<u32>(i));
-				const auto				 value = in_json.find(field.name);
+
+				if (field.value_type == reflected_value_type_e::notice || field.flags.is_set(reflected_field_flags_e::reflected_field_flag_no_serialization))
+					continue;
+
+				const auto value = in_json.find(field.name);
 
 				if (value == in_json.end())
 					continue;
@@ -792,12 +805,15 @@ namespace brc
 			BRC_ASSERT(field_desc.type != reflected_value_type_e::container || field_desc.container_ops.storage == reflected_container_storage_e::fixed_array || field_desc.container_ops.add_element_ptr_fn != nullptr);
 			BRC_ASSERT(field_desc.type != reflected_value_type_e::container || field_desc.container_ops.storage == reflected_container_storage_e::fixed_array || field_desc.container_ops.reset_fn != nullptr);
 			BRC_ASSERT(field_desc.type != reflected_value_type_e::container || field_desc.container_ops.storage == reflected_container_storage_e::fixed_array || field_desc.container_ops.remove_index_fn != nullptr);
-			BRC_ASSERT(field_desc.type != reflected_value_type_e::container || (field_desc.container_ops.element_value_type != reflected_value_type_e::invalid && field_desc.container_ops.element_value_type != reflected_value_type_e::container));
+			BRC_ASSERT(field_desc.type != reflected_value_type_e::container || (field_desc.container_ops.element_value_type != reflected_value_type_e::invalid && field_desc.container_ops.element_value_type != reflected_value_type_e::container &&
+																				field_desc.container_ops.element_value_type != reflected_value_type_e::notice));
 			BRC_ASSERT(field_desc.type != reflected_value_type_e::container || field_desc.container_ops.element_value_type != reflected_value_type_e::object || field_desc.container_ops.element_sub_type_id != 0);
 			BRC_ASSERT(field_desc.type != reflected_value_type_e::bitmask || field_desc.size == sizeof(u8) || field_desc.size == sizeof(u16) || field_desc.size == sizeof(u32) || field_desc.size == sizeof(u64));
 			BRC_ASSERT(field_desc.type != reflected_value_type_e::bitmask || descriptor.bitmask_opts.get_option_count_fn != nullptr);
 			BRC_ASSERT(field_desc.type != reflected_value_type_e::bitmask || descriptor.bitmask_opts.get_option_fn != nullptr);
 			BRC_ASSERT(field_desc.type != reflected_value_type_e::bitmask || descriptor.bitmask_opts.build_title_fn != nullptr);
+			BRC_ASSERT(field_desc.type != reflected_value_type_e::notice || field_desc.size == 0);
+			BRC_ASSERT(field_desc.type != reflected_value_type_e::notice || field_desc.display_name != nullptr);
 
 			field.name			   = text_allocator.allocate(field_desc.name);
 			field.field_identifier = field_desc.field_identifier == 0 ? TO_SID(field.name) : field_desc.field_identifier;
@@ -814,6 +830,9 @@ namespace brc
 			field.flags			 = field_desc.flags;
 			field.offset		 = field_desc.offset;
 			field.size			 = field_desc.size;
+
+			if (field.value_type == reflected_value_type_e::notice)
+				field.flags.set(reflected_field_flags_e::reflected_field_flag_no_serialization);
 
 			field.ui_definition		= field_desc.ui_definition;
 			field.min_clamp			= field_desc.min_clamp;

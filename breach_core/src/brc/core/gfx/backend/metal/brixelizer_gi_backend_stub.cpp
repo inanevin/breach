@@ -31,6 +31,11 @@ namespace brc
 		uninit();
 	}
 
+	bool brixelizer_gi_backend_t::is_supported()
+	{
+		return false;
+	}
+
 	bool brixelizer_gi_backend_t::init(vec2u16_t resolution, const brixelizer_gi_settings_t& config)
 	{
 		BRC_WARN("FidelityFX Brixelizer GI is not supported on macOS; disabling GI");

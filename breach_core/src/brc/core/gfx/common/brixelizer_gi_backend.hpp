@@ -104,6 +104,9 @@ namespace brc
 
 #pragma region lifetime
 
+		/// <summary>[Engine Internal] Returns true if Brixelizer GI is supported on the current graphics backend.</summary>
+		static bool is_supported();
+
 		/// <summary>[Engine Internal] Creates the underlying Brixelizer GI context for the given output <paramref name="resolution"/> and settings.</summary>
 		bool init(vec2u16_t resolution, const brixelizer_gi_settings_t& config);
 

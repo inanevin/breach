@@ -207,6 +207,8 @@ namespace brc
 				return "char_array";
 			case reflected_value_type_e::bitmask:
 				return "bitmask";
+			case reflected_value_type_e::notice:
+				return "notice";
 			}
 
 			return "unknown";

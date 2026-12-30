@@ -202,6 +202,7 @@ namespace brc
 		editor_widget_callbacks_t prepare_keyable_field(const reflected_field_t& field, keyframe_field_t*& out_entry);
 		void					  attach_keyframe_button(ui::widget_id_t row_right, keyframe_field_t* entry);
 		void					  create_fields(ui::widget_id_t parent, span_t<void*> objects, sid_t type_id, editor_world_handle_t world, bool track_rows, bool sub_item, f32 indentation, bool add_divider, u32 element_index = 0);
+		void					  create_notice(ui::widget_id_t parent, const reflected_field_t* const field, bool track_row, f32 indentation);
 		void create_checkbox(ui::widget_id_t parent, const reflected_field_t* const field, span_t<u8*> fields, bool track_row, bool sub_item, bool removable_item, f32 indentation, container_user_data_t* container_data = nullptr, u32 element_index = 0);
 		bool create_dropdown(
 			ui::widget_id_t parent, const reflected_field_t* const field, sid_t owner_field_id, span_t<u8*> fields, bool track_row, bool sub_item, bool removable_item, f32 indentation, container_user_data_t* container_data = nullptr, u32 element_index = 0);

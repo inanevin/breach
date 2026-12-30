@@ -161,6 +161,17 @@ namespace brc
 
 	bool plugin_type_schema_t::is_field_valid(const reflected_type_descriptor_t& type, const reflected_field_descriptor_t& field, size_t depth, string_t& diagnostics) const
 	{
+		if (field.type == reflected_value_type_e::notice)
+		{
+			if (field.offset != 0 || field.size != 0 || field.display_name == nullptr)
+			{
+				diagnostics = "Plugin notice fields require zero size and display_name text: " + string_t(type.name) + "." + field.name;
+				return false;
+			}
+
+			return true;
+		}
+
 		if (field.offset > type.size || field.size == 0 || field.size > type.size - field.offset)
 		{
 			diagnostics = "Plugin field is outside its type: " + string_t(type.name) + "." + field.name;
@@ -209,7 +220,7 @@ namespace brc
 				return false;
 			}
 
-			if (ops.element_value_type == reflected_value_type_e::container || ops.element_value_type == reflected_value_type_e::bitmask)
+			if (ops.element_value_type == reflected_value_type_e::container || ops.element_value_type == reflected_value_type_e::bitmask || ops.element_value_type == reflected_value_type_e::notice)
 			{
 				diagnostics = "Plugin arrays require scalar or reflected object elements: " + string_t(type.name) + "." + field.name;
 				return false;

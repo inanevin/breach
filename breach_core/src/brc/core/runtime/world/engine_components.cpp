@@ -22,6 +22,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 #include "core/runtime/world/engine_components.hpp"
 
+#include "core/gfx/common/brixelizer_gi_backend.hpp"
 #include "core/math/math.hpp"
 #include "core/reflection/reflection_icons.hpp"
 
@@ -2346,6 +2347,19 @@ namespace brc
 							.offset		  = offsetof(world_gi_settings_t, enabled),
 							.size		  = sizeof(bool),
 							.type		  = reflected_value_type_e::boolean,
+						},
+						{
+							.ui_definition =
+								{
+									.dependency_field	  = "enabled"_hs,
+									.dependency_value	  = 1,
+									.dependency_type	  = reflected_field_dependency_type_e::show_if_equals,
+									.visibility_predicate = []() { return !brixelizer_gi_backend_t::is_supported(); },
+									.notice_severity	  = reflected_notice_severity_e::warning,
+								},
+							.name		  = "gi_unsupported_notice",
+							.display_name = "Brixelizer GI is not supported on this platform; falling back to ambient and probes.",
+							.type		  = reflected_value_type_e::notice,
 						},
 						{
 							.name		  = "use_separate_ambient",

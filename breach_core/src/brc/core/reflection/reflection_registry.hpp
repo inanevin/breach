@@ -66,6 +66,7 @@ namespace brc
 		container,
 		char_array,
 		bitmask,
+		notice,
 	};
 
 	/// <summary>
@@ -149,7 +150,17 @@ namespace brc
 	};
 
 	/// <summary>
-	/// Inspector conditional visibility rules for a reflected field.
+	/// Severity styling for an inline inspector <see cref="reflected_value_type_e::notice"/> banner.
+	/// </summary>
+	enum class reflected_notice_severity_e : u8
+	{
+		info,
+		warning,
+		error,
+	};
+
+	/// <summary>
+	/// Inspector conditional visibility and presentation rules for a reflected field.
 	/// </summary>
 	struct reflected_field_ui_definition_t
 	{
@@ -160,6 +171,12 @@ namespace brc
 		sid_t							  secondary_dependency_field = 0;
 		u32								  secondary_dependency_value = 0;
 		reflected_field_dependency_type_e secondary_dependency_type	 = reflected_field_dependency_type_e::show_if_equals;
+
+		/// <summary>Optional runtime predicate that must return <c>true</c> for this field to be displayed.</summary>
+		bool (*visibility_predicate)() = nullptr;
+
+		/// <summary>Banner severity used when <see cref="reflected_field_t::value_type"/> is <see cref="reflected_value_type_e::notice"/>.</summary>
+		reflected_notice_severity_e notice_severity = reflected_notice_severity_e::info;
 	};
 
 	/// <summary>
