@@ -21,6 +21,7 @@ in GAME-LINKING-EXCEPTION.md.
 */
 
 #include "editor_input_router.hpp"
+#include "editor_input_util.hpp"
 #include "editor_app.hpp"
 #include "editor_command_system.hpp"
 #include "editor_surface_controller.hpp"
@@ -176,9 +177,9 @@ namespace brc
 	{
 		if (ev.type == window_event_type_e::key && ev.button == static_cast<u16>(input_code_e::key_f1))
 		{
-			const bool ctrl = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+			const bool primary = editor_input_util_t::is_primary_modifier_down();
 
-			if (_play_shortcut_down || ctrl)
+			if (_play_shortcut_down || primary)
 			{
 				if (ev.sub_type == window_event_sub_type_e::release)
 					_play_shortcut_down = false;
@@ -434,17 +435,26 @@ namespace brc
 		if (ev.type != window_event_type_e::key)
 			return false;
 
-		const bool					ctrl	   = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool					primary	   = editor_input_util_t::is_primary_modifier_down();
 		editor_world_controller_t&	worlds	   = editor_world_controller_t::get();
 		const editor_world_handle_t main_world = worlds.get_main_world_handle();
 
-		if (ctrl && ev.button == static_cast<u16>(input_code_e::key_s) && ev.sub_type == window_event_sub_type_e::press && !main_world.is_null() && !worlds.get_play_session().is_playing() && !worlds.get_play_session().is_play_requested())
+#ifdef BRC_PLATFORM_OSX
+		if (primary && ev.button == static_cast<u16>(input_code_e::key_q) && ev.sub_type == window_event_sub_type_e::press)
+		{
+			editor_surface_controller_t::get().get_main_surface().runtime->set_flag(window_runtime_flags_e::close_requested);
+			return true;
+		}
+#endif
+
+		if (primary && ev.button == static_cast<u16>(input_code_e::key_s) && ev.sub_type == window_event_sub_type_e::press && !main_world.is_null() && !worlds.get_play_session().is_playing() && !worlds.get_play_session().is_play_requested())
 		{
 			worlds.save_main_world();
 			return true;
 		}
 
-		if (ctrl && (ev.button == static_cast<u16>(input_code_e::key_z) || ev.button == static_cast<u16>(input_code_e::key_r)) && (ev.sub_type == window_event_sub_type_e::press || ev.sub_type == window_event_sub_type_e::repeat))
+		if (primary && (ev.button == static_cast<u16>(input_code_e::key_z) || ev.button == static_cast<u16>(input_code_e::key_r) || ev.button == static_cast<u16>(input_code_e::key_y)) &&
+			(ev.sub_type == window_event_sub_type_e::press || ev.sub_type == window_event_sub_type_e::repeat))
 			surface.ui->get_input().set_focus(NULL_WIDGET, false);
 
 		return editor_command_system_t::get().on_window_event(ev);

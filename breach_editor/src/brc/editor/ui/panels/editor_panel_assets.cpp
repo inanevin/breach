@@ -25,6 +25,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/assets/editor_asset_manager.hpp"
 #include "editor/assets/thumbnail/editor_asset_thumbnailer.hpp"
 #include "editor/editor_directories.hpp"
+#include "editor/editor_input_util.hpp"
 #include "editor/editor_notification_controller.hpp"
 #include "editor/editor_project.hpp"
 #include "editor/editor_settings.hpp"
@@ -3704,7 +3705,7 @@ namespace brc
 			return;
 
 		editor_panel_assets_t& panel		= *static_cast<editor_panel_assets_t*>(user_data);
-		const bool			   ctrl_pressed = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool			   ctrl_pressed = editor_input_util_t::is_primary_modifier_down();
 
 		if (ev.key == static_cast<u16>(input_code_e::key_right) || ev.key == static_cast<u16>(input_code_e::key_left))
 		{
@@ -3834,7 +3835,7 @@ namespace brc
 		}
 
 		const bool shift_pressed = process_t::is_key_down(input_code_e::key_lshift) || process_t::is_key_down(input_code_e::key_rshift);
-		const bool ctrl_pressed	 = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool ctrl_pressed	 = editor_input_util_t::is_primary_modifier_down();
 		panel.select_folder(row->folder_guid, shift_pressed, ctrl_pressed);
 	}
 
@@ -3909,7 +3910,7 @@ namespace brc
 		}
 
 		const bool shift_pressed = process_t::is_key_down(input_code_e::key_lshift) || process_t::is_key_down(input_code_e::key_rshift);
-		const bool ctrl_pressed	 = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool ctrl_pressed	 = editor_input_util_t::is_primary_modifier_down();
 		panel.select_grid_item(item->guid, item->kind, shift_pressed, ctrl_pressed);
 	}
 

@@ -23,6 +23,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/commands/editor_command_entity_util.hpp"
 #include "editor/world/editor_world_edit_context.hpp"
 #include "editor/world/editor_world_util.hpp"
+#include "editor/editor_input_util.hpp"
 #include "editor/editor_world_controller.hpp"
 #include "editor/world/editor_world.hpp"
 #include "editor/assets/editor_asset_spawn.hpp"
@@ -204,7 +205,7 @@ namespace brc
 			return;
 
 		editor_widget_outliner_t& panel		   = *static_cast<editor_widget_outliner_t*>(user_data);
-		const bool				  ctrl_pressed = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool				  ctrl_pressed = editor_input_util_t::is_primary_modifier_down();
 
 		if (ev.key == static_cast<u16>(input_code_e::key_a) && ctrl_pressed)
 		{
@@ -341,7 +342,7 @@ namespace brc
 		else
 		{
 			const bool shift_pressed = process_t::is_key_down(input_code_e::key_lshift) || process_t::is_key_down(input_code_e::key_rshift);
-			const bool ctrl_pressed	 = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+			const bool ctrl_pressed	 = editor_input_util_t::is_primary_modifier_down();
 			panel.select_row(row->type, row->entity, row->folder_handle, shift_pressed, ctrl_pressed);
 		}
 	}

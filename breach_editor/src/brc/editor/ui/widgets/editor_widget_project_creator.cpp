@@ -21,6 +21,7 @@ in GAME-LINKING-EXCEPTION.md.
 */
 #include "editor/ui/widgets/editor_widget_project_creator.hpp"
 #include "editor/editor_directories.hpp"
+#include "editor/editor_input_util.hpp"
 #include "editor/editor_project.hpp"
 #include "editor/editor_settings.hpp"
 #include "editor/ui/editor_text_rasterization.hpp"
@@ -58,11 +59,11 @@ in GAME-LINKING-EXCEPTION.md.
 
 namespace brc
 {
-#define PROJECT_CREATOR_HEADER_HEIGHT	 54.0f
-#define PROJECT_CREATOR_SEARCH_HEIGHT	 34.0f
-#define PROJECT_CREATOR_RECENT_HEIGHT	 52.0f
-#define PROJECT_CREATOR_FOOTER_HEIGHT	 42.0f
-#define PROJECT_CREATOR_OUTPUT_HEIGHT	 26.0f
+#define PROJECT_CREATOR_HEADER_HEIGHT 54.0f
+#define PROJECT_CREATOR_SEARCH_HEIGHT 34.0f
+#define PROJECT_CREATOR_RECENT_HEIGHT 52.0f
+#define PROJECT_CREATOR_FOOTER_HEIGHT 42.0f
+#define PROJECT_CREATOR_OUTPUT_HEIGHT 26.0f
 
 	namespace
 	{
@@ -949,7 +950,7 @@ namespace brc
 										row.root,
 										{
 											.icon		= ICON_FOLDER,
-											.tooltip	= "Show in Explorer",
+											.tooltip	= BRC_EDITOR_REVEAL_IN_FILE_MANAGER_LABEL,
 											.on_clicked = on_recent_reveal_pressed,
 											.user_data	= &row,
 											.size		= 22.0f,

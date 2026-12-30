@@ -22,6 +22,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/world/editor_world_component_handles.hpp"
 #include "editor/blockout/editor_blockout_mesh_builder.hpp"
 #include "editor/commands/editor_command_component_edit.hpp"
+#include "editor/editor_input_util.hpp"
 #include "editor/editor_settings.hpp"
 #include "editor/ui/panels/editor_theme.hpp"
 #include "editor/world/editor_world_edit_context.hpp"
@@ -147,7 +148,7 @@ namespace brc
 
 		bool is_snapping_active(const editor_world_edit_context_t& context)
 		{
-			const bool ctrl_pressed		= process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+			const bool ctrl_pressed		= editor_input_util_t::is_primary_modifier_down();
 			const bool snapping_default = context.get_transform_snapping() == editor_transform_snapping_e::default_;
 			return ctrl_pressed ? !snapping_default : snapping_default;
 		}

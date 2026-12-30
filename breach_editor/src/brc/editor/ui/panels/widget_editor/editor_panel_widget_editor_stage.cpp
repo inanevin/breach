@@ -23,6 +23,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/ui/panels/widget_editor/editor_panel_widget_editor.hpp"
 
 #include "editor/editor_app.hpp"
+#include "editor/editor_input_util.hpp"
 #include "editor/editor_renderer.hpp"
 #include "editor/ui/editor_text_rasterization.hpp"
 #include "editor/ui/panels/editor_theme.hpp"
@@ -493,7 +494,7 @@ namespace brc
 
 		const vec2f_t stage_pos = screen_to_stage(pos);
 		const sid_t	  hit_guid	= hit_test_stage_node(stage_pos);
-		const bool	  ctrl		= process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool	  ctrl		= editor_input_util_t::is_primary_modifier_down();
 
 		if (ctrl && hit_guid != NULL_SID)
 			toggle_node_selection(hit_guid, false);
@@ -734,7 +735,7 @@ namespace brc
 		if (ev.action != ui::key_action_e::press || _selected_node_guid == NULL_SID)
 			return;
 
-		const bool ctrl	 = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool ctrl	 = editor_input_util_t::is_primary_modifier_down();
 		const bool shift = ev.shift;
 
 		if (ev.key == static_cast<u16>(input_code_e::key_delete) || (!ctrl && ev.key == static_cast<u16>(input_code_e::key_x)))

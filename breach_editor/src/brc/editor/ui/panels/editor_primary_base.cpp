@@ -36,6 +36,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/ui/widgets/editor_widgets_draws.hpp"
 #include "editor/ui/widgets/editor_widgets_misc.hpp"
 #include "editor/editor_app.hpp"
+#include "editor/editor_input_util.hpp"
 #include "editor/editor_project_cooker.hpp"
 #include "editor/editor_surface_controller.hpp"
 #include "editor/plugin/editor_plugin_manager.hpp"
@@ -126,7 +127,7 @@ namespace brc
 			},
 			{
 				.text	  = "Save World",
-				.shortcut = "Ctrl+S",
+				.shortcut = BRC_EDITOR_SHORTCUT("S"),
 				.disabled_query =
 					[](void* user_data) {
 						const editor_world_controller_t& worlds	 = editor_world_controller_t::get();
@@ -156,17 +157,17 @@ namespace brc
 				.command		= static_cast<u16>(editor_file_menu_commands_e::project_reload_plugin),
 			},
 			{.text = "Session", .kind = editor_action_menu_row_kind_e::title},
-			{.text = "Exit", .shortcut = "Alt+F4", .command = static_cast<u16>(editor_file_menu_commands_e::file_exit)},
+			{.text = "Exit", .shortcut = BRC_EDITOR_EXIT_SHORTCUT, .command = static_cast<u16>(editor_file_menu_commands_e::file_exit)},
 		};
 
 		const editor_action_menu_row_desc_t EDIT_ROWS[] = {
 			{.text = "History", .kind = editor_action_menu_row_kind_e::title},
-			{.text = "Undo", .shortcut = "Ctrl+Z", .command = static_cast<u16>(editor_file_menu_commands_e::edit_undo)},
-			{.text = "Redo", .shortcut = "Ctrl+Y", .command = static_cast<u16>(editor_file_menu_commands_e::edit_redo)},
+			{.text = "Undo", .shortcut = BRC_EDITOR_SHORTCUT("Z"), .command = static_cast<u16>(editor_file_menu_commands_e::edit_undo)},
+			{.text = "Redo", .shortcut = BRC_EDITOR_REDO_SHORTCUT, .command = static_cast<u16>(editor_file_menu_commands_e::edit_redo)},
 			{.text = "Clipboard", .kind = editor_action_menu_row_kind_e::title},
-			{.text = "Cut", .shortcut = "Ctrl+X", .command = static_cast<u16>(editor_file_menu_commands_e::edit_cut)},
-			{.text = "Copy", .shortcut = "Ctrl+C", .command = static_cast<u16>(editor_file_menu_commands_e::edit_copy)},
-			{.text = "Paste", .shortcut = "Ctrl+V", .command = static_cast<u16>(editor_file_menu_commands_e::edit_paste)},
+			{.text = "Cut", .shortcut = BRC_EDITOR_SHORTCUT("X"), .command = static_cast<u16>(editor_file_menu_commands_e::edit_cut)},
+			{.text = "Copy", .shortcut = BRC_EDITOR_SHORTCUT("C"), .command = static_cast<u16>(editor_file_menu_commands_e::edit_copy)},
+			{.text = "Paste", .shortcut = BRC_EDITOR_SHORTCUT("V"), .command = static_cast<u16>(editor_file_menu_commands_e::edit_paste)},
 		};
 
 		const editor_action_menu_row_desc_t LAYOUT_ROWS[] = {
@@ -177,12 +178,12 @@ namespace brc
 			{.text = "Editor", .kind = editor_action_menu_row_kind_e::title},
 			{
 				.text	  = "Align Camera to Selection",
-				.shortcut = "Ctrl+G",
+				.shortcut = BRC_EDITOR_SHORTCUT("G"),
 				.command  = static_cast<u16>(editor_file_menu_commands_e::view_align_camera),
 			},
 			{
 				.text	  = "Align Selection to Camera",
-				.shortcut = "Ctrl+F",
+				.shortcut = BRC_EDITOR_SHORTCUT("F"),
 				.command  = static_cast<u16>(editor_file_menu_commands_e::view_align_selection),
 			},
 			{.text = "Layouts", .children = LAYOUT_ROWS, .child_count = static_cast<u16>(sizeof(LAYOUT_ROWS) / sizeof(LAYOUT_ROWS[0]))},

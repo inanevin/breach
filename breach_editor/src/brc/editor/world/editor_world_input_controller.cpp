@@ -25,6 +25,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/assets/editor_asset_spawn.hpp"
 #include "editor/commands/editor_commands_entity.hpp"
 #include "editor/commands/editor_commands_world_view.hpp"
+#include "editor/editor_input_util.hpp"
 #include "editor/editor_settings.hpp"
 #include "editor/editor_surface_controller.hpp"
 #include "editor/ui/editor_payload_controller.hpp"
@@ -256,7 +257,7 @@ namespace brc
 
 		if (_box_select_active)
 		{
-			const bool	  incremental_selection = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+			const bool	  incremental_selection = editor_input_util_t::is_primary_modifier_down();
 			const vec2f_t start					= _box_select_start;
 			const vec2f_t end					= {math::clamp(relative_position.x, 0.0f, 1.0f), math::clamp(relative_position.y, 0.0f, 1.0f)};
 
@@ -270,7 +271,7 @@ namespace brc
 
 		if (was_box_pending && hovered)
 		{
-			const bool incremental_selection = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+			const bool incremental_selection = editor_input_util_t::is_primary_modifier_down();
 
 			_world->request_entity_pick(relative_position, incremental_selection);
 		}
@@ -399,7 +400,7 @@ namespace brc
 			return true;
 		}
 
-		const bool ctrl_pressed = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool ctrl_pressed = editor_input_util_t::is_primary_modifier_down();
 
 		const bool shift_pressed = process_t::is_key_down(input_code_e::key_lshift) || process_t::is_key_down(input_code_e::key_rshift);
 
@@ -794,7 +795,7 @@ namespace brc
 				return key_press(ev.button);
 			}
 
-			if (ev.button != static_cast<u16>(input_code_e::key_r) || process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl))
+			if (ev.button != static_cast<u16>(input_code_e::key_r) || editor_input_util_t::is_primary_modifier_down())
 				return false;
 
 			if (!drawing)
@@ -929,7 +930,7 @@ namespace brc
 		if (ev.sub_type != window_event_sub_type_e::press && ev.sub_type != window_event_sub_type_e::release)
 			return false;
 
-		const bool ctrl_pressed	 = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool ctrl_pressed	 = editor_input_util_t::is_primary_modifier_down();
 		const bool shift_pressed = process_t::is_key_down(input_code_e::key_lshift) || process_t::is_key_down(input_code_e::key_rshift);
 
 		if (ctrl_pressed && !shift_pressed && (ev.button == static_cast<u16>(input_code_e::key_g) || ev.button == static_cast<u16>(input_code_e::key_f)))

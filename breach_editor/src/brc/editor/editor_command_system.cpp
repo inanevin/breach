@@ -20,6 +20,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 */
 #include "editor/editor_command_system.hpp"
+#include "editor/editor_input_util.hpp"
 #include <brc/core/input/input_mappings.hpp>
 #include <brc/core/io/log.hpp>
 #include <brc/core/platform/common_window.hpp>
@@ -274,17 +275,22 @@ namespace brc
 		if (ev.sub_type != window_event_sub_type_e::press && ev.sub_type != window_event_sub_type_e::repeat)
 			return false;
 
-		const bool ctrl = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
-		if (!ctrl)
+		const bool primary = editor_input_util_t::is_primary_modifier_down();
+
+		if (!primary)
 			return false;
 
 		if (ev.button == static_cast<u16>(input_code_e::key_z))
 		{
-			undo();
+			if (editor_input_util_t::is_shift_down())
+				redo();
+			else
+				undo();
+
 			return true;
 		}
 
-		if (ev.button == static_cast<u16>(input_code_e::key_r))
+		if (ev.button == static_cast<u16>(input_code_e::key_r) || ev.button == static_cast<u16>(input_code_e::key_y))
 		{
 			redo();
 			return true;

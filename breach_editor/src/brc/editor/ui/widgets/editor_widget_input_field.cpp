@@ -20,6 +20,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 */
 #include "editor/ui/widgets/editor_widget_input_field.hpp"
+#include "editor/editor_input_util.hpp"
 #include "editor/ui/editor_text_rasterization.hpp"
 #include "editor/ui/panels/editor_theme.hpp"
 
@@ -840,7 +841,7 @@ namespace brc
 			return;
 
 		editor_input_field_t& field = *static_cast<editor_input_field_t*>(user_data);
-		const bool			  ctrl	= process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool			  ctrl	= editor_input_util_t::is_primary_modifier_down();
 
 		if (ev.key == static_cast<u16>(input_code_e::key_left))
 		{

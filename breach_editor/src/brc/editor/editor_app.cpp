@@ -80,7 +80,11 @@ namespace brc
 
 		engine_runtime_t& runtime = engine_runtime_t::get();
 
+#ifdef BRC_PLATFORM_OSX
+		editor_text_rasterization_t::set_subpixel_enabled(false);
+#else
 		editor_text_rasterization_t::set_subpixel_enabled(true);
+#endif
 		editor_directories_t::init_paths();
 
 		if (!editor_upgrader_t::validate_editor_settings())

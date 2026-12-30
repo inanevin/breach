@@ -25,6 +25,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/world/editor_world_rendering.hpp"
 #include "editor/world/editor_world_util.hpp"
 #include "editor/assets/editor_asset_spawn.hpp"
+#include "editor/editor_input_util.hpp"
 #include "editor/editor_settings.hpp"
 #include "editor/editor_world_controller.hpp"
 #include "editor/ui/editor_payload_controller.hpp"
@@ -487,7 +488,7 @@ namespace brc
 		if (input.control_type == editor_transform_control_type_e::invalid || (input.control_type == editor_transform_control_type_e::scale && !_gizmo_callbacks.allow_scale))
 			return false;
 
-		const bool ctrl_pressed		= process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool ctrl_pressed		= editor_input_util_t::is_primary_modifier_down();
 		const bool snapping_default = _edit_context.get_transform_snapping() == editor_transform_snapping_e::default_;
 		const bool snapping_active	= ctrl_pressed ? !snapping_default : snapping_default;
 

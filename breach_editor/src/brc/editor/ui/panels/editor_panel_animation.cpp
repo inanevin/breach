@@ -25,6 +25,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/assets/editor_asset_manager.hpp"
 #include "editor/commands/editor_command_animation_events.hpp"
 #include "editor/editor_command_system.hpp"
+#include "editor/editor_input_util.hpp"
 #include "editor/editor_surface_controller.hpp"
 #include "editor/ui/editor_action_menu_controller.hpp"
 #include "editor/editor_world_controller.hpp"
@@ -81,13 +82,13 @@ namespace brc
 #define ANIMATION_VIEWER_SPLIT_BORDER_THICKNESS_MULT 2.0f
 #define ANIMATION_VIEWER_TIMELINE_FRAME_RATE		 30.0f
 #define ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME	 12.0f
-#define ANIMATION_VIEWER_TIMELINE_PADDING (editor_custom_draws_t::PLAYHEAD_CAP_WIDTH * 0.5f + 1.0f)
+#define ANIMATION_VIEWER_TIMELINE_PADDING			 (editor_custom_draws_t::PLAYHEAD_CAP_WIDTH * 0.5f + 1.0f)
 #define ANIMATION_VIEWER_TIMELINE_LABEL_INTERVAL	 5
 #define ANIMATION_VIEWER_TIMELINE_MINOR_TICK_HEIGHT	 4.0f
 #define ANIMATION_VIEWER_TIMELINE_MAJOR_TICK_HEIGHT	 8.0f
 #define ANIMATION_VIEWER_TIMELINE_KEY_SIZE			 4.0f
 #define ANIMATION_VIEWER_TIMELINE_SCRUB_LABEL_OFFSET 24.0f
-#define ANIMATION_VIEWER_TIMELINE_LABEL_MARGIN 2.0f
+#define ANIMATION_VIEWER_TIMELINE_LABEL_MARGIN		 2.0f
 
 	struct editor_panel_animation_t::event_item_t
 	{
@@ -1331,7 +1332,7 @@ namespace brc
 		const auto label_end   = std::upper_bound(label_begin, panel._timeline_labels.end(), last_frame, [](u32 frame, const timeline_label_t& label) { return frame < label.frame; });
 
 		// playhead cap in upper ruler strip
-		const f32 cursor_x	  = out.pos.x + (ANIMATION_VIEWER_TIMELINE_PADDING + panel._cursor_time * ANIMATION_VIEWER_TIMELINE_FRAME_RATE * ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME + in.scroll_offset.x) * scale;
+		const f32			  cursor_x	= out.pos.x + (ANIMATION_VIEWER_TIMELINE_PADDING + panel._cursor_time * ANIMATION_VIEWER_TIMELINE_FRAME_RATE * ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME + in.scroll_offset.x) * scale;
 		const font_runtime_t* mono_font = resource_manager_t::get().find_runtime<font_runtime_t>(theme.font_default_mono);
 		const font_runtime_t* ui_font	= resource_manager_t::get().find_runtime<font_runtime_t>(theme.font_default);
 		const font_runtime_t* font		= mono_font != nullptr && mono_font->face != nullptr ? mono_font : ui_font;
@@ -1352,7 +1353,7 @@ namespace brc
 			const bool	  is_selected = index == panel._selected_event;
 			const vec4f_t color		  = is_selected ? theme.color_accent0_light : theme.color_accent0;
 
-			const vec2f_t path[4]	  = {
+			const vec2f_t path[4] = {
 				{x, event_y - event_size},
 				{x + event_size, event_y},
 				{x, event_y + event_size},
@@ -1361,7 +1362,7 @@ namespace brc
 
 			if (is_selected)
 			{
-				const f32	  ring_size	   = event_size + 1.5f * scale;
+				const f32 ring_size = event_size + 1.5f * scale;
 
 				const vec2f_t ring_path[4] = {
 					{x, event_y - ring_size},
@@ -1802,9 +1803,9 @@ namespace brc
 
 	void editor_panel_animation_t::update_event_drag(f32 x)
 	{
-		const f32 scale = ui::get_valid_scale(_ui->get_ui_scale());
+		const f32 scale	 = ui::get_valid_scale(_ui->get_ui_scale());
 		const f32 frames = math::round((x - _event_drag_start_x) / (ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME * scale));
-		const f32 time = math::clamp(_event_drag_start_time + frames / ANIMATION_VIEWER_TIMELINE_FRAME_RATE, 0.0f, _duration);
+		const f32 time	 = math::clamp(_event_drag_start_time + frames / ANIMATION_VIEWER_TIMELINE_FRAME_RATE, 0.0f, _duration);
 
 		if (time == _events[_selected_event].time)
 			return;
@@ -1821,7 +1822,7 @@ namespace brc
 		}
 
 		_events[_selected_event].time = time;
-		_scrubbing = true;
+		_scrubbing					  = true;
 		set_timeline_cursor_time(time);
 	}
 
@@ -2180,7 +2181,7 @@ namespace brc
 	void editor_panel_animation_t::finish_event_edit()
 	{
 		const bool dragged = _dragging_event;
-		_dragging_event = false;
+		_dragging_event	   = false;
 
 		if (!_edit_previous_stream)
 			return;
@@ -2273,7 +2274,7 @@ namespace brc
 		if (ev.action != ui::key_action_e::press || panel._selected_event == UINT32_MAX || router.is_popup_scope_active())
 			return;
 
-		const bool ctrl = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool ctrl = editor_input_util_t::is_primary_modifier_down();
 
 		if (ev.key == static_cast<u16>(input_code_e::key_delete) || (!ctrl && ev.key == static_cast<u16>(input_code_e::key_x)))
 			panel.delete_event();

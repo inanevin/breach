@@ -23,6 +23,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/ui/widgets/sequencer/editor_widget_sequencer.hpp"
 #include "editor/assets/editor_asset_descriptions.hpp"
 #include "editor/assets/editor_asset_manager.hpp"
+#include "editor/editor_input_util.hpp"
 #include "editor/editor_world_controller.hpp"
 #include "editor/ui/editor_action_menu_controller.hpp"
 #include "editor/ui/editor_popup_controller.hpp"
@@ -261,7 +262,7 @@ namespace brc
 		const sequence_def_t& sequence = _controller->get_sequence();
 		const f32			  max_t	   = clamp_to_duration ? math::max(sequence.duration, 0.0f) : SEQUENCER_MAX_DURATION;
 		const f32			  clamped  = math::clamp(raw_time, 0.0f, max_t);
-		const bool			  ctrl	   = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool			  ctrl	   = editor_input_util_t::is_primary_modifier_down();
 
 		if (!ctrl)
 		{
@@ -1625,7 +1626,7 @@ namespace brc
 			const f32  new_span		= self._drag_scale_handle == scale_handle_e::right ? (curr_t - self._scale_anchor_time) : (self._scale_anchor_time - curr_t);
 			const f32  factor		= math::clamp(new_span / math::max(self._scale_initial_span, 0.005f), 0.05f, 20.0f);
 			const f32  anchor		= self._scale_anchor_time;
-			const bool ctrl			= process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+			const bool ctrl			= editor_input_util_t::is_primary_modifier_down();
 			const f32  max_dur		= math::max(sequence.duration, 0.0f);
 
 			self._scale_current_factor	  = factor;
@@ -2230,7 +2231,7 @@ namespace brc
 		if (!self._dragging_keys)
 			return;
 
-		const bool ctrl			  = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool ctrl			  = editor_input_util_t::is_primary_modifier_down();
 		const f32  max_dur		  = math::max(sequence.duration, 0.0f);
 		bool	   snapped_elem	  = false;
 		const f32  snapped_anchor = self.snap_drag_time(math::max(self._drag_anchor_initial_time + dt, 0.0f), true, true, true, true, UINT32_MAX, UINT32_MAX, snapped_elem);
@@ -2356,7 +2357,7 @@ namespace brc
 
 	void editor_widget_sequencer_t::handle_timeline_wheel(f32 delta)
 	{
-		const bool ctrl = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool ctrl = editor_input_util_t::is_primary_modifier_down();
 
 		if (ctrl)
 		{
@@ -2408,7 +2409,7 @@ namespace brc
 		if (ev.action != ui::key_action_e::press)
 			return;
 
-		const bool ctrl = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool ctrl = editor_input_util_t::is_primary_modifier_down();
 
 		if (ev.key == static_cast<u16>(input_code_e::key_space))
 		{
@@ -2517,8 +2518,8 @@ namespace brc
 		}
 
 		// playhead cap on ruler
-		const f32 cursor_x = out.pos.x + (SEQUENCER_TIMELINE_PAD + self._controller->get_cursor_time() * self._pixels_per_second + scroll_x) * scale;
-		char cur_txt[16] = {};
+		const f32 cursor_x	  = out.pos.x + (SEQUENCER_TIMELINE_PAD + self._controller->get_cursor_time() * self._pixels_per_second + scroll_x) * scale;
+		char	  cur_txt[16] = {};
 		std::snprintf(cur_txt, sizeof(cur_txt), "%.2fs", self._controller->get_cursor_time());
 		editor_custom_draws_t::add_playhead_cap(canvas, {cursor_x, out.pos.y}, scale, font, cur_txt, static_cast<u32>(std::strlen(cur_txt)), paint.get_pipelines(), draw_order);
 

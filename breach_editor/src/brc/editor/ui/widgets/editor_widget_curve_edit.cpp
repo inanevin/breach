@@ -20,6 +20,7 @@ in GAME-LINKING-EXCEPTION.md.
 */
 
 #include "editor/ui/widgets/editor_widget_curve_edit.hpp"
+#include "editor/editor_input_util.hpp"
 #include "editor/ui/editor_text_rasterization.hpp"
 #include "editor/ui/editor_tooltip_controller.hpp"
 #include "editor/ui/panels/editor_theme.hpp"
@@ -434,7 +435,7 @@ namespace brc
 							  .toggled_icon_color	 = theme.color_accent2,
 							  .icon					 = ICON_MAGNET,
 							  .toggled_icon			 = ICON_MAGNET,
-							  .tooltip				 = "Snap keys to 0.05 grid (or hold Ctrl while dragging)",
+							  .tooltip				 = "Snap keys to 0.05 grid (or hold " BRC_EDITOR_PRIMARY_MOD_LABEL " while dragging)",
 							  .on_clicked			 = on_snap_toggled,
 							  .user_data			 = this,
 							  .size					 = theme.item_height,
@@ -1460,7 +1461,7 @@ namespace brc
 
 	bool editor_widget_curve_edit_t::is_snap_active() const
 	{
-		return _snap_enabled || process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		return _snap_enabled || editor_input_util_t::is_primary_modifier_down();
 	}
 
 	vec4f_t editor_widget_curve_edit_t::get_channel_color(u32 channel) const
@@ -1999,7 +2000,7 @@ namespace brc
 			return;
 
 		editor_widget_curve_edit_t& edit = *static_cast<editor_widget_curve_edit_t*>(user_data);
-		const bool					ctrl = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool					ctrl = editor_input_util_t::is_primary_modifier_down();
 
 		if (ev.action == ui::key_action_e::press && ctrl && ev.key == static_cast<u16>(input_code_e::key_a))
 		{

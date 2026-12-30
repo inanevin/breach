@@ -23,6 +23,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/ui/panels/widget_editor/editor_panel_widget_editor.hpp"
 
 #include "editor/editor_app.hpp"
+#include "editor/editor_input_util.hpp"
 #include "editor/editor_surface_controller.hpp"
 #include "editor/ui/editor_action_menu_controller.hpp"
 #include "editor/ui/editor_payload_controller.hpp"
@@ -82,7 +83,7 @@ namespace brc
 		const editor_action_menu_row_desc_t HIERARCHY_ROW_MENU_ROWS[] = {
 			{.text = "Create", .children = CREATE_SUBMENU_ROWS, .child_count = static_cast<u16>(std::size(CREATE_SUBMENU_ROWS))},
 			{.text = "Rename", .shortcut = "F2", .command = whc_rename},
-			{.text = "Duplicate", .shortcut = "Ctrl+D", .command = whc_duplicate},
+			{.text = "Duplicate", .shortcut = BRC_EDITOR_SHORTCUT("D"), .command = whc_duplicate},
 			{.text = "Move Up", .command = whc_move_up},
 			{.text = "Move Down", .command = whc_move_down},
 			{.text = "Toggle Visible", .command = whc_toggle_visible},
@@ -632,7 +633,7 @@ namespace brc
 		if (btn != ui::mouse_button_e::left)
 			return;
 
-		const bool ctrl	 = process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool ctrl	 = editor_input_util_t::is_primary_modifier_down();
 		const bool shift = process_t::is_key_down(input_code_e::key_lshift) || process_t::is_key_down(input_code_e::key_rshift);
 
 		if (shift)
@@ -699,7 +700,7 @@ namespace brc
 			return;
 
 		editor_panel_widget_editor_t& panel = *static_cast<editor_panel_widget_editor_t*>(user_data);
-		const bool					  ctrl	= process_t::is_key_down(input_code_e::key_lctrl) || process_t::is_key_down(input_code_e::key_rctrl);
+		const bool					  ctrl	= editor_input_util_t::is_primary_modifier_down();
 
 		if (ctrl && ev.key == static_cast<u16>(input_code_e::key_a))
 		{
