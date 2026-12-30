@@ -69,6 +69,7 @@ namespace brc
 	struct command_bind_layout_compute_t;
 	struct command_dispatch_t;
 	struct command_barrier_t;
+	struct metal_backend_state_t;
 
 	/// <summary>
 	/// Metal 3.2 graphics backend singleton owning the device, bindless descriptor tables, residency set, queues, command buffers, and GPU resource pools.
@@ -376,8 +377,9 @@ namespace brc
 #pragma endregion
 
 	private:
-		gfx_handle_t _queue_graphics = {};
-		gfx_handle_t _queue_transfer = {};
-		gfx_handle_t _queue_compute	 = {};
+		metal_backend_state_t* _state		   = nullptr;
+		gfx_handle_t		   _queue_graphics = {};
+		gfx_handle_t		   _queue_transfer = {};
+		gfx_handle_t		   _queue_compute  = {};
 	};
 }
