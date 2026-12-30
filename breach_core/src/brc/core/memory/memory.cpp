@@ -46,7 +46,11 @@ namespace brc
 #ifdef BRC_COMPILER_MSVC
 		void* ptr = _aligned_malloc(size, alignment);
 #else
-		void* ptr = std::aligned_alloc(alignment, size);
+		const size_t effective_alignment = alignment < sizeof(void*) ? sizeof(void*) : alignment;
+		void*		 ptr				 = nullptr;
+
+		if (posix_memalign(&ptr, effective_alignment, size == 0 ? 1 : size) != 0)
+			ptr = nullptr;
 #endif
 #ifdef BRC_USE_MEMORY_TRACER
 		memory_tracer_t::get().on_allocation(ptr, size);

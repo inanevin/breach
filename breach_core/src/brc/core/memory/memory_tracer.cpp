@@ -31,16 +31,22 @@ in GAME-LINKING-EXCEPTION.md.
 #include <tracy/Tracy.hpp>
 #include <fstream>
 #include <sstream>
+#include <iostream>
+
+#ifdef BRC_PLATFORM_WINDOWS
 #include <Windows.h>
 #include <DbgHelp.h>
 
-#include <iostream>
-
 #pragma comment(lib, "pdh.lib")
 #pragma comment(lib, "DbgHelp.lib")
+#elif defined(BRC_PLATFORM_OSX)
+#include <dlfcn.h>
+#include <execinfo.h>
+#endif
 
 namespace brc
 {
+#ifdef BRC_PLATFORM_WINDOWS
 	namespace
 	{
 		void print(u32 n)
@@ -57,6 +63,7 @@ namespace brc
 			}
 		}
 	}
+#endif
 
 	void memory_tracer_t::on_allocation(void* ptr, size_t sz)
 	{
@@ -96,13 +103,28 @@ namespace brc
 
 	void memory_tracer_t::capture_trace(memory_track_t& track)
 	{
+#ifdef BRC_PLATFORM_WINDOWS
 		track.stack_size = CaptureStackBackTrace(3, MEMORY_STACK_TRACE_SIZE, track.stack, nullptr);
+#elif defined(BRC_PLATFORM_OSX)
+		void*	  frames[MEMORY_STACK_TRACE_SIZE + 3] = {};
+		const int captured							  = backtrace(frames, MEMORY_STACK_TRACE_SIZE + 3);
+		const int skip								  = captured > 3 ? 3 : captured;
+		const int count								  = captured - skip;
+		track.stack_size							  = static_cast<unsigned short>(count);
+
+		if (count > 0)
+			BRC_MEMCPY(track.stack, frames + skip, static_cast<size_t>(count) * sizeof(void*));
+#else
+		track.stack_size = 0;
+#endif
 	}
 
 	memory_tracer_t::~memory_tracer_t()
 	{
+#ifdef BRC_PLATFORM_WINDOWS
 		HANDLE process = GetCurrentProcess();
 		SymCleanup(process);
+#endif
 
 		check_leaks();
 	}
@@ -116,6 +138,7 @@ namespace brc
 		{
 			total_leak += alloc.size;
 
+#ifdef BRC_PLATFORM_WINDOWS
 			HANDLE		process = GetCurrentProcess();
 			static bool inited	= false;
 
@@ -179,6 +202,25 @@ namespace brc
 
 			std::free(line);
 			std::free(symbolAll);
+#elif defined(BRC_PLATFORM_OSX)
+			for (int i = 0; i < alloc.stack_size; ++i)
+			{
+				leak_stream << "------ Stack Trace " << i << "------\n";
+
+				Dl_info info = {};
+
+				if (dladdr(alloc.stack[i], &info) != 0)
+				{
+					if (info.dli_sname != nullptr)
+						leak_stream << "Symbol:" << info.dli_sname << "\n";
+
+					if (info.dli_fname != nullptr)
+						leak_stream << "Module:" << info.dli_fname << "\n";
+				}
+
+				leak_stream << "Address:" << alloc.stack[i] << "\n";
+			}
+#endif
 
 			leak_stream << "\n";
 			leak_stream << "\n";
@@ -193,7 +235,11 @@ namespace brc
 			process_t::message_box("Leak detected!", head.str().c_str());
 			leak_stream.clear();
 			head.clear();
+#ifdef BRC_PLATFORM_WINDOWS
 			__debugbreak();
+#else
+			__builtin_trap();
+#endif
 		}
 	}
 }

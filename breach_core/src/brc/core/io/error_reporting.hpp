@@ -27,7 +27,9 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/data/string.hpp"
 #include "core/common/size_definitions.hpp"
 
+#ifdef BRC_PLATFORM_WINDOWS
 struct _EXCEPTION_POINTERS;
+#endif
 
 namespace brc
 {
@@ -110,9 +112,14 @@ namespace brc
 
 	private:
 		static void on_log(log_source_e source, log_level_e level, const char* message, void* user_data);
+#ifdef BRC_PLATFORM_WINDOWS
 		[[noreturn]] void report_crash_impl(const char* reason, _EXCEPTION_POINTERS* exception) noexcept;
-		bool		write_crash_details(_EXCEPTION_POINTERS* exception) noexcept;
-		bool		write_line(const char* level, const char* message) noexcept;
+		bool			  write_crash_details(_EXCEPTION_POINTERS* exception) noexcept;
+#else
+		[[noreturn]] void report_crash_impl(const char* reason, void* context) noexcept;
+		bool			  write_crash_details(void* context) noexcept;
+#endif
+		bool write_line(const char* level, const char* message) noexcept;
 		void		close_file();
 
 	private:

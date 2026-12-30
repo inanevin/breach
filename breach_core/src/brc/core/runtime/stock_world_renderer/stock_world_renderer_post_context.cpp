@@ -34,6 +34,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/runtime/resources/texture.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 #define FFX_CPU

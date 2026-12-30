@@ -24,6 +24,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "stock_world_renderer_gpu_data.hpp"
 #include "stock_world_renderer_passes.hpp"
 
+#include "core/data/parallel_util.hpp"
 #include "core/data/span.hpp"
 #include "core/gfx/backend/backend.hpp"
 #include "core/io/assert.hpp"
@@ -33,7 +34,6 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/runtime/world_renderer/world_render_config.hpp"
 
 #include <cstdio>
-#include <execution>
 #include <tracy/Tracy.hpp>
 
 namespace brc
@@ -322,11 +322,10 @@ namespace brc
 		const bool bloom_active	  = snapshot.post_process.bloom.enabled != 0 && _core_context.get_post_context().is_bloom_created();
 		const bool has_reflection = _prepare.get_reflection_capture().allocation != nullptr;
 
-		const u32 render_task_indices[5] = {0, 1, 2, 3, 4};
 		const u32 first_phase_task_count = 3u + static_cast<u32>(ssao_active) + static_cast<u32>(has_reflection);
 		u32		  task_draw_counts[5]	 = {};
 
-		std::for_each(std::execution::par, render_task_indices, render_task_indices + first_phase_task_count, [&](u32 task_index) {
+		parallel_util::for_each_index(first_phase_task_count, [&](u32 task_index) {
 			render_access_scope_t render_scope = {};
 
 			switch (task_index)

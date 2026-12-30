@@ -26,14 +26,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/common/size_definitions.hpp"
 #include "core/data/string.hpp"
 #include "core/data/vector.hpp"
-
-namespace std
-{
-	namespace filesystem
-	{
-		class path;
-	}
-}
+#include <filesystem>
 
 namespace brc
 {

@@ -34844,7 +34844,7 @@ static ma_result ma_context_get_device_info__coreaudio(ma_context* pContext, ma_
                         ma_uint32 standardSampleRate = g_maStandardSampleRatePriorities[iStandardSampleRate];
                         if (standardSampleRate >= pSampleRateRanges[iSampleRate].mMinimum && standardSampleRate <= pSampleRateRanges[iSampleRate].mMaximum) {
                             /* We have a new data format_t. Add it to the list. */
-                            pDeviceInfo->nativeDataFormats[pDeviceInfo->nativeDataFormatCount].format_t     = format_t;
+                            pDeviceInfo->nativeDataFormats[pDeviceInfo->nativeDataFormatCount].format       = format_t;
                             pDeviceInfo->nativeDataFormats[pDeviceInfo->nativeDataFormatCount].channels   = channels;
                             pDeviceInfo->nativeDataFormats[pDeviceInfo->nativeDataFormatCount].sampleRate = standardSampleRate;
                             pDeviceInfo->nativeDataFormats[pDeviceInfo->nativeDataFormatCount].flags      = 0;
@@ -34951,7 +34951,7 @@ static ma_result ma_context_get_device_info__coreaudio(ma_context* pContext, ma_
         /* Only a single format_t is being reported for iOS. */
         pDeviceInfo->nativeDataFormatCount = 1;
 
-        result = ma_format_from_AudioStreamBasicDescription(&bestFormat, &pDeviceInfo->nativeDataFormats[0].format_t);
+        result = ma_format_from_AudioStreamBasicDescription(&bestFormat, &pDeviceInfo->nativeDataFormats[0].format);
         if (result != MA_SUCCESS) {
             return result;
         }

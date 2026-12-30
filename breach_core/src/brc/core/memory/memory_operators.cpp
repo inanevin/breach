@@ -44,7 +44,7 @@ void* operator new[](size_t size)
 	return ptr;
 }
 
-void operator delete[](void* ptr)
+void operator delete[](void* ptr) noexcept
 {
 #ifdef BRC_USE_MEMORY_TRACER
 	brc::memory_tracer_t::get().on_free(ptr);
@@ -53,7 +53,7 @@ void operator delete[](void* ptr)
 	free(ptr);
 }
 
-void operator delete(void* ptr)
+void operator delete(void* ptr) noexcept
 {
 #ifdef BRC_USE_MEMORY_TRACER
 	brc::memory_tracer_t::get().on_free(ptr);
@@ -62,7 +62,7 @@ void operator delete(void* ptr)
 	free(ptr);
 }
 
-void operator delete(void* ptr, size_t sz)
+void operator delete(void* ptr, size_t sz) noexcept
 {
 #ifdef BRC_USE_MEMORY_TRACER
 	brc::memory_tracer_t::get().on_free(ptr);
@@ -71,7 +71,7 @@ void operator delete(void* ptr, size_t sz)
 	free(ptr);
 }
 
-void operator delete[](void* ptr, std::size_t sz)
+void operator delete[](void* ptr, std::size_t sz) noexcept
 {
 #ifdef BRC_USE_MEMORY_TRACER
 	brc::memory_tracer_t::get().on_free(ptr);
@@ -80,7 +80,7 @@ void operator delete[](void* ptr, std::size_t sz)
 	free(ptr);
 }
 
-void operator delete(void* ptr, const std::nothrow_t& tag)
+void operator delete(void* ptr, const std::nothrow_t& tag) noexcept
 {
 #ifdef BRC_USE_MEMORY_TRACER
 	brc::memory_tracer_t::get().on_free(ptr);
@@ -89,7 +89,7 @@ void operator delete(void* ptr, const std::nothrow_t& tag)
 	free(ptr);
 }
 
-void operator delete[](void* ptr, const std::nothrow_t& tag)
+void operator delete[](void* ptr, const std::nothrow_t& tag) noexcept
 {
 #ifdef BRC_USE_MEMORY_TRACER
 	brc::memory_tracer_t::get().on_free(ptr);

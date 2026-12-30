@@ -22,6 +22,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/data/string_util.hpp"
 #include "core/memory/memory.hpp"
 #include "core/io/assert.hpp"
+#include <algorithm>
 #include <charconv>
 #include <cstdlib>
 
@@ -74,13 +75,36 @@ namespace brc
 			WideCharToMultiByte(CP_UTF8, 0, wch, -1, result.data(), needed, nullptr, nullptr);
 			return result;
 #else
-			const size_t needed = std::wcstombs(nullptr, wch, 0);
+			string_t result = {};
 
-			if (needed == static_cast<size_t>(-1) || needed == 0)
-				return {};
+			for (const wchar_t* it = wch; *it != L'\0'; ++it)
+			{
+				const u32 cp = static_cast<u32>(*it);
 
-			string_t result(needed, '\0');
-			std::wcstombs(result.data(), wch, needed + 1);
+				if (cp <= 0x7Fu)
+				{
+					result.push_back(static_cast<char>(cp));
+				}
+				else if (cp <= 0x7FFu)
+				{
+					result.push_back(static_cast<char>(0xC0u | (cp >> 6)));
+					result.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+				}
+				else if (cp <= 0xFFFFu)
+				{
+					result.push_back(static_cast<char>(0xE0u | (cp >> 12)));
+					result.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+					result.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+				}
+				else if (cp <= 0x10FFFFu)
+				{
+					result.push_back(static_cast<char>(0xF0u | (cp >> 18)));
+					result.push_back(static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu)));
+					result.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+					result.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+				}
+			}
+
 			return result;
 #endif
 		}
@@ -100,13 +124,41 @@ namespace brc
 			MultiByteToWideChar(CP_UTF8, 0, ch, -1, result.data(), needed);
 			return result;
 #else
-			const size_t needed = std::mbstowcs(nullptr, ch, 0);
+			wstring_t result = {};
+			const u8* it	 = reinterpret_cast<const u8*>(ch);
 
-			if (needed == static_cast<size_t>(-1) || needed == 0)
-				return {};
+			while (*it != 0)
+			{
+				u32 cp = 0;
 
-			wstring_t result(needed, L'\0');
-			std::mbstowcs(result.data(), ch, needed + 1);
+				if ((*it & 0x80u) == 0)
+				{
+					cp = *it++;
+				}
+				else if ((*it & 0xE0u) == 0xC0u && (it[1] & 0xC0u) == 0x80u)
+				{
+					cp = (static_cast<u32>(it[0] & 0x1Fu) << 6) | static_cast<u32>(it[1] & 0x3Fu);
+					it += 2;
+				}
+				else if ((*it & 0xF0u) == 0xE0u && (it[1] & 0xC0u) == 0x80u && (it[2] & 0xC0u) == 0x80u)
+				{
+					cp = (static_cast<u32>(it[0] & 0x0Fu) << 12) | (static_cast<u32>(it[1] & 0x3Fu) << 6) | static_cast<u32>(it[2] & 0x3Fu);
+					it += 3;
+				}
+				else if ((*it & 0xF8u) == 0xF0u && (it[1] & 0xC0u) == 0x80u && (it[2] & 0xC0u) == 0x80u && (it[3] & 0xC0u) == 0x80u)
+				{
+					cp = (static_cast<u32>(it[0] & 0x07u) << 18) | (static_cast<u32>(it[1] & 0x3Fu) << 12) | (static_cast<u32>(it[2] & 0x3Fu) << 6) | static_cast<u32>(it[3] & 0x3Fu);
+					it += 4;
+				}
+				else
+				{
+					cp = 0xFFFDu;
+					++it;
+				}
+
+				result.push_back(static_cast<wchar_t>(cp));
+			}
+
 			return result;
 #endif
 		}

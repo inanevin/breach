@@ -31,8 +31,6 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/memory/memory.hpp"
 #include "core/memory/memory_tracer.hpp"
 
-#include <execution>
-
 #define STBIDEF	 BRC_API
 #define STBIWDEF extern "C" BRC_API
 #define STB_IMAGE_IMPLEMENTATION
@@ -88,7 +86,7 @@ namespace brc
 			if (chunk_count == 1)
 				encode_chunk(chunks[0]);
 			else
-				std::for_each(std::execution::par, chunks, chunks + chunk_count, encode_chunk);
+				parallel_util::for_each_index(chunk_count, [&](u32 chunk_index) { encode_chunk(chunks[chunk_index]); });
 
 			for (u32 i = 0; i < chunk_count; ++i)
 			{

@@ -8,13 +8,14 @@ from pathlib import Path
 
 
 def find_clang_format(repo_root: Path) -> Path:
-    candidates = [
-        repo_root / "utils" / "clang-format.exe",
-        repo_root / "utils" / "clang-format",
-    ]
-    for candidate in candidates:
-        if candidate.is_file():
-            return candidate
+    names = ("clang-format.exe", "clang-format") if sys.platform == "win32" else ("clang-format",)
+    dirs = (repo_root / "Utils", repo_root / "utils")
+
+    for directory in dirs:
+        for name in names:
+            candidate = directory / name
+            if candidate.is_file():
+                return candidate
 
     clang_format = shutil.which("clang-format")
     if clang_format is not None:

@@ -29,6 +29,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include <fstream>
 
 #ifdef BRC_PLATFORM_OSX
+#include <cerrno>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <sys/types.h>
