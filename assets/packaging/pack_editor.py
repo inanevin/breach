@@ -34,6 +34,7 @@ import re
 import shutil
 import stat
 import sys
+import tarfile
 import zipfile
 import zlib
 
@@ -72,11 +73,23 @@ def writable(path):
         path.chmod(path.stat().st_mode | stat.S_IWRITE)
 
 
+def is_link_or_reparse(path):
+    if path.is_symlink():
+        return True
+
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+
+    if reparse_flag:
+        return bool(getattr(path.lstat(), "st_file_attributes", 0) & reparse_flag)
+
+    return False
+
+
 def validate_destination(root, path):
     if not path.resolve().is_relative_to(root.resolve()):
         raise ValueError(f"SDK destination escapes its bundle: {path}")
 
-    if path.exists() and (path.is_symlink() or getattr(path.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+    if path.exists() and is_link_or_reparse(path):
         raise ValueError(f"SDK packaging does not follow links or junctions: {path}")
 
 
@@ -91,7 +104,7 @@ def existing_files(root):
         for name in names:
             child = current / name
 
-            if child.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            if is_link_or_reparse(child):
                 raise ValueError(f"SDK packaging does not follow links or junctions: {child}")
 
             directories.append(child)
@@ -99,7 +112,7 @@ def existing_files(root):
         for name in filenames:
             child = current / name
 
-            if child.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            if is_link_or_reparse(child):
                 raise ValueError(f"SDK packaging does not follow links or junctions: {child}")
 
             files.append(child)
@@ -120,11 +133,22 @@ def synchronize(root, desired, archive):
 
         destination = root / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
+        needs_exec = False
 
         if isinstance(source, Path):
             unchanged = destination.is_file() and filecmp.cmp(source, destination, shallow=False)
+            needs_exec = os.name != "nt" and bool(source.stat().st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
         elif isinstance(source, zipfile.ZipInfo):
             unchanged = destination.is_file() and destination.stat().st_size == source.file_size and file_crc(destination) == source.CRC
+        elif isinstance(source, tarfile.TarInfo):
+            needs_exec = os.name != "nt" and bool(source.mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
+            if destination.is_file() and destination.stat().st_size == source.size:
+                with archive.extractfile(source) as input_stream:
+                    data = input_stream.read()
+                unchanged = destination.read_bytes() == data
+            else:
+                data = None
+                unchanged = False
         else:
             unchanged = destination.is_file() and destination.read_bytes() == source
 
@@ -136,10 +160,21 @@ def synchronize(root, desired, archive):
             elif isinstance(source, zipfile.ZipInfo):
                 with archive.open(source) as input_stream, destination.open("wb") as output_stream:
                     shutil.copyfileobj(input_stream, output_stream)
+            elif isinstance(source, tarfile.TarInfo):
+                if data is None:
+                    with archive.extractfile(source) as input_stream:
+                        data = input_stream.read()
+                destination.write_bytes(data)
             else:
                 destination.write_bytes(source)
 
             copied += 1
+
+        if needs_exec:
+            mode = destination.stat().st_mode
+
+            if (mode & stat.S_IXUSR) == 0:
+                destination.chmod(mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
         if relative.startswith("breach_sdk/include/"):
             mode = destination.stat().st_mode
@@ -164,6 +199,7 @@ def sdk_config(settings, definitions, options, flags):
     root = "${_breach_sdk_root}"
     libraries = [f"{root}/lib/{Path(path).name}" for path in settings["dependency_libraries"]]
     libraries.extend(settings["system_libraries"])
+    opt_strip = r"[/\-](?:O[a-zA-Z0-9-]+|GL-?|Zi|ZI|Z7|g(?:[0-3]|dwarf-[0-9]+)?)"
     replacements = {
         "VERSION": ".".join(str(settings["build_info"][field]) for field in ("major", "minor", "patch")),
         "BUILD_ID": settings["build_info"]["build_id"],
@@ -173,6 +209,7 @@ def sdk_config(settings, definitions, options, flags):
         "COMPILER_VERSION": settings["compiler_version"],
         "POINTER_SIZE": str(settings["pointer_size"]),
         "ARCHITECTURE": settings["architecture"],
+        "OSX_DEPLOYMENT_TARGET": settings.get("osx_deployment_target", ""),
         "TOOLSET": settings["toolset"],
         "WINDOWS_SDK": settings["windows_sdk"],
         "MSVC_RUNTIME": settings["msvc_runtime"],
@@ -180,10 +217,10 @@ def sdk_config(settings, definitions, options, flags):
         "EDITOR_LIBRARY": Path(settings["editor_import_library"]).name,
         "INCLUDE_DIRECTORIES": ";".join(f"{root}/{path}" for path in settings["include_directories"]),
         "DEFINITIONS": ";".join(definitions).replace('"', '\\"'),
-        "OPTIONS": ";".join(option for option in options if not re.fullmatch(r"[/\-](?:O[a-zA-Z0-9-]+|GL-?|Zi|ZI|Z7)", option)).replace('"', '\\"'),
+        "OPTIONS": ";".join(option for option in options if not re.fullmatch(opt_strip, option)).replace('"', '\\"'),
         "LIBRARIES": ";".join(libraries),
         **{key.upper(): re.sub(
-            r"(?<!\S)[/\-](?:O[a-zA-Z0-9-]+|GL-?|Zi|ZI|Z7)(?=\s|$)" if key.startswith("cxx_")
+            rf"(?<!\S){opt_strip}(?=\s|$)" if key.startswith("cxx_")
             else r"(?i)(?<!\S)[/\-](?:DEBUG(?::\S+)?|INCREMENTAL(?::\S+)?|OPT:\S+|LTCG(?::\S+)?)(?=\s|$)",
             "", value).strip() for key, value in flags.items()},
     }
@@ -197,8 +234,10 @@ def sdk_config(settings, definitions, options, flags):
 
 def package(manifest):
     settings = json.loads(manifest.read_text(encoding="utf-8"))
+    platform = settings.get("platform", "windows")
     source_root = Path(settings["source_root"]).resolve()
     output_root = Path(settings["output_root"]).resolve()
+    frameworks_root = Path(settings.get("frameworks_root", settings["output_root"])).resolve()
     assets_root = output_root / "assets"
     info = ensure_build_info(source_root / "build_info.txt")
 
@@ -210,7 +249,8 @@ def package(manifest):
     flag_names = ("cxx_flags", "cxx_config_flags", "shared_linker_flags", "shared_linker_config_flags", "exe_linker_flags", "exe_linker_config_flags")
     flags = dict(zip(flag_names, manifest.with_name("flags.txt").read_text().splitlines(), strict=True))
     cmake_source = source_root / "assets/packaging/cmake"
-    distribution = json.loads((cmake_source / "distribution.json").read_text(encoding="utf-8"))
+    distribution_doc = json.loads((cmake_source / "distribution.json").read_text(encoding="utf-8"))
+    distribution = distribution_doc[platform] if platform in distribution_doc else distribution_doc
     archive_path = cmake_source / distribution["archive"]
 
     if file_hash(archive_path) != distribution["sha256"]:
@@ -229,7 +269,16 @@ def package(manifest):
             if path.is_file() and (path.suffix.lower() in suffixes or path.name.lower() in LICENSE_NAMES):
                 desired[f"{target}/{path.relative_to(directory).as_posix()}"] = path
 
-    for source in [settings["core_import_library"], settings["editor_import_library"], *settings["dependency_libraries"]]:
+    sdk_libraries = list(settings["dependency_libraries"])
+
+    if platform == "windows":
+        sdk_libraries = [settings["core_import_library"], settings["editor_import_library"], *sdk_libraries]
+    else:
+        for required_lib in (settings["core_import_library"], settings["editor_import_library"]):
+            if not Path(required_lib).is_file():
+                raise FileNotFoundError(f"SDK library is missing; build core/editor first: {required_lib}")
+
+    for source in sdk_libraries:
         path = Path(source)
 
         if not path.is_file():
@@ -261,7 +310,7 @@ def package(manifest):
         agent_digest = hashlib.sha256()
 
         for path in sorted(agent_source.rglob("*")):
-            if path.is_file():
+            if path.is_file() and path.name != ".DS_Store":
                 rel = path.relative_to(agent_source).as_posix()
                 desired[f"agent/{rel}"] = path
                 agent_digest.update(rel.encode("utf-8"))
@@ -285,58 +334,113 @@ def package(manifest):
     desired["cmake/BreachConfig.cmake"] = sdk_config(settings, definitions, options, flags)
     desired["src/game_plugin_entry.cpp"] = Path(__file__).with_name("game_plugin_entry.cpp")
     metadata = {key: settings[key] for key in (
-        "build_info", "configuration", "generator", "architecture", "pointer_size", "compiler_id", "compiler_version",
-        "toolset", "toolset_version", "windows_sdk", "msvc_runtime", "debug_information_format",
-    )}
+        "platform", "build_info", "configuration", "generator", "architecture", "osx_deployment_target", "pointer_size",
+        "compiler_id", "compiler_version", "toolset", "toolset_version", "windows_sdk", "msvc_runtime", "debug_information_format",
+    ) if key in settings}
     metadata.update({"sdk_format": 1, "cmake_version": distribution["version"], "definitions": definitions, "options": options, "flags": flags})
     desired["build_settings.json"] = (json.dumps(metadata, indent=4) + "\n").encode("utf-8")
 
-    with zipfile.ZipFile(archive_path) as archive:
-        for entry in archive.infolist():
-            path = PurePosixPath(entry.filename)
+    prefix_parts = PurePosixPath(distribution["prefix"]).parts
 
-            if path.is_absolute() or ".." in path.parts or path.parts[0] != distribution["prefix"]:
-                raise ValueError(f"unexpected path in portable CMake archive: {entry.filename}")
-
-            if not entry.is_dir():
-                relative = PurePosixPath(*path.parts[1:])
-                desired[f"tools/cmake/{relative.as_posix()}"] = entry
-
+    def finalize_desired_and_sync(archive):
         for source in desired.values():
             if isinstance(source, Path) and not source.is_file():
                 raise FileNotFoundError(f"SDK input is missing: {source}")
 
         output_root.mkdir(parents=True, exist_ok=True)
-        desired = {f"breach_sdk/{relative}": source for relative, source in desired.items()}
+        bundle_desired = {f"breach_sdk/{relative}": source for relative, source in desired.items()}
 
         for path in (source_root / "assets").rglob("*"):
-            if path.is_file() and "__pycache__" not in path.parts:
+            if path.is_file() and "__pycache__" not in path.parts and path.name != ".DS_Store":
                 relative = path.relative_to(source_root / "assets").as_posix()
 
-                if not relative.startswith("packaging/agent/"):
-                    desired[relative] = path
+                if relative.startswith("packaging/agent/"):
+                    continue
 
-        desired["packaging/templates/plugin/.clang-format"] = source_root / ".clang-format"
+                if relative.startswith("packaging/cmake/") and (relative.endswith(".zip") or relative.endswith(".tar.gz")):
+                    continue
 
-        copied, removed = synchronize(assets_root, desired, archive)
+                bundle_desired[relative] = path
 
-    for name in ("common", "editor_defaults", "editor_templates", "editor_scaffold", "editor", "breach_sdk"):
-        legacy = output_root / name
-        validate_destination(output_root, legacy)
+        bundle_desired["packaging/templates/plugin/.clang-format"] = source_root / ".clang-format"
+        return synchronize(assets_root, bundle_desired, archive)
 
-        if legacy.is_dir():
-            _, deleted = synchronize(legacy, {}, None)
-            legacy.rmdir()
-            removed += deleted
+    if archive_path.suffix == ".zip":
+        with zipfile.ZipFile(archive_path) as archive:
+            for entry in archive.infolist():
+                path = PurePosixPath(entry.filename)
+
+                if path.is_absolute() or ".." in path.parts or path.parts[:len(prefix_parts)] != prefix_parts:
+                    raise ValueError(f"unexpected path in portable CMake archive: {entry.filename}")
+
+                if not entry.is_dir():
+                    relative = PurePosixPath(*path.parts[len(prefix_parts):])
+                    desired[f"tools/cmake/{relative.as_posix()}"] = entry
+
+            copied, removed = finalize_desired_and_sync(archive)
+    else:
+        with tarfile.open(archive_path, "r:gz") as archive:
+            for entry in archive.getmembers():
+                if not entry.isfile():
+                    continue
+
+                path = PurePosixPath(entry.name)
+
+                if path.is_absolute() or ".." in path.parts:
+                    raise ValueError(f"unexpected path in portable CMake archive: {entry.name}")
+
+                if path.parts[:len(prefix_parts)] != prefix_parts:
+                    continue
+
+                relative = PurePosixPath(*path.parts[len(prefix_parts):])
+                rel_str = relative.as_posix()
+
+                if rel_str == "bin/cmake" or rel_str.startswith("share/") or rel_str.startswith("doc/cmake/"):
+                    desired[f"tools/cmake/{rel_str}"] = entry
+
+            copied, removed = finalize_desired_and_sync(archive)
+
+    if platform == "windows":
+        for name in ("common", "editor_defaults", "editor_templates", "editor_scaffold", "editor", "breach_sdk"):
+            legacy = output_root / name
+            validate_destination(output_root, legacy)
+
+            if legacy.is_dir():
+                _, deleted = synchronize(legacy, {}, None)
+                legacy.rmdir()
+                removed += deleted
+
+    frameworks_root.mkdir(parents=True, exist_ok=True)
 
     for source in runtime_files:
-        destination = output_root / source.name
-        validate_destination(output_root, destination)
+        destination = frameworks_root / source.name
+        validate_destination(frameworks_root, destination)
 
         if source.resolve() != destination.resolve() and (not destination.exists() or not filecmp.cmp(source, destination, shallow=False)):
             writable(destination)
             shutil.copyfile(source, destination)
+            if os.name != "nt" and (source.stat().st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)):
+                destination.chmod(destination.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
             copied += 1
+
+    game_bundle = settings.get("game_bundle")
+
+    if game_bundle:
+        game_bundle_src = Path(game_bundle)
+
+        if not game_bundle_src.is_dir():
+            raise FileNotFoundError(f"Game bundle is missing; build breach_game first: {game_bundle_src}")
+
+        game_bundle_dst = output_root / game_bundle_src.name
+        game_desired = {}
+
+        for path in sorted(game_bundle_src.rglob("*")):
+            if path.is_file() and path.name != ".DS_Store":
+                game_desired[path.relative_to(game_bundle_src).as_posix()] = path
+
+        bundle_copied, bundle_removed = synchronize(game_bundle_dst, game_desired, None)
+        copied += bundle_copied
+        removed += bundle_removed
 
     print(f"Breach editor {info.major}.{info.minor}.{info.patch} ({info.build_id}, {settings['configuration']}): "
           f"{copied} copied, {removed} removed; {assets_root}")
@@ -349,7 +453,7 @@ def main(argv=None):
 
     try:
         package(args.manifest.resolve())
-    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile, tarfile.TarError) as error:
         print(f"Editor packaging: {error}", file=sys.stderr)
         return 1
 

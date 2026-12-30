@@ -3,19 +3,41 @@ set(Breach_BUILD_ID "@BUILD_ID@")
 set(Breach_CONFIGURATION "@CONFIGURATION@")
 set(Breach_COMPILER_VERSION "@COMPILER_VERSION@")
 set(Breach_WINDOWS_SDK "@WINDOWS_SDK@")
+set(Breach_OSX_DEPLOYMENT_TARGET "@OSX_DEPLOYMENT_TARGET@")
 
-if(NOT WIN32 OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "@COMPILER_ID@")
-    message(FATAL_ERROR "This Breach SDK requires Windows and @COMPILER_ID@.")
-endif()
-if(NOT CMAKE_SIZEOF_VOID_P EQUAL @POINTER_SIZE@ OR
-   NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "@ARCHITECTURE@")
-    message(FATAL_ERROR "This Breach SDK requires the @ARCHITECTURE@ architecture.")
-endif()
-if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS Breach_COMPILER_VERSION)
-    message(FATAL_ERROR "This Breach SDK requires MSVC @COMPILER_VERSION@ or newer.")
-endif()
-if(CMAKE_VS_PLATFORM_TOOLSET AND NOT CMAKE_VS_PLATFORM_TOOLSET STREQUAL "@TOOLSET@")
-    message(FATAL_ERROR "This Breach SDK requires the @TOOLSET@ platform toolset.")
+if(WIN32)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "@COMPILER_ID@")
+        message(FATAL_ERROR "This Breach SDK requires Windows and @COMPILER_ID@.")
+    endif()
+    if(NOT CMAKE_SIZEOF_VOID_P EQUAL @POINTER_SIZE@ OR
+       NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "@ARCHITECTURE@")
+        message(FATAL_ERROR "This Breach SDK requires the @ARCHITECTURE@ architecture.")
+    endif()
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS Breach_COMPILER_VERSION)
+        message(FATAL_ERROR "This Breach SDK requires MSVC @COMPILER_VERSION@ or newer.")
+    endif()
+    if(CMAKE_VS_PLATFORM_TOOLSET AND NOT CMAKE_VS_PLATFORM_TOOLSET STREQUAL "@TOOLSET@")
+        message(FATAL_ERROR "This Breach SDK requires the @TOOLSET@ platform toolset.")
+    endif()
+elseif(APPLE)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "@COMPILER_ID@")
+        message(FATAL_ERROR "This Breach SDK requires macOS and @COMPILER_ID@.")
+    endif()
+    if(NOT CMAKE_SIZEOF_VOID_P EQUAL @POINTER_SIZE@)
+        message(FATAL_ERROR "This Breach SDK requires a @POINTER_SIZE@-byte pointer architecture (@ARCHITECTURE@).")
+    endif()
+    if(CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_OSX_ARCHITECTURES STREQUAL "@ARCHITECTURE@")
+        message(FATAL_ERROR "This Breach SDK requires the @ARCHITECTURE@ architecture.")
+    endif()
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS Breach_COMPILER_VERSION)
+        message(FATAL_ERROR "This Breach SDK requires @COMPILER_ID@ @COMPILER_VERSION@ or newer.")
+    endif()
+    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET AND Breach_OSX_DEPLOYMENT_TARGET)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET "${Breach_OSX_DEPLOYMENT_TARGET}" CACHE STRING "Minimum macOS deployment target" FORCE)
+    endif()
+    set(CMAKE_XCODE_ATTRIBUTE_GCC_ENABLE_CPP_RTTI "NO")
+else()
+    message(FATAL_ERROR "This Breach SDK is not supported on this platform.")
 endif()
 
 if(CMAKE_CONFIGURATION_TYPES)
@@ -26,8 +48,11 @@ elseif(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE "${Breach_CONFIGURATION}" CACHE STRING "SDK configuration" FORCE)
 endif()
 
-set(CMAKE_MSVC_RUNTIME_LIBRARY "@MSVC_RUNTIME@")
-set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT ProgramDatabase)
+if(WIN32)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "@MSVC_RUNTIME@")
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT ProgramDatabase)
+endif()
+
 set(CMAKE_CXX_FLAGS [==[@CXX_FLAGS@]==])
 set(CMAKE_CXX_FLAGS_@CONFIGURATION_UPPER@ [==[@CXX_CONFIG_FLAGS@]==])
 set(CMAKE_CXX_FLAGS_PACKAGED [==[@CXX_CONFIG_FLAGS@]==])
@@ -48,31 +73,54 @@ endforeach()
 unset(_breach_output)
 get_filename_component(_breach_sdk_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
-if(NOT TARGET Breach::core)
-    add_library(Breach::core SHARED IMPORTED)
-    set_target_properties(Breach::core PROPERTIES
-        IMPORTED_LOCATION "${_breach_sdk_root}/../../breach_core.dll"
-        IMPORTED_IMPLIB "${_breach_sdk_root}/lib/@CORE_LIBRARY@"
-        INTERFACE_COMPILE_FEATURES cxx_std_23
-        INTERFACE_INCLUDE_DIRECTORIES "@INCLUDE_DIRECTORIES@"
-        INTERFACE_COMPILE_DEFINITIONS "@DEFINITIONS@"
-        INTERFACE_COMPILE_OPTIONS "@OPTIONS@;/Zi;$<IF:$<CONFIG:Packaged>,/O2,/Od>;$<IF:$<CONFIG:Packaged>,/Ob2,/Ob0>"
-        INTERFACE_LINK_OPTIONS "/PDBALTPATH:$<TARGET_PDB_FILE_NAME:$<TARGET_PROPERTY:NAME>>;/DEBUG;/INCREMENTAL:NO;$<IF:$<CONFIG:Packaged>,/OPT:REF,/OPT:NOREF>;$<IF:$<CONFIG:Packaged>,/OPT:ICF,/OPT:NOICF>"
-        INTERFACE_LINK_LIBRARIES "@LIBRARIES@"
-    )
+if(WIN32)
+    if(NOT TARGET Breach::core)
+        add_library(Breach::core SHARED IMPORTED)
+        set_target_properties(Breach::core PROPERTIES
+            IMPORTED_LOCATION "${_breach_sdk_root}/../../breach_core.dll"
+            IMPORTED_IMPLIB "${_breach_sdk_root}/lib/@CORE_LIBRARY@"
+            INTERFACE_COMPILE_FEATURES cxx_std_23
+            INTERFACE_INCLUDE_DIRECTORIES "@INCLUDE_DIRECTORIES@"
+            INTERFACE_COMPILE_DEFINITIONS "@DEFINITIONS@"
+            INTERFACE_COMPILE_OPTIONS "@OPTIONS@;/Zi;$<IF:$<CONFIG:Packaged>,/O2,/Od>;$<IF:$<CONFIG:Packaged>,/Ob2,/Ob0>"
+            INTERFACE_LINK_OPTIONS "/PDBALTPATH:$<TARGET_PDB_FILE_NAME:$<TARGET_PROPERTY:NAME>>;/DEBUG;/INCREMENTAL:NO;$<IF:$<CONFIG:Packaged>,/OPT:REF,/OPT:NOREF>;$<IF:$<CONFIG:Packaged>,/OPT:ICF,/OPT:NOICF>"
+            INTERFACE_LINK_LIBRARIES "@LIBRARIES@"
+        )
+    endif()
+
+    if(NOT TARGET Breach::editor)
+        add_library(Breach::editor SHARED IMPORTED)
+        set_target_properties(Breach::editor PROPERTIES
+            IMPORTED_LOCATION "${_breach_sdk_root}/../../breach_editor.dll"
+            IMPORTED_IMPLIB "${_breach_sdk_root}/lib/@EDITOR_LIBRARY@"
+            INTERFACE_COMPILE_DEFINITIONS BRC_EDITOR_SHARED
+            INTERFACE_LINK_LIBRARIES Breach::core
+        )
+    endif()
+elseif(APPLE)
+    if(NOT TARGET Breach::core)
+        add_library(Breach::core SHARED IMPORTED)
+        set_target_properties(Breach::core PROPERTIES
+            IMPORTED_LOCATION "${_breach_sdk_root}/../../../Frameworks/@CORE_LIBRARY@"
+            INTERFACE_COMPILE_FEATURES cxx_std_23
+            INTERFACE_INCLUDE_DIRECTORIES "@INCLUDE_DIRECTORIES@"
+            INTERFACE_COMPILE_DEFINITIONS "@DEFINITIONS@"
+            INTERFACE_COMPILE_OPTIONS "@OPTIONS@;-g;$<IF:$<CONFIG:Packaged>,-O2,-O0>"
+            INTERFACE_LINK_LIBRARIES "@LIBRARIES@"
+        )
+    endif()
+
+    if(NOT TARGET Breach::editor)
+        add_library(Breach::editor SHARED IMPORTED)
+        set_target_properties(Breach::editor PROPERTIES
+            IMPORTED_LOCATION "${_breach_sdk_root}/../../../Frameworks/@EDITOR_LIBRARY@"
+            INTERFACE_COMPILE_DEFINITIONS BRC_EDITOR_SHARED
+            INTERFACE_LINK_LIBRARIES Breach::core
+        )
+    endif()
 endif()
 
-if(NOT TARGET Breach::editor)
-    add_library(Breach::editor SHARED IMPORTED)
-    set_target_properties(Breach::editor PROPERTIES
-        IMPORTED_LOCATION "${_breach_sdk_root}/../../breach_editor.dll"
-        IMPORTED_IMPLIB "${_breach_sdk_root}/lib/@EDITOR_LIBRARY@"
-        INTERFACE_COMPILE_DEFINITIONS BRC_EDITOR_SHARED
-        INTERFACE_LINK_LIBRARIES Breach::core
-    )
-endif()
-
-if(CMAKE_GENERATOR MATCHES "^Visual Studio ")
+if(CMAKE_GENERATOR MATCHES "^Visual Studio " OR CMAKE_GENERATOR STREQUAL "Xcode")
     set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
     foreach(_breach_module IN ITEMS core editor)

@@ -1,6 +1,9 @@
 {
+    "platform": "@BRC_SDK_OS@",
     "source_root": "@CMAKE_SOURCE_DIR@",
-    "output_root": "@CMAKE_RUNTIME_OUTPUT_DIRECTORY@/$<CONFIG>",
+    "output_root": "@BRC_SDK_OUTPUT_ROOT@",
+    "frameworks_root": "@BRC_SDK_FRAMEWORKS_ROOT@",
+    "game_bundle": "@BRC_SDK_GAME_BUNDLE@",
     "build_info": {
         "major": @BRC_MAJOR@,
         "minor": @BRC_MINOR@,
@@ -10,6 +13,7 @@
     "configuration": "$<CONFIG>",
     "generator": "@CMAKE_GENERATOR@",
     "architecture": "@BRC_SDK_PLATFORM@",
+    "osx_deployment_target": "@BRC_SDK_OSX_DEPLOYMENT_TARGET@",
     "pointer_size": @CMAKE_SIZEOF_VOID_P@,
     "compiler_id": "@CMAKE_CXX_COMPILER_ID@",
     "compiler_version": "@CMAKE_CXX_COMPILER_VERSION@",
@@ -19,38 +23,19 @@
     "msvc_runtime": "$<TARGET_GENEX_EVAL:breach_core,$<TARGET_PROPERTY:breach_core,MSVC_RUNTIME_LIBRARY>>",
     "debug_information_format": "$<TARGET_GENEX_EVAL:breach_core,$<TARGET_PROPERTY:breach_core,MSVC_DEBUG_INFORMATION_FORMAT>>",
     "headers": [
-        ["@CMAKE_SOURCE_DIR@/breach_core/src/brc", "include/brc"],
-        ["@CMAKE_SOURCE_DIR@/breach_editor/src/brc", "include/brc"],
-        ["@CMAKE_SOURCE_DIR@/breach_core/deps/phmap/include", "include/third_party/phmap"],
-        ["@CMAKE_SOURCE_DIR@/breach_core/deps/JoltPhysics-5.4.0/Jolt", "include/third_party/jolt/Jolt"],
-        ["@CMAKE_SOURCE_DIR@/breach_core/deps/tracy-0.13.1/public", "include/third_party/tracy"],
-        ["@CMAKE_SOURCE_DIR@/breach_core/deps/lz4-1.9.4/include", "include/third_party/lz4"],
-        ["@CMAKE_SOURCE_DIR@/breach_core/deps/freetype-2.14.3/include", "include/third_party/freetype"],
-        ["@CMAKE_BINARY_DIR@/breach_core/deps/freetype-2.14.3/include", "include/third_party/freetype"],
-        ["@CMAKE_SOURCE_DIR@/breach_core/deps/dxc/include", "include/third_party/dxc"],
-        ["@CMAKE_SOURCE_DIR@/breach_core/deps/pix/include", "include/third_party/pix"]
+@BRC_SDK_HEADERS_JSON@
     ],
     "include_directories": [
-        "include", "include/brc", "include/third_party/phmap", "include/third_party/jolt",
-        "include/third_party/tracy", "include/third_party/lz4", "include/third_party/freetype",
-        "include/third_party/dxc", "include/third_party/pix"
+@BRC_SDK_INCLUDE_DIRS_JSON@
     ],
-    "core_import_library": "$<TARGET_LINKER_FILE:breach_core>",
-    "editor_import_library": "$<TARGET_LINKER_FILE:breach_editor>",
+    "core_import_library": "@BRC_SDK_CORE_IMPORT_LIB@",
+    "editor_import_library": "@BRC_SDK_EDITOR_IMPORT_LIB@",
     "mcp_executable": "$<TARGET_FILE:breach_mcp>",
     "dependency_libraries": [
-        "$<TARGET_FILE:Jolt>", "$<TARGET_FILE:lz4>", "$<TARGET_FILE:freetype>",
-        "@CMAKE_SOURCE_DIR@/breach_core/deps/dxc/Win64/$<IF:$<CONFIG:Debug>,Debug,Release>/dxcompiler.lib",
-        "@CMAKE_SOURCE_DIR@/breach_core/deps/pix/lib/WinPixEventRuntime.lib"
+@BRC_SDK_DEP_LIBS_JSON@
     ],
-    "system_libraries": ["d3d12", "dxgi", "dxguid", "Dwmapi", "Shcore", "Winmm"],
+    "system_libraries": [@BRC_SDK_SYSTEM_LIBS_JSON@],
     "runtime_files": [
-        "$<TARGET_FILE:breach_core>", "$<TARGET_FILE:breach_editor>",
-        "$<TARGET_FILE:breach_game>",
-        "@CMAKE_SOURCE_DIR@/breach_core/deps/dx12_bin/dxcompiler.dll",
-        "@CMAKE_SOURCE_DIR@/breach_core/deps/dx12_bin/dxil.dll",
-        "@CMAKE_SOURCE_DIR@/breach_core/deps/pix/bin/WinPixEventRuntime.dll",
-        "$<$<CONFIG:Debug>:$<TARGET_PDB_FILE:breach_core>>",
-        "$<$<CONFIG:Debug>:$<TARGET_PDB_FILE:breach_editor>>"
+@BRC_SDK_RUNTIME_FILES_JSON@
     ]
 }
