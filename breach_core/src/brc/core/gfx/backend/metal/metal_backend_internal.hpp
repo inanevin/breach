@@ -186,6 +186,26 @@ namespace brc
 		bool finalized			  = false;
 	};
 
+	/// <summary>[Engine Internal] Compiled Metal graphics or compute pipeline state plus fixed-function rasterizer and depth-stencil states.</summary>
+	struct metal_shader_t
+	{
+		id<MTLRenderPipelineState>	render_pso		  = nil;
+		id<MTLComputePipelineState> compute_pso		  = nil;
+		id<MTLDepthStencilState>	depth_stencil	  = nil;
+		id<MTLDepthStencilState>	depth_stencil_ro  = nil;
+		MTLPrimitiveType			primitive_type	  = MTLPrimitiveTypeTriangle;
+		MTLCullMode					cull_mode		  = MTLCullModeBack;
+		MTLWinding					front_winding	  = MTLWindingClockwise;
+		MTLTriangleFillMode			fill_mode		  = MTLTriangleFillModeFill;
+		f32							depth_bias		  = 0.0f;
+		f32							depth_bias_slope  = 0.0f;
+		f32							depth_bias_clamp  = 0.0f;
+		u32							tg_size[3]		  = {1, 1, 1};
+		bool						is_compute		  = false;
+		bool						needs_draw_params = false;
+		bool						has_depth_stencil = false;
+	};
+
 	/// <summary>[Engine Internal] Identifies which Metal command encoder is currently open on a <see cref="metal_command_buffer_t"/>.</summary>
 	enum class metal_encoder_kind_e : u8
 	{
@@ -195,10 +215,20 @@ namespace brc
 		blit,
 	};
 
-	/// <summary>[Engine Internal] Metal command buffer pool entry managing lazy encoder switching, intra-buffer fence sync, debug groups, and GPU timings.</summary>
+	/// <summary>[Engine Internal] Cached vertex buffer slot binding on a <see cref="metal_command_buffer_t"/>.</summary>
+	struct metal_bound_vertex_buffer_t
+	{
+		gfx_handle_t buffer = {};
+		u64			 offset = 0;
+		u16			 stride = 0;
+		bool		 bound	= false;
+	};
+
+	/// <summary>[Engine Internal] Metal command buffer pool entry managing lazy encoder switching, pipeline/constant binding, intra-buffer fence sync, debug groups, and GPU timings.</summary>
 	struct metal_command_buffer_t
 	{
 		static constexpr u8 MAX_DEBUG_GROUP_DEPTH = 32;
+		static constexpr u8 MAX_VERTEX_SLOTS	  = 8;
 
 		id<MTLCommandBuffer>		 cmd_buf		   = nil;
 		id<MTLCommandBuffer>		 submitted_cmd_buf = nil;
@@ -207,19 +237,32 @@ namespace brc
 		id<MTLBlitCommandEncoder>	 blit_enc		   = nil;
 		id<MTLFence>				 sync_fence		   = nil;
 
-		gfx_handle_t		 bound_layout								= {};
-		gfx_handle_t		 bound_pipeline								= {};
-		u32					 root_constants[constant_max]				= {};
-		u8					 debug_group_targets[MAX_DEBUG_GROUP_DEPTH] = {};
-		char				 debug_name[32]								= {};
-		command_type_e		 type										= command_type_e::graphics;
-		metal_encoder_kind_e active_encoder								= metal_encoder_kind_e::none;
-		gpu_timing_queue_e	 gpu_timing_queue							= gpu_timing_queue_e::graphics;
-		u8					 debug_group_depth							= 0;
-		bool				 record_timings								= false;
-		bool				 timings_collected							= true;
-		bool				 fence_signaled								= false;
-		bool				 render_pass_skipped						= false;
+		metal_bound_vertex_buffer_t vertex_buffers[MAX_VERTEX_SLOTS]		   = {};
+		gfx_handle_t				index_buffer							   = {};
+		u64							index_buffer_offset						   = 0;
+		gfx_handle_t				bound_gfx_layout						   = {};
+		gfx_handle_t				bound_compute_layout					   = {};
+		gfx_handle_t				bound_gfx_pipeline						   = {};
+		gfx_handle_t				bound_compute_pipeline					   = {};
+		u32							gfx_root_constants[constant_max]		   = {};
+		u32							compute_root_constants[constant_max]	   = {};
+		NSUInteger					render_pass_width						   = 0;
+		NSUInteger					render_pass_height						   = 0;
+		u8							debug_group_targets[MAX_DEBUG_GROUP_DEPTH] = {};
+		char						debug_name[32]							   = {};
+		command_type_e				type									   = command_type_e::graphics;
+		metal_encoder_kind_e		active_encoder							   = metal_encoder_kind_e::none;
+		gpu_timing_queue_e			gpu_timing_queue						   = gpu_timing_queue_e::graphics;
+		u8							index_size								   = 4;
+		u8							debug_group_depth						   = 0;
+		bool						record_timings							   = false;
+		bool						timings_collected						   = true;
+		bool						fence_signaled							   = false;
+		bool						render_pass_skipped						   = false;
+		bool						depth_read_only							   = false;
+		bool						gfx_constants_dirty						   = true;
+		bool						compute_constants_dirty					   = true;
+		bool						compute_pipeline_dirty					   = true;
 	};
 
 	/// <summary>[Engine Internal] PIMPL state owned by <see cref="metal_backend_t"/> holding Objective-C/Metal objects and resource pools.</summary>
@@ -238,6 +281,7 @@ namespace brc
 		dynamic_gen_pool_t<metal_swapchain_t, gfx_id_t, gfx_handle_tag>		 swapchains		 = {};
 		dynamic_gen_pool_t<metal_queue_t, gfx_id_t, gfx_handle_tag>			 queues			 = {};
 		dynamic_gen_pool_t<metal_semaphore_t, gfx_id_t, gfx_handle_tag>		 semaphores		 = {};
+		dynamic_gen_pool_t<metal_shader_t, gfx_id_t, gfx_handle_tag>		 shaders		 = {};
 		dynamic_gen_pool_t<metal_command_buffer_t, gfx_id_t, gfx_handle_tag> command_buffers = {};
 		dynamic_gen_pool_t<descriptor_handle_t, gfx_id_t, gfx_handle_tag>	 descriptors	 = {};
 		dynamic_gen_pool_t<metal_bind_layout_t, gfx_id_t, gfx_handle_tag>	 bind_layouts	 = {};
