@@ -26,11 +26,18 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/io/file_system.hpp>
 #include <brc/core/io/log.hpp>
 #include <brc/core/platform/process.hpp>
+#include <brc/core/platform/time.hpp>
 #include <brc/core/serialization/serialization.hpp>
 #include <brc/core/vendor/nhlohmann/json.hpp>
 
+#ifdef BRC_PLATFORM_WINDOWS
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
+#elif defined(BRC_PLATFORM_OSX)
+#include <cerrno>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace brc
 {
@@ -40,6 +47,52 @@ namespace brc
 		session.process_id	  = json.value<u32>("process_id", 0);
 	}
 
+	const char* plugin_compiler_t::get_shared_library_extension()
+	{
+#ifdef BRC_PLATFORM_OSX
+		return ".dylib";
+#else
+		return ".dll";
+#endif
+	}
+
+	const char* plugin_compiler_t::get_executable_extension()
+	{
+#ifdef BRC_PLATFORM_OSX
+		return "";
+#else
+		return ".exe";
+#endif
+	}
+
+	const char* plugin_compiler_t::get_cmake_relative_path()
+	{
+#ifdef BRC_PLATFORM_OSX
+		return "tools/cmake/bin/cmake";
+#else
+		return "tools/cmake/bin/cmake.exe";
+#endif
+	}
+
+	const char* plugin_compiler_t::get_mcp_relative_path()
+	{
+#ifdef BRC_PLATFORM_OSX
+		return "tools/mcp/breach_mcp";
+#else
+		return "tools/mcp/breach_mcp.exe";
+#endif
+	}
+
+	const char* plugin_compiler_t::get_ide_name()
+	{
+#ifdef BRC_PLATFORM_OSX
+		return "Xcode";
+#else
+		return "Visual Studio";
+#endif
+	}
+
+#ifdef BRC_PLATFORM_WINDOWS
 	bool plugin_compiler_t::run_visual_studio(const char* solution_path, const string_t& arguments, string_t& diagnostics)
 	{
 		const string_t resources_dir = file_system_t::get_resources_directory();
@@ -147,18 +200,52 @@ namespace brc
 
 	bool plugin_compiler_t::set_debugging(const char* solution_path, const plugin_ide_session_t& session, bool enabled, string_t& diagnostics)
 	{
-		const bool debugger_present = IsDebuggerPresent() != FALSE;
+		const bool debugger_present = process_t::is_debugger_present();
+
 		if (!enabled && !debugger_present)
 			return true;
 
 		const string_t arguments =
-			string_t(enabled ? "-Action Attach" : "-Action Detach") + " -IdeProcessId " + std::to_string(session.process_id) + " -IdeCreationTime " + std::to_string(session.creation_time) + " -TargetProcessId " + std::to_string(GetCurrentProcessId());
+			string_t(enabled ? "-Action Attach" : "-Action Detach") + " -IdeProcessId " + std::to_string(session.process_id) + " -IdeCreationTime " + std::to_string(session.creation_time) + " -TargetProcessId " + std::to_string(process_t::get_process_id());
 		const bool succeeded = run_visual_studio(solution_path, arguments, diagnostics);
+
 		if (succeeded)
 			BRC_INFO("{0}", diagnostics);
 
 		return succeeded;
 	}
+#elif defined(BRC_PLATFORM_OSX)
+	bool plugin_compiler_t::open_project(const char* solution_path, plugin_ide_session_t& session, string_t& diagnostics)
+	{
+		session = {};
+
+		const string_t absolute_project = file_system_t::get_absolute_path(solution_path);
+		const string_t command			= "open \"" + absolute_project + "\"";
+
+		process_execute_result_t execution = process_t::execute(command.c_str());
+
+		if (!execution.started || execution.exit_code != 0)
+		{
+			diagnostics = execution.output.empty() ? "Could not open " + absolute_project + " in Xcode" : std::move(execution.output);
+			BRC_ERR("failed to open Xcode project {0} (exit {1}): {2}", absolute_project, execution.exit_code, diagnostics);
+			return false;
+		}
+
+		diagnostics = "Opened " + absolute_project + " in Xcode";
+		BRC_INFO("{0}", diagnostics);
+		return true;
+	}
+
+	bool plugin_compiler_t::set_debugging(const char* solution_path, const plugin_ide_session_t& session, bool enabled, string_t& diagnostics)
+	{
+		if (!enabled && !process_t::is_debugger_present())
+			return true;
+
+		diagnostics = "Automatic debugger attach/detach is not supported on macOS. Open the project in Xcode and use Debug -> Attach to Process -> breach_editor_launcher (PID " + std::to_string(process_t::get_process_id()) + ").";
+		BRC_WARN("{0}", diagnostics);
+		return false;
+	}
+#endif
 
 	plugin_compile_result_t plugin_compiler_t::compile(const char* build_directory, const char* output_game_dll, const char* configuration, bool clean)
 	{
@@ -169,7 +256,7 @@ namespace brc
 			return result;
 
 		const string_t target  = file_system_t::get_filename_from_path(output_game_dll);
-		const string_t cmake   = resources_dir + "assets/breach_sdk/tools/cmake/bin/cmake.exe";
+		const string_t cmake   = resources_dir + "assets/breach_sdk/" + get_cmake_relative_path();
 		string_t	   command = "\"" + cmake + "\" --build \"" + build_directory + "\" --config " + configuration + " --target \"" + target + "\"";
 
 		if (clean)
@@ -180,6 +267,7 @@ namespace brc
 		result.diagnostics				   = std::move(execution.output);
 		result.success					   = execution.started && execution.exit_code == 0;
 
+#ifdef BRC_PLATFORM_WINDOWS
 		const wstring_t			  output	 = string_util::to_wstr(output_game_dll);
 		WIN32_FILE_ATTRIBUTE_DATA attributes = {};
 
@@ -196,6 +284,23 @@ namespace brc
 			result.diagnostics += "\nBuild succeeded but the expected game DLL is missing: ";
 			result.diagnostics += output_game_dll;
 		}
+#elif defined(BRC_PLATFORM_OSX)
+		struct stat output_stat = {};
+
+		if (::stat(output_game_dll, &output_stat) == 0 && S_ISREG(output_stat.st_mode))
+		{
+			result.stamp = {
+				.write_time = static_cast<u64>(output_stat.st_mtimespec.tv_sec) * 1'000'000'000ull + static_cast<u64>(output_stat.st_mtimespec.tv_nsec),
+				.size		= static_cast<u64>(output_stat.st_size),
+			};
+		}
+		else if (result.success)
+		{
+			result.success = false;
+			result.diagnostics += "\nBuild succeeded but the expected game plugin is missing: ";
+			result.diagnostics += output_game_dll;
+		}
+#endif
 
 		const string_t log_path = string_t(build_directory) + "build.log";
 
@@ -210,10 +315,12 @@ namespace brc
 
 	plugin_stage_result_t plugin_compiler_t::stage(const char* output_game_dll, const char* shadow_directory, const plugin_binary_stamp_t& previous_stamp)
 	{
-		plugin_stage_result_t result	= {};
-		const string_t		  base		= file_system_t::remove_extensions_from_path(output_game_dll);
-		const string_t		  sources[] = {output_game_dll, base + ".pdb"};
-		HANDLE				  files[]	= {INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE};
+		plugin_stage_result_t result = {};
+
+#ifdef BRC_PLATFORM_WINDOWS
+		const string_t base		 = file_system_t::remove_extensions_from_path(output_game_dll);
+		const string_t sources[] = {output_game_dll, base + ".pdb"};
+		HANDLE		   files[]	 = {INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE};
 
 		for (u32 index = 0; index < std::size(files); ++index)
 		{
@@ -285,6 +392,74 @@ namespace brc
 			if (file != INVALID_HANDLE_VALUE)
 				CloseHandle(file);
 		}
+#elif defined(BRC_PLATFORM_OSX)
+		struct stat source_stat = {};
+
+		if (::stat(output_game_dll, &source_stat) != 0 || !S_ISREG(source_stat.st_mode))
+		{
+			const int error	   = errno;
+			result.state	   = error == ENOENT || error == EAGAIN || error == EBUSY ? plugin_stage_state_e::retry : plugin_stage_state_e::failed;
+			result.diagnostics = "Cannot read plugin build file " + string_t(output_game_dll) + " (errno " + std::to_string(error) + ")";
+			return result;
+		}
+
+		result.stamp = {
+			.write_time = static_cast<u64>(source_stat.st_mtimespec.tv_sec) * 1'000'000'000ull + static_cast<u64>(source_stat.st_mtimespec.tv_nsec),
+			.size		= static_cast<u64>(source_stat.st_size),
+		};
+
+		if (result.stamp == previous_stamp)
+		{
+			result.state = plugin_stage_state_e::unchanged;
+			return result;
+		}
+
+		static u64	   generation = 0;
+		const u64	   ticks	  = static_cast<u64>(time_t::get_cpu_microseconds());
+		const string_t directory  = file_system_t::get_absolute_path(shadow_directory) + std::to_string(process_t::get_process_id()) + "-" + std::to_string(ticks) + "-" + std::to_string(++generation) + "/";
+
+		if (!file_system_t::ensure_directory(directory.c_str()))
+		{
+			result.diagnostics = "Cannot create plugin copy directory: " + directory;
+			result.state	   = plugin_stage_state_e::failed;
+			return result;
+		}
+
+		const string_t destination = directory + file_system_t::get_filename_and_extension_from_path(output_game_dll);
+
+		if (!file_system_t::copy_file(output_game_dll, destination.c_str()))
+		{
+			result.diagnostics = "Cannot copy " + string_t(output_game_dll) + " to " + directory;
+			result.state	   = plugin_stage_state_e::failed;
+			return result;
+		}
+
+		::chmod(destination.c_str(), source_stat.st_mode & 07777);
+
+		const string_t dsym_source = string_t(output_game_dll) + ".dSYM/";
+
+		if (file_system_t::is_directory(dsym_source.c_str()))
+		{
+			const string_t	   dsym_dest  = destination + ".dSYM/";
+			vector_t<string_t> dsym_files = {};
+			file_system_t::get_files_recursive(dsym_source.c_str(), dsym_files);
+
+			for (const string_t& src_file : dsym_files)
+			{
+				const string_t rel		  = file_system_t::get_relative(dsym_source.c_str(), src_file.c_str());
+				const string_t dst_file	  = dsym_dest + rel;
+				const string_t dst_parent = file_system_t::get_directory_of_file(dst_file.c_str());
+
+				if (!dst_parent.empty())
+					file_system_t::ensure_directory(dst_parent.c_str());
+
+				file_system_t::copy_file(src_file.c_str(), dst_file.c_str());
+			}
+		}
+
+		result.game_path = destination;
+		result.state	 = plugin_stage_state_e::ready;
+#endif
 
 		return result;
 	}

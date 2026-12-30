@@ -39,6 +39,8 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/runtime/ui/ui_context.hpp>
 #include <brc/core/runtime/ui/vg/vg_canvas.hpp>
 
+#include <cfloat>
+
 namespace brc
 {
 #define ANIMATION_BLEND_PREVIEW_HEIGHT	  10.0f

@@ -74,12 +74,19 @@ namespace brc
 		plugin_compiler_t(const plugin_compiler_t& other)			 = delete;
 		plugin_compiler_t& operator=(const plugin_compiler_t& other) = delete;
 
+		static const char*			   get_shared_library_extension();
+		static const char*			   get_executable_extension();
+		static const char*			   get_cmake_relative_path();
+		static const char*			   get_mcp_relative_path();
+		static const char*			   get_ide_name();
 		static plugin_compile_result_t compile(const char* build_directory, const char* output_game_dll, const char* configuration, bool clean = false);
 		static plugin_stage_result_t   stage(const char* output_game_dll, const char* shadow_directory, const plugin_binary_stamp_t& previous_stamp);
 		static bool					   open_project(const char* solution_path, plugin_ide_session_t& session, string_t& diagnostics);
 		static bool					   set_debugging(const char* solution_path, const plugin_ide_session_t& session, bool enabled, string_t& diagnostics);
 
+#ifdef BRC_PLATFORM_WINDOWS
 	private:
 		static bool run_visual_studio(const char* solution_path, const string_t& arguments, string_t& diagnostics);
+#endif
 	};
 }

@@ -238,7 +238,7 @@ namespace brc
 		if (!editor_project_t::get().ensure_plugin_project(_cook_failure_reason))
 			return false;
 
-		_packaged_plugin_path = project.plugin_library_path + "Packaged/" + BRC_CONFIGURATION + "/" + project.name + ".dll";
+		_packaged_plugin_path = project.plugin_library_path + "Packaged/" + BRC_CONFIGURATION + "/" + project.name + plugin_compiler_t::get_shared_library_extension();
 
 		plugin_compile_result_t result = plugin_compiler_t::compile(project.plugin_intermediate_path.c_str(), _packaged_plugin_path.c_str(), "Packaged");
 

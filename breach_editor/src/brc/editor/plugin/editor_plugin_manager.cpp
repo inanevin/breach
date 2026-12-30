@@ -40,12 +40,10 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/io/file_system.hpp>
 #include <brc/core/io/log.hpp>
 #include <brc/core/platform/common_window.hpp>
+#include <brc/core/platform/process.hpp>
 #include <brc/core/platform/time.hpp>
 #include <brc/core/reflection/plugin_type_schema.hpp>
 #include <brc/core/vendor/nhlohmann/json.hpp>
-
-#define WIN32_LEAN_AND_MEAN
-#include <Windows.h>
 
 namespace brc
 {
@@ -67,7 +65,7 @@ namespace brc
 		BRC_ASSERT(!game_plugin_runtime_t::get().is_loaded() && _work.is_null());
 
 		_build_directory   = project.plugin_intermediate_path;
-		_output_game_dll   = file_system_t::get_absolute_path((project.plugin_library_path + BRC_CONFIGURATION + "/" + project.name + ".dll").c_str());
+		_output_game_dll   = file_system_t::get_absolute_path((project.plugin_library_path + BRC_CONFIGURATION + "/" + project.name + plugin_compiler_t::get_shared_library_extension()).c_str());
 		_shadow_directory  = project.plugin_intermediate_path + "Loaded/";
 		_output_path_id	   = hash_plugin_path(_output_game_dll.c_str());
 		_observed_stamp	   = {};
@@ -101,7 +99,7 @@ namespace brc
 			if (!project.ensure_plugin_project(_stage_result.diagnostics))
 				return;
 
-			context.set_progress(0.4f, "Building game DLL for the current plugin API and ABI");
+			context.set_progress(0.4f, "Building game plugin for the current plugin API and ABI");
 			_compile_result = plugin_compiler_t::compile(_build_directory.c_str(), _output_game_dll.c_str(), BRC_CONFIGURATION);
 
 			if (!_compile_result.success)
@@ -111,7 +109,7 @@ namespace brc
 			}
 		}
 
-		context.set_progress(0.9f, "Preparing game DLL");
+		context.set_progress(0.9f, "Preparing game plugin");
 		_stage_result = plugin_compiler_t::stage(_output_game_dll.c_str(), _shadow_directory.c_str(), {});
 	}
 
@@ -196,7 +194,7 @@ namespace brc
 		if (!is_operation_allowed())
 			return;
 
-		_startup_binary    = false;
+		_startup_binary	   = false;
 		_force_reload	   = true;
 		_retry_deadline_us = 0;
 		start_work(state_e::compiling);
@@ -228,6 +226,16 @@ namespace brc
 
 		const string_t& project_name = editor_project_t::get()._runtime.name;
 
+#ifdef BRC_PLATFORM_OSX
+		_solution_path = _build_directory + project_name + ".xcodeproj";
+
+		if (!file_system_t::is_directory(_solution_path.c_str()))
+		{
+			_diagnostics = "Could not find the Xcode project in " + _build_directory + ". Recompile C++ Project to regenerate it.";
+			BRC_ERR("{0}", _diagnostics);
+			return false;
+		}
+#else
 		_solution_path = _build_directory + project_name + ".slnx";
 
 		if (!file_system_t::exists(_solution_path.c_str()))
@@ -235,10 +243,11 @@ namespace brc
 
 		if (!file_system_t::exists(_solution_path.c_str()))
 		{
-			_diagnostics   = "Could not find the C++ solution in " + _build_directory + ". Recompile C++ Project to regenerate it.";
+			_diagnostics = "Could not find the C++ solution in " + _build_directory + ". Recompile C++ Project to regenerate it.";
 			BRC_ERR("{0}", _diagnostics);
 			return false;
 		}
+#endif
 
 		return true;
 	}
@@ -276,7 +285,7 @@ namespace brc
 			return;
 
 		if (_debugger_attached && is_idle())
-			_debugger_attached = IsDebuggerPresent() != FALSE;
+			_debugger_attached = process_t::is_debugger_present();
 
 		editor_modal_controller_t& modal = *editor_surface_controller_t::get().get_main_surface().modal_controller;
 
@@ -343,6 +352,21 @@ namespace brc
 			_reload_pending = false;
 
 		_progress_modal.set_progress(0.05f);
+#ifdef BRC_PLATFORM_OSX
+		_displayed_status = operation == state_e::opening_ide ? "Opening the C++ project in Xcode" : operation == state_e::compiling ? "Building the C++ project" : "Preparing game plugin";
+		const char* title = operation == state_e::opening_ide ? "Opening Xcode" : operation == state_e::compiling ? "Compiling C++ Project" : "Reloading C++ Project";
+
+		if (operation == state_e::attaching_debugger)
+		{
+			_displayed_status = "Attaching the Xcode debugger";
+			title			  = "Attaching Debugger";
+		}
+		else if (operation == state_e::detaching_debugger)
+		{
+			_displayed_status = "Detaching the Xcode debugger";
+			title			  = "Stopping Debugger";
+		}
+#else
 		_displayed_status = operation == state_e::opening_ide ? "Opening the C++ solution in Visual Studio" : operation == state_e::compiling ? "Building the C++ project" : "Preparing game DLL";
 		const char* title = operation == state_e::opening_ide ? "Opening Visual Studio" : operation == state_e::compiling ? "Compiling C++ Project" : "Reloading C++ Project";
 
@@ -356,6 +380,7 @@ namespace brc
 			_displayed_status = "Detaching the Visual Studio debugger";
 			title			  = "Stopping Debugger";
 		}
+#endif
 
 		const editor_modal_content_desc_t content = _progress_modal.get_content_desc();
 		modal.request_modal({.title = title, .description = _displayed_status.c_str(), .content = &content});
@@ -379,25 +404,29 @@ namespace brc
 
 					if (manager._state == state_e::attaching_debugger)
 					{
-						context.set_progress(0.1f, "Opening the C++ solution in Visual Studio");
+						const string_t opening_status = string_t("Opening the C++ project in ") + plugin_compiler_t::get_ide_name();
+						context.set_progress(0.1f, opening_status.c_str());
 						const bool opened = plugin_compiler_t::open_project(manager._solution_path.c_str(), manager._opened_ide_session, manager._diagnostics);
 
 						if (!opened)
 							return false;
 
-						context.set_progress(0.5f, "Waiting for Visual Studio to attach");
+						const string_t attach_status = string_t("Waiting for ") + plugin_compiler_t::get_ide_name() + " to attach";
+						context.set_progress(0.5f, attach_status.c_str());
 						return plugin_compiler_t::set_debugging(manager._solution_path.c_str(), manager._opened_ide_session, true, manager._diagnostics);
 					}
 
 					if (manager._state == state_e::detaching_debugger)
 					{
-						context.set_progress(0.5f, "Waiting for Visual Studio to detach");
+						const string_t detach_status = string_t("Waiting for ") + plugin_compiler_t::get_ide_name() + " to detach";
+						context.set_progress(0.5f, detach_status.c_str());
 						return plugin_compiler_t::set_debugging(manager._solution_path.c_str(), manager._debugger_session, false, manager._diagnostics);
 					}
 
 					if (manager._state == state_e::opening_ide)
 					{
-						context.set_progress(0.2f, "Waiting for Visual Studio to open");
+						const string_t open_status = string_t("Waiting for ") + plugin_compiler_t::get_ide_name() + " to open";
+						context.set_progress(0.2f, open_status.c_str());
 						return plugin_compiler_t::open_project(manager._solution_path.c_str(), manager._opened_ide_session, manager._diagnostics);
 					}
 
@@ -415,7 +444,7 @@ namespace brc
 							return false;
 					}
 
-					context.set_progress(0.9f, "Copying game DLL and symbols");
+					context.set_progress(0.9f, "Copying game plugin and symbols");
 					manager._stage_result = plugin_compiler_t::stage(manager._output_game_dll.c_str(), manager._shadow_directory.c_str(), manager._stage_previous_stamp);
 					return true;
 				},
@@ -601,10 +630,10 @@ namespace brc
 			}
 		}
 
-		const game_plugin_stage_result_e result = plugin.stage(_stage_result.game_path.c_str(), game_plugin_target_e::editor, _diagnostics);
-		const bool rebuild = result == game_plugin_stage_result_e::incompatible && _startup_binary;
-		_startup_binary = false;
-		bool ready = result == game_plugin_stage_result_e::ready;
+		const game_plugin_stage_result_e result	 = plugin.stage(_stage_result.game_path.c_str(), game_plugin_target_e::editor, _diagnostics);
+		const bool						 rebuild = result == game_plugin_stage_result_e::incompatible && _startup_binary;
+		_startup_binary							 = false;
+		bool ready								 = result == game_plugin_stage_result_e::ready;
 
 		if (ready)
 		{
@@ -708,7 +737,7 @@ namespace brc
 		else
 		{
 			_observed_stamp = _stage_result.stamp;
-			_error_pending = true;
+			_error_pending	= true;
 
 			if (plugin.is_staged())
 			{
