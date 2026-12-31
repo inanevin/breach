@@ -40,8 +40,8 @@ namespace brc
 	{
 		struct icns_entry_spec_t
 		{
-			char type[4] = {};
-			u16	 size	 = 0;
+			char   type[4]	  = {};
+			size_t size_index = 0;
 		};
 
 		void write_be32(ostream_t& stream, u32 value)
@@ -99,25 +99,29 @@ namespace brc
 			return false;
 		}
 
+		constexpr u16 unique_sizes[] = {32, 64, 128, 256, 512, 1024};
+
 		const icns_entry_spec_t specs[] = {
-			{{'i', 'c', 'p', '4'}, 16},
-			{{'i', 'c', 'p', '5'}, 32},
-			{{'i', 'c', 'p', '6'}, 64},
-			{{'i', 'c', '0', '7'}, 128},
-			{{'i', 'c', '0', '8'}, 256},
-			{{'i', 'c', '0', '9'}, 512},
+			{{'i', 'c', '1', '1'}, 0},
+			{{'i', 'c', '1', '2'}, 1},
+			{{'i', 'c', '0', '7'}, 2},
+			{{'i', 'c', '1', '3'}, 3},
+			{{'i', 'c', '0', '8'}, 3},
+			{{'i', 'c', '1', '4'}, 4},
+			{{'i', 'c', '0', '9'}, 4},
+			{{'i', 'c', '1', '0'}, 5},
 		};
 
-		ostream_t	 images[std::size(specs)] = {};
-		vector_t<u8> resized_pixels			  = {};
-		vector_t<u8> icon_pixels			  = {};
+		ostream_t	 images[std::size(unique_sizes)] = {};
+		vector_t<u8> resized_pixels					 = {};
+		vector_t<u8> icon_pixels					 = {};
 
-		resized_pixels.reserve(512 * 512 * 4);
-		icon_pixels.reserve(512 * 512 * 4);
+		resized_pixels.reserve(1024 * 1024 * 4);
+		icon_pixels.reserve(1024 * 1024 * 4);
 
-		for (size_t index = 0; index < std::size(specs); ++index)
+		for (size_t index = 0; index < std::size(unique_sizes); ++index)
 		{
-			const u16		size		 = specs[index].size;
+			const u16		size		 = unique_sizes[index];
 			const u32		longest_side = std::max(source_size.x, source_size.y);
 			const vec2u16_t resized_size{
 				.x = static_cast<u16>(std::max(1u, static_cast<u32>(source_size.x) * size / longest_side)),
@@ -170,7 +174,7 @@ namespace brc
 		u32 total_bytes = 8;
 
 		for (size_t index = 0; index < std::size(specs); ++index)
-			total_bytes += 8u + static_cast<u32>(images[index].get_size());
+			total_bytes += 8u + static_cast<u32>(images[specs[index].size_index].get_size());
 
 		ostream_t icns = {};
 		const u8  magic[4]{'i', 'c', 'n', 's'};
@@ -179,10 +183,11 @@ namespace brc
 
 		for (size_t index = 0; index < std::size(specs); ++index)
 		{
-			const u32 chunk_size = 8u + static_cast<u32>(images[index].get_size());
+			const ostream_t& img		= images[specs[index].size_index];
+			const u32		 chunk_size = 8u + static_cast<u32>(img.get_size());
 			icns.write_raw(reinterpret_cast<const u8*>(specs[index].type), 4);
 			write_be32(icns, chunk_size);
-			icns.write_raw(images[index].get_raw(), images[index].get_size());
+			icns.write_raw(img.get_raw(), img.get_size());
 		}
 
 		string_t	   target_icns = executable_path;

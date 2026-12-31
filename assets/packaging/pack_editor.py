@@ -33,6 +33,7 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import tarfile
 import zipfile
@@ -71,6 +72,49 @@ def file_crc(path):
 def writable(path):
     if path.exists():
         path.chmod(path.stat().st_mode | stat.S_IWRITE)
+
+
+def unlink_if_exists(path):
+    if path.exists() or path.is_symlink():
+        writable(path)
+        path.unlink()
+
+
+def codesign_verify(path):
+    result = subprocess.run(
+        ["codesign", "--verify", "--strict", str(path)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+def is_adhoc_signed(path):
+    display = subprocess.run(
+        ["codesign", "-dv", str(path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    if display.returncode != 0 or "Signature=adhoc" not in (display.stderr + display.stdout):
+        return False
+
+    return codesign_verify(path)
+
+
+def codesign_adhoc(path):
+    result = subprocess.run(
+        ["codesign", "--force", "--sign", "-", str(path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    if result.returncode != 0:
+        details = (result.stderr or result.stdout).strip()
+        raise OSError(f"codesign failed for {path}: {details}")
 
 
 def is_link_or_reparse(path):
@@ -153,7 +197,9 @@ def synchronize(root, desired, archive):
             unchanged = destination.is_file() and destination.read_bytes() == source
 
         if not unchanged:
-            writable(destination)
+            # Unlink before writing so macOS Mach-O binaries get a fresh inode
+            # instead of invalidating the kernel's cached vnode cs_blob.
+            unlink_if_exists(destination)
 
             if isinstance(source, Path):
                 shutil.copyfile(source, destination)
@@ -416,11 +462,25 @@ def package(manifest):
         destination = frameworks_root / source.name
         validate_destination(frameworks_root, destination)
 
-        if source.resolve() != destination.resolve() and (not destination.exists() or not filecmp.cmp(source, destination, shallow=False)):
-            writable(destination)
+        if source.resolve() == destination.resolve():
+            continue
+
+        needs_resign = platform == "macos" and source.suffix == ".dylib" and not is_adhoc_signed(source)
+
+        if needs_resign:
+            src_stat = source.stat()
+            unchanged = destination.is_file() and destination.stat().st_mtime_ns == src_stat.st_mtime_ns and is_adhoc_signed(destination)
+        else:
+            unchanged = destination.is_file() and filecmp.cmp(source, destination, shallow=False)
+
+        if not unchanged:
+            unlink_if_exists(destination)
             shutil.copyfile(source, destination)
             if os.name != "nt" and (source.stat().st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)):
                 destination.chmod(destination.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            if needs_resign:
+                codesign_adhoc(destination)
+                os.utime(destination, ns=(src_stat.st_atime_ns, src_stat.st_mtime_ns))
             copied += 1
 
     game_bundle = settings.get("game_bundle")
