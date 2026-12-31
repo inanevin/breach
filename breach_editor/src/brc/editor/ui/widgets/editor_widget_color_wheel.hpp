@@ -96,6 +96,9 @@ namespace brc
 		static constexpr u32 TOP_RIGHT_FRAME_COUNT = 2;
 		static constexpr u32 ROW_COUNT			   = 9;
 		static constexpr u32 NUMBER_FIELD_COUNT	   = 8;
+		static constexpr u32 HUE_FIELD			   = 4;
+		static constexpr u32 SATURATION_FIELD	   = 5;
+		static constexpr u32 VALUE_FIELD		   = 6;
 		static constexpr u32 EXPOSURE_FIELD		   = 7;
 		static constexpr u32 EXPOSURE_ROW		   = 7;
 		static constexpr u32 HEX_ROW			   = 8;
@@ -107,7 +110,9 @@ namespace brc
 		void			make_number_row(ui::widget_id_t parent, u32 row, u32 field, const char* label);
 		void			make_text_row(ui::widget_id_t parent, u32 row, const char* label);
 		void			modify_field();
-		void			update_displays(bool apply_wheel, bool preserve_focused_input);
+		void			sync_hsv_from_rgb();
+		void			apply_hsv(bool preserve_focused_input);
+		void			update_displays(bool preserve_focused_input);
 		void			apply_top_left_wheel(const vec2f_t& pos);
 		void			apply_top_right_slider(ui::widget_id_t id, const vec2f_t& pos);
 
@@ -122,22 +127,20 @@ namespace brc
 		static void on_top_right_frame_drag(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, const vec2f_t& delta, void* user_data);
 
 	private:
-		editor_input_field_t		_inputs[ROW_COUNT]							  = {};
-		editor_color_wheel_config_t _config										  = {};
-		vector_t<color_t*>			_fields										  = {};
-		ui::ui_context_t*			_ui											  = nullptr;
-		color_t						_display_color								  = {};
-		color_t						_top_right_base_colors[TOP_RIGHT_FRAME_COUNT] = {};
-		ui::widget_id_t				_root										  = NULL_WIDGET;
-		ui::widget_id_t				_top_left_frame								  = NULL_WIDGET;
-		ui::widget_id_t				_top_left_handle							  = NULL_WIDGET;
-		ui::widget_id_t				_exposure_row								  = NULL_WIDGET;
-		ui::widget_id_t				_exposure_label								  = NULL_WIDGET;
-		ui::widget_id_t				_top_right_frames[TOP_RIGHT_FRAME_COUNT]	  = {};
-		ui::widget_id_t				_top_right_handles[TOP_RIGHT_FRAME_COUNT]	  = {};
-		f32							_top_right_values[TOP_RIGHT_FRAME_COUNT]	  = {};
-		f32							_number_values[NUMBER_FIELD_COUNT]			  = {};
-		f32							_exposure									  = 0.0f;
-		char						_hex_value[HEX_TEXT_CAPACITY]				  = {};
+		editor_input_field_t		_inputs[ROW_COUNT]						  = {};
+		editor_color_wheel_config_t _config									  = {};
+		vector_t<color_t*>			_fields									  = {};
+		ui::ui_context_t*			_ui										  = nullptr;
+		color_t						_display_color							  = {};
+		ui::widget_id_t				_root									  = NULL_WIDGET;
+		ui::widget_id_t				_top_left_frame							  = NULL_WIDGET;
+		ui::widget_id_t				_top_left_handle						  = NULL_WIDGET;
+		ui::widget_id_t				_exposure_row							  = NULL_WIDGET;
+		ui::widget_id_t				_exposure_label							  = NULL_WIDGET;
+		ui::widget_id_t				_top_right_frames[TOP_RIGHT_FRAME_COUNT]  = {};
+		ui::widget_id_t				_top_right_handles[TOP_RIGHT_FRAME_COUNT] = {};
+		f32							_number_values[NUMBER_FIELD_COUNT]		  = {};
+		f32							_exposure								  = 0.0f;
+		char						_hex_value[HEX_TEXT_CAPACITY]			  = {};
 	};
 }

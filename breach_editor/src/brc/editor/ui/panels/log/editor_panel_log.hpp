@@ -156,6 +156,7 @@ namespace brc
 		ui::widget_id_t			  _top_divider						   = NULL_WIDGET;
 		ui::widget_id_t			  _body								   = NULL_WIDGET;
 		ui::widget_id_t			  _body_click_area					   = NULL_WIDGET;
+		ui::widget_id_t			  _bottom_spacer					   = NULL_WIDGET;
 		ui::widget_id_t			  _footer							   = NULL_WIDGET;
 		ui::widget_id_t			  _footer_count_label				   = NULL_WIDGET;
 		ui::widget_id_t			  _footer_status_label				   = NULL_WIDGET;

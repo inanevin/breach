@@ -643,33 +643,13 @@ namespace brc
 
 			const sid_t item_id = variant.empty() ? NULL_SID : TO_SID(variant);
 
-			// snapshot existing asset GUIDs so we can locate the exact newly created asset
-			std::unordered_set<sid_t> before_guids = {};
-			before_guids.reserve(manager.get_assets().size());
+			// use the guid returned by the creator to target the exact newly created asset
+			sid_t created_guid = NULL_SID;
 
-			for (const auto& [guid, asset] : manager.get_assets())
-			{
-				(void)asset;
-				before_guids.insert(guid);
-			}
-
-			if (!editor_asset_creator_t::on_create_menu(descriptor, item_id, folder_guid, name.c_str(), &manager))
+			if (!editor_asset_creator_t::on_create_menu(descriptor, item_id, folder_guid, name.c_str(), &created_guid, &manager))
 			{
 				out_error = "failed to create asset of type '" + type_name + "' (variant '" + variant + "')";
 				return false;
-			}
-
-			sid_t created_guid = NULL_SID;
-
-			for (const auto& [guid, asset] : manager.get_assets())
-			{
-				(void)asset;
-
-				if (before_guids.find(guid) == before_guids.end())
-				{
-					created_guid = guid;
-					break;
-				}
 			}
 
 			if (created_guid == NULL_SID)
@@ -1535,20 +1515,6 @@ namespace brc
 				}
 			}
 		}
-
-		bool main_in_worlds = false;
-
-		for (resource_handle_t w : options.worlds)
-		{
-			if (w == options.main_world)
-			{
-				main_in_worlds = true;
-				break;
-			}
-		}
-
-		if (!main_in_worlds)
-			options.worlds.push_back(options.main_world);
 
 		if (params.contains("extra_resources") && params["extra_resources"].is_array())
 		{

@@ -138,7 +138,7 @@ namespace brc
 			}
 		}
 
-		bool create_from_template(editor_asset_manager_t& manager, sid_t descriptor, const char* template_rel, sid_t parent_folder_guid, const char* name)
+		bool create_from_template(editor_asset_manager_t& manager, sid_t descriptor, const char* template_rel, sid_t parent_folder_guid, const char* name, sid_t* out_guid)
 		{
 			if (template_rel == nullptr || template_rel[0] == '\0')
 				return false;
@@ -188,20 +188,20 @@ namespace brc
 				return false;
 			}
 
-			return manager.get_operations().create_asset(desc);
+			return manager.get_operations().create_asset(desc, out_guid);
 		}
 
-		template <typename T> bool create_from_def(editor_asset_manager_t& manager, sid_t descriptor, sid_t parent_folder_guid, const char* name, const T& definition = {})
+		template <typename T> bool create_from_def(editor_asset_manager_t& manager, sid_t descriptor, sid_t parent_folder_guid, const char* name, sid_t* out_guid, const T& definition = {})
 		{
 			editor_asset_create_desc_t desc = {};
 			desc.source						= &definition;
 			desc.name						= name;
 			desc.parent_folder_guid			= parent_folder_guid;
 			desc.descriptor					= descriptor;
-			return manager.get_operations().create_asset(desc);
+			return manager.get_operations().create_asset(desc, out_guid);
 		}
 
-		bool create_shader(editor_asset_operations_t& operations, sid_t item_id, sid_t parent_folder_guid, const char* name)
+		bool create_shader(editor_asset_operations_t& operations, sid_t item_id, sid_t parent_folder_guid, const char* name, sid_t* out_guid)
 		{
 			shader_template_entry_t entry = {};
 
@@ -226,11 +226,11 @@ namespace brc
 			desc.parent_folder_guid			= parent_folder_guid;
 			desc.descriptor					= "shader"_hs;
 
-			return operations.create_asset(desc);
+			return operations.create_asset(desc, out_guid);
 		}
 	}
 
-	bool editor_asset_creator_t::on_create_menu(sid_t descriptor, sid_t item_id, sid_t parent_folder_guid, const char* name, void* user_data)
+	bool editor_asset_creator_t::on_create_menu(sid_t descriptor, sid_t item_id, sid_t parent_folder_guid, const char* name, sid_t* out_guid, void* user_data)
 	{
 		editor_asset_manager_t&	   manager	  = user_data != nullptr ? *static_cast<editor_asset_manager_t*>(user_data) : editor_asset_manager_t::get();
 		editor_asset_operations_t& operations = manager.get_operations();
@@ -238,29 +238,29 @@ namespace brc
 		switch (descriptor)
 		{
 		case "material"_hs:
-			return create_from_template(manager, descriptor, get_material_template_relative(item_id), parent_folder_guid, name);
+			return create_from_template(manager, descriptor, get_material_template_relative(item_id), parent_folder_guid, name, out_guid);
 		case "shader"_hs:
-			return create_shader(operations, item_id, parent_folder_guid, name);
+			return create_shader(operations, item_id, parent_folder_guid, name, out_guid);
 		case "texture_sampler"_hs:
-			return create_from_template(manager, descriptor, "editor/templates/samplers/sampler_linear_repeat.brc_asset", parent_folder_guid, name);
+			return create_from_template(manager, descriptor, "editor/templates/samplers/sampler_linear_repeat.brc_asset", parent_folder_guid, name, out_guid);
 		case "physical_material"_hs:
-			return create_from_template(manager, descriptor, "editor/templates/physical_materials/physical_material.brc_asset", parent_folder_guid, name);
+			return create_from_template(manager, descriptor, "editor/templates/physical_materials/physical_material.brc_asset", parent_folder_guid, name, out_guid);
 		case "world"_hs:
-			return create_from_template(manager, descriptor, "editor/templates/worlds/world.brc_asset", parent_folder_guid, name);
+			return create_from_template(manager, descriptor, "editor/templates/worlds/world.brc_asset", parent_folder_guid, name, out_guid);
 		case "curve"_hs:
-			return create_from_def<curve_def_t>(manager, descriptor, parent_folder_guid, name);
+			return create_from_def<curve_def_t>(manager, descriptor, parent_folder_guid, name, out_guid);
 		case "animation_library"_hs:
-			return create_from_def<animation_library_def_t>(manager, descriptor, parent_folder_guid, name);
+			return create_from_def<animation_library_def_t>(manager, descriptor, parent_folder_guid, name, out_guid);
 		case "ragdoll"_hs:
-			return create_from_def<ragdoll_def_t>(manager, descriptor, parent_folder_guid, name);
+			return create_from_def<ragdoll_def_t>(manager, descriptor, parent_folder_guid, name, out_guid);
 		case "sequence"_hs:
-			return create_from_def<sequence_def_t>(manager, descriptor, parent_folder_guid, name);
+			return create_from_def<sequence_def_t>(manager, descriptor, parent_folder_guid, name, out_guid);
 		case "data_table"_hs:
-			return create_from_def<data_table_def_t>(manager, descriptor, parent_folder_guid, name);
+			return create_from_def<data_table_def_t>(manager, descriptor, parent_folder_guid, name, out_guid);
 		case "widget"_hs: {
 			widget_def_t def = {};
 			def.add_template_node(widget_node_type_e::rect, NULL_SID);
-			return create_from_def(manager, descriptor, parent_folder_guid, name, def);
+			return create_from_def(manager, descriptor, parent_folder_guid, name, out_guid, def);
 		}
 		default:
 			BRC_ERR("unhandled asset create menu descriptor: {0}", descriptor);

@@ -61,6 +61,7 @@ namespace brc
 {
 #define PANEL_WINDOW_DEFAULT_SCALE	0.6f
 #define SURFACE_RESIZE_BORDER_WIDTH 4.0f
+#define SURFACE_BORDER_WIDTH		2.0f
 
 	namespace
 	{
@@ -259,7 +260,7 @@ namespace brc
 	{
 		editor_surface_t& surface = editor_surface_controller_t::get().get_surface_by_runtime(runtime);
 
-		if (surface.type == editor_surface_type_e::splash || surface.type == editor_surface_type_e::project_creator)
+		if (surface.type == editor_surface_type_e::splash || surface.type == editor_surface_type_e::project_creator || surface.ui->get_input().is_popup_scope_active())
 			return false;
 
 		if (surface.type == editor_surface_type_e::primary)
@@ -267,15 +268,17 @@ namespace brc
 
 		if (surface.type == editor_surface_type_e::secondary)
 			return surface.window_frame->is_window_drag_region(pos);
+
 		return false;
 	}
 
 	void editor_surface_controller_t::on_surface_root_tick(ui::ui_context_t& ui, ui::widget_id_t id, f32 dt_seconds, void* user_data)
 	{
 		window_runtime_t& runtime	= *static_cast<window_runtime_t*>(user_data);
-		runtime.resize_border_width = runtime.has_flag(window_runtime_flags_e::maximized) ? 0 : static_cast<u16>(math::ceil(SURFACE_RESIZE_BORDER_WIDTH * ui.get_dpi_scale()));
+		const f32		  scale		= runtime.has_flag(window_runtime_flags_e::maximized) ? 0.0f : ui.get_dpi_scale();
+		runtime.resize_border_width = static_cast<u16>(math::ceil(SURFACE_RESIZE_BORDER_WIDTH * scale));
 
-		const f32	  margin  = static_cast<f32>(runtime.resize_border_width) / ui.get_ui_scale();
+		const f32	  margin  = math::ceil(SURFACE_BORDER_WIDTH * scale) / ui.get_ui_scale();
 		const vec4f_t margins = {margin, margin, margin, margin};
 
 		if (ui.get_tree().in_const(id).child_margins != margins)

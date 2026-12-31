@@ -8,13 +8,22 @@ float3 hsv_to_rgb(float3 hsv)
 
 float4 PSMain(VSOutput IN) : SV_TARGET
 {
-	const float2 p = IN.uv * 2.0f - 1.0f;
-	const float radius = length(p);
-	const float edge = max(fwidth(radius), 0.001f);
-	const float alpha = 1.0f - smoothstep(1.0f - edge, 1.0f + edge, radius);
+	const bool slider = IN.constants.x == 1u;
+	float3 hsv = IN.color.rgb;
+	float alpha = 1.0f;
 
-	const float hue = frac(atan2(-p.y, p.x) / 6.28318530718f);
-	float3 rgb = hsv_to_rgb(float3(hue, saturate(radius), 1.0f));
+	if (!slider)
+	{
+		const float2 p = IN.uv * 2.0f - 1.0f;
+		const float radius = length(p);
+		const float edge = max(fwidth(radius), 0.001f);
+		alpha = 1.0f - smoothstep(1.0f - edge, 1.0f + edge, radius);
+
+		const float hue = frac(atan2(-p.y, p.x) / 6.28318530718f);
+		hsv = float3(hue, saturate(radius), 1.0f);
+	}
+
+	float3 rgb = hsv_to_rgb(hsv);
 	rgb = lerp(rgb / 12.92f, pow((rgb + 0.055f) / 1.055f, 2.4f), step(0.04045f, rgb));
 	return float4(rgb, alpha);
 }

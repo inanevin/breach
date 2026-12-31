@@ -29,6 +29,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/editor_command_system.hpp"
 #include "editor/editor_notification_controller.hpp"
 #include "editor/editor_renderer.hpp"
+#include "editor/editor_settings.hpp"
 #include "editor/editor_surface_controller.hpp"
 #include "editor/ui/editor_payload_controller.hpp"
 #include "editor/ui/panels/editor_panel_types.hpp"
@@ -51,10 +52,9 @@ namespace brc
 {
 	namespace
 	{
-#define WIDGET_EDITOR_SIDE_MIN	   0.14f
-#define WIDGET_EDITOR_MID_MIN	   0.30f
-#define WIDGET_PREVIEW_MAX_WIDGETS 1024u
-#define WIDGET_MAX_USER_NODES	   (WIDGET_PREVIEW_MAX_WIDGETS - 1u)
+#define WIDGET_EDITOR_SPLIT_BORDER_THICKNESS_MULT 2.0f
+#define WIDGET_PREVIEW_MAX_WIDGETS				  1024u
+#define WIDGET_MAX_USER_NODES					  (WIDGET_PREVIEW_MAX_WIDGETS - 1u)
 
 		void append_unique_tracked(frame_vector_t<std::pair<resource_handle_t, resource_type_e>>& list, resource_handle_t handle, resource_type_e type)
 		{
@@ -137,8 +137,6 @@ namespace brc
 	{
 		j["widget_guid"]   = _widget_guid;
 		j["asset_name"]	   = _asset_name;
-		j["left_split"]	   = _left_split;
-		j["right_split"]   = _right_split;
 		j["aspect_preset"] = static_cast<u8>(_aspect_preset);
 		j["backdrop_mode"] = static_cast<u8>(_backdrop_mode);
 		j["show_guides"]   = _show_guides;
@@ -147,14 +145,11 @@ namespace brc
 
 	void editor_panel_widget_editor_t::deserialize(const nlohmann::json& j)
 	{
-		_left_split	   = math::clamp(j.value<f32>("left_split", 0.20f), WIDGET_EDITOR_SIDE_MIN, 0.45f);
-		_right_split   = math::clamp(j.value<f32>("right_split", 0.72f), _left_split + WIDGET_EDITOR_MID_MIN, 1.0f - WIDGET_EDITOR_SIDE_MIN);
 		_aspect_preset = static_cast<widget_stage_aspect_e>(j.value<u8>("aspect_preset", static_cast<u8>(widget_stage_aspect_e::hd_1080p)));
 		_backdrop_mode = static_cast<widget_stage_backdrop_e>(j.value<u8>("backdrop_mode", static_cast<u8>(widget_stage_backdrop_e::checkerboard)));
 		_show_guides   = j.value<bool>("show_guides", true);
 		_snap_enabled  = j.value<bool>("snap_enabled", true);
 
-		apply_pane_splits();
 		refresh_stage_toolbar();
 
 		const sid_t	   guid = j.value<sid_t>("widget_guid", NULL_SID);
@@ -168,14 +163,24 @@ namespace brc
 	{
 		editor_panel_t::init(ui, parent);
 
-		ui::layout_tree_t&	  tree	= ui.get_tree();
-		const editor_theme_t& theme = editor_theme_t::get();
+		ui::layout_tree_t&		 tree	  = ui.get_tree();
+		const editor_theme_t&	 theme	  = editor_theme_t::get();
+		const editor_settings_t& settings = editor_settings_t::get();
 
 		ui::layout_in_t& root_in = tree.in(_root);
 		root_in.flow			 = ui::flow_e::row;
 		root_in.child_spacing	 = 0.0f;
 
 		ui.set_pre_layout_tick(_root, on_panel_tick, this);
+
+		const auto init_split_border = [&](editor_split_border_t& border) {
+			border.init(ui, _root, {.on_drag = on_split_border_drag, .user_data = this, .direction = editor_split_border_direction_e::horizontal});
+
+			ui::layout_in_t& border_in = tree.in(border.get_root());
+			border_in.size_mode_x	   = ui::axis_mode_e::fixed;
+			border_in.size_mode_y	   = ui::axis_mode_e::parent_relative;
+			border_in.size_value	   = {theme.border_thickness * WIDGET_EDITOR_SPLIT_BORDER_THICKNESS_MULT, 1.0f};
+		};
 
 		_left_pane = ui.allocate_widget();
 		ui.set_widget_debug_name(_left_pane, "widget_editor_left_pane");
@@ -184,18 +189,12 @@ namespace brc
 		ui::layout_in_t& left_in = tree.in(_left_pane);
 		left_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
 		left_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
-		left_in.size_value		 = {_left_split, 1.0f};
+		left_in.size_value		 = {settings.widget_editor_hierarchy_ratio, 1.0f};
 		left_in.child_clip_mode	 = ui::clip_mode_e::scissor_rect;
 		left_in.flow			 = ui::flow_e::column;
 		left_in.child_spacing	 = 0.0f;
 
-		_left_split_border.init(ui,
-								_root,
-								{
-									.on_drag   = on_split_border_drag,
-									.user_data = this,
-									.direction = editor_split_border_direction_e::horizontal,
-								});
+		init_split_border(_left_split_border);
 
 		_mid_pane = ui.allocate_widget();
 		ui.set_widget_debug_name(_mid_pane, "widget_editor_mid_pane");
@@ -209,13 +208,7 @@ namespace brc
 		mid_in.flow				= ui::flow_e::column;
 		mid_in.child_spacing	= 0.0f;
 
-		_right_split_border.init(ui,
-								 _root,
-								 {
-									 .on_drag	= on_split_border_drag,
-									 .user_data = this,
-									 .direction = editor_split_border_direction_e::horizontal,
-								 });
+		init_split_border(_right_split_border);
 
 		_right_pane = ui.allocate_widget();
 		ui.set_widget_debug_name(_right_pane, "widget_editor_right_pane");
@@ -224,7 +217,7 @@ namespace brc
 		ui::layout_in_t& right_in = tree.in(_right_pane);
 		right_in.size_mode_x	  = ui::axis_mode_e::parent_relative;
 		right_in.size_mode_y	  = ui::axis_mode_e::parent_relative;
-		right_in.size_value		  = {1.0f - _right_split, 1.0f};
+		right_in.size_value		  = {settings.widget_editor_inspector_ratio, 1.0f};
 		right_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 		right_in.flow			  = ui::flow_e::column;
 		right_in.child_spacing	  = 0.0f;
@@ -259,7 +252,6 @@ namespace brc
 		editor_payload_controller_t::get().register_listener(on_payload_drop, nullptr, nullptr, this);
 
 		sync_required_resources();
-		apply_pane_splits();
 
 		if (_widget_guid != NULL_SID)
 		{
@@ -391,17 +383,6 @@ namespace brc
 		_hierarchy_dirty = true;
 		_inspector_dirty = true;
 		_preview_dirty	 = true;
-	}
-
-	void editor_panel_widget_editor_t::apply_pane_splits()
-	{
-		if (_ui == nullptr || _left_pane == NULL_WIDGET || _right_pane == NULL_WIDGET)
-			return;
-
-		ui::layout_tree_t& tree			  = _ui->get_tree();
-		tree.in(_left_pane).size_value.x  = _left_split;
-		tree.in(_right_pane).size_value.x = 1.0f - _right_split;
-		tree.mark_layout_dirty();
 	}
 
 	void editor_panel_widget_editor_t::sync_required_resources()
@@ -1134,6 +1115,25 @@ namespace brc
 	{
 		editor_panel_widget_editor_t& panel = *static_cast<editor_panel_widget_editor_t*>(user_data);
 
+		editor_settings_t& settings = editor_settings_t::get();
+		ui::layout_tree_t& tree		= ui.get_tree();
+
+		if (tree.in_const(panel._left_pane).size_value.x != settings.widget_editor_hierarchy_ratio)
+			tree.in(panel._left_pane).size_value.x = settings.widget_editor_hierarchy_ratio;
+
+		if (tree.in_const(panel._right_pane).size_value.x != settings.widget_editor_inspector_ratio)
+			tree.in(panel._right_pane).size_value.x = settings.widget_editor_inspector_ratio;
+
+		const bool resizing = panel._left_split_border.is_dragging() || panel._right_split_border.is_dragging();
+
+		if (panel._pane_sizes_dirty && !resizing)
+		{
+			panel._pane_sizes_dirty = false;
+
+			if (!settings.save())
+				BRC_ERR("failed to save widget editor pane sizes");
+		}
+
 		if (panel._hierarchy_dirty)
 			panel.rebuild_hierarchy();
 
@@ -1154,14 +1154,21 @@ namespace brc
 		if (root_out.size.x <= 1.0f)
 			return;
 
-		const f32 ratio_delta = delta.x / root_out.size.x;
+		editor_settings_t& settings	   = editor_settings_t::get();
+		const f32		   half_border = panel._ui->get_tree().out(border.get_root()).size.x * 0.5f;
+		const bool		   left		   = &border == &panel._left_split_border;
+		const f32		   width	   = left ? pos.x - root_out.pos.x : root_out.pos.x + root_out.size.x - pos.x;
+		const f32		   ratio	   = (width - half_border) / root_out.size.x;
+		const f32		   other_ratio = left ? settings.widget_editor_inspector_ratio : settings.widget_editor_hierarchy_ratio;
+		f32&			   side_ratio  = left ? settings.widget_editor_hierarchy_ratio : settings.widget_editor_inspector_ratio;
 
-		if (&border == &panel._left_split_border)
-			panel._left_split = math::clamp(panel._left_split + ratio_delta, WIDGET_EDITOR_SIDE_MIN, panel._right_split - WIDGET_EDITOR_MID_MIN);
-		else if (&border == &panel._right_split_border)
-			panel._right_split = math::clamp(panel._right_split + ratio_delta, panel._left_split + WIDGET_EDITOR_MID_MIN, 1.0f - WIDGET_EDITOR_SIDE_MIN);
+		const f32 clamped = math::clamp(ratio, editor_settings_t::WIDGET_SIDE_MIN_RATIO, editor_settings_t::WIDGET_SIDES_MAX_RATIO - other_ratio);
 
-		panel.apply_pane_splits();
+		if (side_ratio != clamped)
+		{
+			side_ratio				= clamped;
+			panel._pane_sizes_dirty = true;
+		}
 	}
 
 	void editor_panel_widget_editor_t::on_assets_action(editor_asset_manager_t& manager, editor_asset_action_e action, span_t<const sid_t> asset_ids, void* user_data)

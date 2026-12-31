@@ -166,7 +166,6 @@ namespace brc
 		void init_hierarchy_pane(ui::ui_context_t& ui);
 		void init_stage_pane(ui::ui_context_t& ui);
 		void init_inspector_pane(ui::ui_context_t& ui);
-		void apply_pane_splits();
 
 		void			sync_required_resources();
 		void			unload_all_required_resources();
@@ -344,8 +343,6 @@ namespace brc
 		vec2f_t					 _drag_start_node_pos	   = vec2f_t::zero;
 		vec2f_t					 _drag_start_node_size	   = vec2f_t::zero;
 		vec4f_t					 _drag_start_parent_bounds = vec4f_t::zero;
-		f32						 _left_split			   = 0.20f;
-		f32						 _right_split			   = 0.72f;
 		f32						 _stage_zoom			   = 1.0f;
 		widget_stage_aspect_e	 _aspect_preset			   = widget_stage_aspect_e::hd_1080p;
 		widget_stage_backdrop_e	 _backdrop_mode			   = widget_stage_backdrop_e::checkerboard;
@@ -366,6 +363,7 @@ namespace brc
 		bool					 _preview_ui_initialized   = false;
 		bool					 _edit_active			   = false;
 		bool					 _hierarchy_focused		   = false;
+		bool					 _pane_sizes_dirty		   = false;
 		bool					 _hierarchy_dirty		   = false;
 		bool					 _inspector_dirty		   = false;
 		bool					 _preview_dirty			   = false;

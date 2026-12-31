@@ -48,6 +48,7 @@ namespace brc
 		in.flow				= ui::flow_e::none;
 		in.child_spacing	= 0.0f;
 		in.child_margins	= {0.0f, 0.0f, 0.0f, 0.0f};
+		in.child_clip_mode	= ui::clip_mode_e::scissor_rect;
 
 		ui::vg_rect_paint_t rect = {};
 		rect.fill_color_a		 = theme.color_frame;
@@ -175,6 +176,7 @@ namespace brc
 		tab_in.flow				= ui::flow_e::row;
 		tab_in.child_spacing	= theme.item_spacing;
 		tab_in.child_margins	= {0.0f, theme.margin_horizontal, 0.0f, theme.margin_horizontal};
+		tab_in.child_clip_mode	= ui::clip_mode_e::scissor_rect;
 
 		paint.set_custom(tab, draw_tab_frame, this);
 
@@ -223,6 +225,7 @@ namespace brc
 		paint.set_rect(marker_inner, marker_rect);
 
 		ui::widget_id_t icon_widget = NULL_WIDGET;
+
 		if (icon != nullptr && icon[0] != '\0')
 		{
 			icon_widget = ui.allocate_widget();
@@ -238,6 +241,7 @@ namespace brc
 			icon_in.size_value		 = {theme.item_height * 0.75f, theme.item_height};
 
 			ui.set_widget_text(icon_widget, icon);
+
 			paint.set_text(icon_widget,
 						   ui.widget_text(icon_widget),
 						   ui.widget_text_len(icon_widget),
@@ -254,10 +258,12 @@ namespace brc
 		label_in.anchor_y		  = ui::anchor_e::center;
 
 		ui.set_widget_text(label, title);
+
 		paint.set_text(
 			label, ui.widget_text(label), ui.widget_text_len(label), {.font = theme.font_default, .color = theme.color_text0, .point_size = theme.text_default_px_size, .spacing = 0, .raster_mode = editor_text_rasterization_t::get_rasterization_type()});
 
 		ui::widget_id_t close_button = NULL_WIDGET;
+
 		if (_config.can_close)
 		{
 			close_button = editor_icon_widgets_t::add_naked_icon_button(ui, tab, ICON_CROSS, theme.icon_default_px_size, theme.color_text1, theme.color_accent1, theme.color_accent1_dim, theme.color_text2);
@@ -270,8 +276,10 @@ namespace brc
 
 		const f32 marker_height = _active_tab == 0 ? 1.0f : 0.0f;
 		_tabs.push_back({.identifier = identifier, .widget = tab, .marker = marker, .marker_inner = marker_inner, .icon = icon_widget, .label = label, .close_button = close_button, .marker_height = marker_height});
+
 		if (_active_tab == 0)
 			_active_tab = identifier;
+
 		update_markers(0.0f);
 		update_tab_positions(0.0f);
 		refresh_status();

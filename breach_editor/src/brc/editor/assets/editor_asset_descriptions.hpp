@@ -41,7 +41,7 @@ namespace brc
 #define BRC_EDITOR_REFLECTION_ASSET_SUB_TYPE_ID_ANY_RESOURCE "editor_reflection_asset_subtype_any_resource"_hs
 #define BRC_EDITOR_REFLECTION_ASSET_SUB_TYPE_ID_WORLD		 "editor_reflection_asset_subtype_world"_hs
 
-	using editor_asset_create_menu_fn = bool (*)(sid_t descriptor, sid_t item_id, sid_t parent_folder_guid, const char* name, void* user_data);
+	using editor_asset_create_menu_fn = bool (*)(sid_t descriptor, sid_t item_id, sid_t parent_folder_guid, const char* name, sid_t* out_guid, void* user_data);
 
 	struct BRC_EDITOR_API editor_asset_cook_context_t
 	{

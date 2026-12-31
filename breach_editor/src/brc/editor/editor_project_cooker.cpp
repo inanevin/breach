@@ -372,13 +372,12 @@ namespace brc
 		_package_meta->window_resolution = _cook_options->resolution;
 		_package_meta->window_style		 = _cook_options->is_borderless ? window_style_e::borderless : window_style_e::app_window;
 		_package_meta->is_fullscreen	 = _cook_options->is_fullscreen;
-		_package_meta->worlds.reserve(_cook_options->worlds.size());
+		_package_meta->worlds.reserve(_cook_options->worlds.size() + 1);
 
 		const editor_asset_manager_t& asset_manager = editor_asset_manager_t::get();
 
 		// make sure every selected world exists and record its name hash
-		for (sid_t world : _cook_options->worlds)
-		{
+		const auto add_world = [&](sid_t world) -> bool {
 			const editor_asset_t* asset = asset_manager.find_asset(world);
 
 			if (asset == nullptr)
@@ -402,6 +401,9 @@ namespace brc
 
 			for (const world_meta_t& existing_world : _package_meta->worlds)
 			{
+				if (existing_world.sid == world)
+					return true;
+
 				if (existing_world.name_hash != world_meta.name_hash)
 					continue;
 
@@ -413,13 +415,18 @@ namespace brc
 
 			if (world == _cook_options->main_world)
 				_package_meta->main_world = world_meta;
+
+			return true;
+		};
+
+		for (sid_t world : _cook_options->worlds)
+		{
+			if (!add_world(world))
+				return false;
 		}
 
-		if (_package_meta->main_world.sid == NULL_SID)
-		{
-			_cook_failure_reason = "Main world is not included in the project worlds.";
+		if (!add_world(_cook_options->main_world))
 			return false;
-		}
 
 		// start the resource stream
 		ostream_t resource_stream = {};

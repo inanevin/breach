@@ -40,7 +40,7 @@ namespace brc
 		editor_asset_creator_t(const editor_asset_creator_t&)			 = delete;
 		editor_asset_creator_t& operator=(const editor_asset_creator_t&) = delete;
 
-		static bool on_create_menu(sid_t descriptor, sid_t item_id, sid_t parent_folder_guid, const char* name, void* user_data);
+		static bool on_create_menu(sid_t descriptor, sid_t item_id, sid_t parent_folder_guid, const char* name, sid_t* out_guid, void* user_data);
 		static bool create_prefab_from_entity(world_t& world, entity_id_t entity, sid_t parent_folder_guid, const char* name = nullptr, bool allow_overwrite = false, sid_t* out_guid = nullptr);
 		static bool create_world_asset(editor_world_t& editor_world, sid_t parent_folder_guid, const char* name, sid_t existing_guid = NULL_SID, bool allow_overwrite = true, sid_t* out_guid = nullptr);
 		static bool create_ragdoll_from_skeleton(sid_t skeleton_guid, sid_t* out_guid = nullptr);

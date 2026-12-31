@@ -63,15 +63,17 @@ namespace brc
 
 		void write_settings(nlohmann::json& j, const editor_settings_t& settings, const editor_settings_configurable_t& configurable)
 		{
-			j["wire_version"]				  = editor_settings_t::WIRE_VERSION;
-			j["import"]						  = settings.import;
-			j["import_options"]				  = settings.import_options;
-			j["project_cook"]				  = reflected_to_json(settings.project_cook);
-			j["configurable"]				  = reflected_to_json(configurable);
-			j["project_path"]				  = settings.last_project_path;
-			j["recent_projects"]			  = settings.recent_projects;
-			j["texture_preview_channel_mask"] = settings.texture_preview_channel_mask;
-			j["panel_window_sizes"]			  = nlohmann::json::object();
+			j["wire_version"]				   = editor_settings_t::WIRE_VERSION;
+			j["import"]						   = settings.import;
+			j["import_options"]				   = settings.import_options;
+			j["project_cook"]				   = reflected_to_json(settings.project_cook);
+			j["configurable"]				   = reflected_to_json(configurable);
+			j["project_path"]				   = settings.last_project_path;
+			j["recent_projects"]			   = settings.recent_projects;
+			j["widget_editor_hierarchy_ratio"] = settings.widget_editor_hierarchy_ratio;
+			j["widget_editor_inspector_ratio"] = settings.widget_editor_inspector_ratio;
+			j["texture_preview_channel_mask"]  = settings.texture_preview_channel_mask;
+			j["panel_window_sizes"]			   = nlohmann::json::object();
 
 			for (const auto& pair : settings.panel_window_sizes)
 				j["panel_window_sizes"][std::to_string(pair.first)] = pair.second;
@@ -302,9 +304,17 @@ namespace brc
 		settings.configurable = {};
 		reflected_from_json(j, "configurable", settings.configurable);
 		settings.configurable.normalize();
-		settings.last_project_path			  = j.value<string_t>("project_path", {});
-		settings.recent_projects			  = j.value<vector_t<editor_recent_project_t>>("recent_projects", {});
-		settings.texture_preview_channel_mask = static_cast<u8>(j.value<u32>("texture_preview_channel_mask", 0x0Fu) & 0x0Fu);
+		settings.last_project_path			   = j.value<string_t>("project_path", {});
+		settings.recent_projects			   = j.value<vector_t<editor_recent_project_t>>("recent_projects", {});
+		settings.widget_editor_hierarchy_ratio = j.value<f32>("widget_editor_hierarchy_ratio", 0.20f);
+		settings.widget_editor_inspector_ratio = j.value<f32>("widget_editor_inspector_ratio", 0.28f);
+		settings.texture_preview_channel_mask  = static_cast<u8>(j.value<u32>("texture_preview_channel_mask", 0x0Fu) & 0x0Fu);
+
+		constexpr f32 min_side				   = editor_settings_t::WIDGET_SIDE_MIN_RATIO;
+		constexpr f32 max_sides				   = editor_settings_t::WIDGET_SIDES_MAX_RATIO;
+		settings.widget_editor_hierarchy_ratio = math::clamp(settings.widget_editor_hierarchy_ratio, min_side, max_sides - min_side);
+		settings.widget_editor_inspector_ratio = math::clamp(settings.widget_editor_inspector_ratio, min_side, max_sides - settings.widget_editor_hierarchy_ratio);
+
 		settings.panel_window_sizes.clear();
 
 		if (j.contains("panel_window_sizes") && j.at("panel_window_sizes").is_object())

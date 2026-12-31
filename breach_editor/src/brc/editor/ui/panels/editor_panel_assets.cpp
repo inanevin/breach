@@ -2174,8 +2174,8 @@ namespace brc
 			return;
 
 		const f32 scale		  = ui::get_valid_scale(_ui->get_ui_scale());
-		const f32 view_top	  = container_out.pos.y;
-		const f32 view_bottom = container_out.pos.y + container_out.size.y;
+		const f32 view_top	  = container_out.pos.y + container_in.child_margins.x * scale;
+		const f32 view_bottom = container_out.pos.y + container_out.size.y - container_in.child_margins.z * scale;
 		const f32 item_top	  = widget_out.pos.y;
 		const f32 item_bottom = widget_out.pos.y + widget_out.size.y;
 		f32		  scroll_y	  = container_in.scroll_offset.y;
@@ -2426,8 +2426,9 @@ namespace brc
 			prefix = folder->relative_path + '/';
 		}
 
-		const string_t directory = editor_project_t::get()._runtime.assets_path + prefix;
-		bool		   created	 = false;
+		const string_t directory		 = editor_project_t::get()._runtime.assets_path + prefix;
+		sid_t		   last_created_guid = NULL_SID;
+		bool		   saved			 = false;
 
 		for (const pending_prefab_t& pending : _pending_prefabs)
 		{
@@ -2479,20 +2480,27 @@ namespace brc
 
 				if (!editor_asset_creator_t::create_prefab_from_entity(world, entity, _prefab_folder_guid, name.c_str(), false, &guid))
 					continue;
+
+				last_created_guid = guid;
 			}
 
 			world_cooker_t::make_prefab_chain(world, entity, guid);
 			worlds.mark_world_dirty(pending.world);
-			created = true;
+			saved = true;
 		}
 
 		_pending_prefabs.resize(0);
 
-		if (!created)
+		if (!saved)
 			return false;
 
-		clear_item_selection();
-		refresh_folder_rows();
+		if (last_created_guid != NULL_SID)
+			show_asset(last_created_guid);
+		else
+		{
+			clear_item_selection();
+			refresh_folder_rows();
+		}
 
 		if (editor_panel_t* entities_panel = editor_surface_controller_t::get().find_panel(EDITOR_PANEL_TYPE_ENTITIES))
 			static_cast<editor_panel_entities_t*>(entities_panel)->refresh_entities();
@@ -2552,8 +2560,6 @@ namespace brc
 			walk_guid = folder->parent_folder_guid;
 		}
 
-		const bool had_filter = !_asset_search_str.empty() || _asset_type_filter != NULL_SID || _asset_favourites_only;
-
 		if (_folder_favourites_only)
 		{
 			_folder_favourites_only = false;
@@ -2578,35 +2584,23 @@ namespace brc
 
 		refresh_folder_rows();
 
-		const sid_t prev_folder = _selected_folder_guid;
-
 		if (folder_guid != NULL_SID)
-		{
 			select_folder(folder_guid, false, false);
-
-			if (prev_folder == _selected_folder_guid && had_filter)
-				refresh_asset_grid(false);
-		}
 		else
-		{
 			clear_folder_selection();
-			refresh_asset_grid(false);
-		}
 
-		select_grid_item(asset_guid, grid_item_kind_e::asset, false, false);
-
-		const size_t item_index = find_grid_item_index(asset_guid, grid_item_kind_e::asset);
+		const size_t item_index	   = find_grid_item_index(asset_guid, grid_item_kind_e::asset);
+		_pending_scroll_asset_guid = asset_guid;
 
 		if (item_index != SIZE_MAX)
 		{
-			_pending_focus_asset_guid  = NULL_SID;
-			_pending_scroll_asset_guid = asset_guid;
+			_pending_focus_asset_guid = NULL_SID;
+			select_grid_item(asset_guid, grid_item_kind_e::asset, false, false);
 			_ui->get_input().set_focus(_asset_grid_items[item_index].root, false);
 		}
 		else
 		{
-			_pending_focus_asset_guid  = asset_guid;
-			_pending_scroll_asset_guid = asset_guid;
+			_pending_focus_asset_guid = asset_guid;
 			_ui->get_input().set_focus(_body_pane_mid, false);
 		}
 
@@ -3117,7 +3111,10 @@ namespace brc
 		sid_t ragdoll_guid = NULL_SID;
 
 		if (editor_asset_creator_t::create_ragdoll_from_skeleton(_selected_asset_guids[0], &ragdoll_guid) && ragdoll_guid != NULL_SID)
+		{
+			show_asset(ragdoll_guid);
 			open_asset(ragdoll_guid);
+		}
 	}
 
 	void editor_panel_assets_t::open_asset(sid_t asset_guid)
@@ -3504,7 +3501,10 @@ namespace brc
 			const size_t item_index = panel.find_grid_item_index(panel._pending_focus_asset_guid, grid_item_kind_e::asset);
 
 			if (item_index != SIZE_MAX)
+			{
+				panel.select_grid_item(panel._pending_focus_asset_guid, grid_item_kind_e::asset, false, false);
 				ui.get_input().set_focus(panel._asset_grid_items[item_index].root, false);
+			}
 
 			panel._pending_focus_asset_guid = NULL_SID;
 		}
@@ -4263,8 +4263,13 @@ namespace brc
 		const create_menu_entry_t&		 entry		= panel._create_menu_entries[static_cast<size_t>(entry_index)];
 		const editor_asset_descriptor_t* descriptor = editor_asset_manager_t::get().find_descriptor(entry.descriptor_type);
 
-		if (descriptor != nullptr && descriptor->on_create_menu != nullptr)
-			descriptor->on_create_menu(entry.descriptor_type, entry.item_id, panel._selected_folder_guid, value, descriptor->create_user_data);
+		if (descriptor == nullptr || descriptor->on_create_menu == nullptr)
+			return;
+
+		sid_t created_guid = NULL_SID;
+
+		if (descriptor->on_create_menu(entry.descriptor_type, entry.item_id, panel._selected_folder_guid, value, &created_guid, descriptor->create_user_data))
+			panel.show_asset(created_guid);
 	}
 
 	void editor_panel_assets_t::on_create_popup_cancelled(void* user_data)

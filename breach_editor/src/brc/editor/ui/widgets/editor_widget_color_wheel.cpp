@@ -28,6 +28,8 @@ in GAME-LINKING-EXCEPTION.md.
 
 namespace brc
 {
+#define COLOR_WHEEL_SHADER "shaders/editor/editor_ui_color_wheel.hlsl"_hs
+
 	void editor_widget_color_wheel_t::init(ui::ui_context_t& ui, ui::widget_id_t parent, const editor_color_wheel_config_t& config)
 	{
 		_ui							= &ui;
@@ -63,9 +65,9 @@ namespace brc
 		make_number_row(bottom_left_pane, 2, 2, "B");
 		make_number_row(bottom_left_pane, 3, 3, "A");
 		make_number_row(bottom_left_pane, EXPOSURE_ROW, EXPOSURE_FIELD, "EV");
-		make_number_row(bottom_right_pane, 4, 4, "H");
-		make_number_row(bottom_right_pane, 5, 5, "S");
-		make_number_row(bottom_right_pane, 6, 6, "V");
+		make_number_row(bottom_right_pane, HUE_FIELD, HUE_FIELD, "H");
+		make_number_row(bottom_right_pane, SATURATION_FIELD, SATURATION_FIELD, "S");
+		make_number_row(bottom_right_pane, VALUE_FIELD, VALUE_FIELD, "V");
 		make_text_row(bottom_right_pane, HEX_ROW, "Hex");
 
 		update_config(config);
@@ -83,6 +85,7 @@ namespace brc
 	{
 		for (editor_input_field_t& input : _inputs)
 			input.uninit();
+
 		_ui->deallocate_widget(_root);
 
 		_ui				 = nullptr;
@@ -102,12 +105,6 @@ namespace brc
 		_config		   = {};
 		_display_color = color_t::white;
 		_exposure	   = 0.0f;
-
-		for (f32& value : _top_right_values)
-			value = 0.0f;
-
-		for (color_t& color : _top_right_base_colors)
-			color = color_t::white;
 
 		for (f32& value : _number_values)
 			value = 0.0f;
@@ -159,13 +156,8 @@ namespace brc
 		_display_color	 = color_utils_t::linear_to_srgb(display_linear);
 		_display_color.w = linear_color.w;
 
-		for (u32 i = 0; i < TOP_RIGHT_FRAME_COUNT; ++i)
-		{
-			_top_right_values[i]	  = 0.0f;
-			_top_right_base_colors[i] = _display_color;
-		}
-
-		update_displays(true, false);
+		sync_hsv_from_rgb();
+		update_displays(false);
 	}
 
 	void editor_widget_color_wheel_t::refresh_field_data()
@@ -221,7 +213,7 @@ namespace brc
 		rect.fill_color_a			= {0.0f, 0.0f, 0.0f, 1.0f};
 		rect.fill_color_b			= {0.0f, 0.0f, 0.0f, 1.0f};
 		ui::ui_render_state_t state = {};
-		state.pipeline				= "shaders/editor/editor_ui_color_wheel.hlsl"_hs;
+		state.pipeline				= COLOR_WHEEL_SHADER;
 		paint.set_rect(_top_left_frame, rect, state);
 
 		ui::listener_bundle_t listener = {};
@@ -287,9 +279,13 @@ namespace brc
 		handle_in.size_mode_y	   = ui::axis_mode_e::fixed;
 		handle_in.size_value	   = {1.0f, theme.border_thickness};
 
-		ui::vg_rect_paint_t handle_rect = {};
-		handle_rect.fill_color_a		= theme.color_outline_light;
-		handle_rect.fill_color_b		= theme.color_outline_light;
+		const ui::vg_rect_paint_t handle_rect{
+			.fill_color_a	   = theme.color_text0,
+			.fill_color_b	   = theme.color_text0,
+			.outline_color	   = theme.color_frame_dark,
+			.outline_thickness = theme.outline_thickness,
+		};
+
 		_ui->get_paint().set_rect(handle, handle_rect);
 
 		_top_right_frames[frame]  = id;
@@ -350,7 +346,7 @@ namespace brc
 		input_config.increment				  = is_exposure ? 0.1f : 0.01f;
 		input_config.min_value				  = is_exposure ? -15.0f : 0.0f;
 		input_config.max_value				  = is_exposure ? 15.0f : 1.0f;
-		input_config.callbacks.edited		  = field < 4 ? on_rgba_changed : (is_exposure ? on_exposure_changed : on_hsv_changed);
+		input_config.callbacks.edited		  = field < HUE_FIELD ? on_rgba_changed : (is_exposure ? on_exposure_changed : on_hsv_changed);
 		input_config.callbacks.edit_submitted = on_input_edit_submitted;
 		input_config.callbacks.user_data	  = this;
 		_inputs[row].init(*_ui, row_widget, input_config);
@@ -446,27 +442,42 @@ namespace brc
 			_config.on_data_changed(_config.user_data);
 	}
 
-	void editor_widget_color_wheel_t::update_displays(bool apply_wheel, bool preserve_focused_input)
+	void editor_widget_color_wheel_t::sync_hsv_from_rgb()
 	{
-		_number_values[0] = _display_color.x;
-		_number_values[1] = _display_color.y;
-		_number_values[2] = _display_color.z;
-		_number_values[3] = _display_color.w;
+		const color_t hsv			= color_utils_t::srgb_to_hsv(_display_color);
+		_number_values[VALUE_FIELD] = hsv.z;
 
-		const color_t hsv			   = color_utils_t::srgb_to_hsv(_display_color);
-		_number_values[4]			   = hsv.x / 360.0f;
-		_number_values[5]			   = hsv.y;
-		_number_values[6]			   = hsv.z;
+		if (hsv.z > 0.0f)
+			_number_values[SATURATION_FIELD] = hsv.y;
+
+		if (hsv.y > 0.0f)
+			_number_values[HUE_FIELD] = hsv.x / 360.0f;
+	}
+
+	void editor_widget_color_wheel_t::apply_hsv(bool preserve_focused_input)
+	{
+		_display_color = color_utils_t::hsv_to_srgb({_number_values[HUE_FIELD] * 360.0f, _number_values[SATURATION_FIELD], _number_values[VALUE_FIELD], _display_color.w});
+		modify_field();
+		update_displays(preserve_focused_input);
+	}
+
+	void editor_widget_color_wheel_t::update_displays(bool preserve_focused_input)
+	{
+		_number_values[0]			   = _display_color.x;
+		_number_values[1]			   = _display_color.y;
+		_number_values[2]			   = _display_color.z;
+		_number_values[3]			   = _display_color.w;
 		_number_values[EXPOSURE_FIELD] = _exposure;
 		color_utils_t::to_hex(_display_color, _hex_value, sizeof(_hex_value));
 
-		if (apply_wheel)
-		{
-			ui::layout_in_t& top_left_handle_in = _ui->get_tree().in(_top_left_handle);
-			const f32		 top_left_angle		= _number_values[4] * MATH_TWO_PI;
-			top_left_handle_in.pos_value.x		= math::cos(top_left_angle) * _number_values[5] * 0.5f + 0.5f;
-			top_left_handle_in.pos_value.y		= -math::sin(top_left_angle) * _number_values[5] * 0.5f + 0.5f;
-		}
+		const f32		   hue					   = _number_values[HUE_FIELD];
+		const f32		   saturation			   = _number_values[SATURATION_FIELD];
+		const f32		   value				   = _number_values[VALUE_FIELD];
+		const f32		   angle				   = hue * MATH_TWO_PI;
+		ui::layout_tree_t& tree					   = _ui->get_tree();
+		tree.in(_top_left_handle).pos_value		   = {math::cos(angle) * saturation * 0.5f + 0.5f, -math::sin(angle) * saturation * 0.5f + 0.5f};
+		tree.in(_top_right_handles[0]).pos_value.y = 1.0f - saturation;
+		tree.in(_top_right_handles[1]).pos_value.y = 1.0f - value;
 
 		const ui::widget_id_t focused_input = _ui->get_input().get_focused();
 
@@ -478,51 +489,44 @@ namespace brc
 			input.refresh_field_data();
 		}
 
-		for (u32 i = 0; i < TOP_RIGHT_FRAME_COUNT; ++i)
-			_ui->get_tree().in(_top_right_handles[i]).pos_value.y = _top_right_values[i];
+		ui::ui_render_state_t state		  = {.pipeline = COLOR_WHEEL_SHADER};
+		state.constants[0].type			  = ui::ui_resource_type_e::uint;
+		state.constants[0].gpu_indices[0] = 1;
 
-		for (u32 i = 0; i < TOP_RIGHT_FRAME_COUNT; ++i)
-		{
-			color_t linear_base_color = color_utils_t::srgb_to_linear(_top_right_base_colors[i]);
-			linear_base_color.w		  = _top_right_base_colors[i].w;
+		const ui::vg_rect_paint_t saturation_gradient{
+			.fill_color_a = {hue, 1.0f, value, 1.0f},
+			.fill_color_b = {hue, 0.0f, value, 1.0f},
+			.gradient	  = ui::vg_gradient_e::vertical,
+		};
 
-			ui::vg_rect_paint_t value = {};
-			value.fill_color_a		  = linear_base_color.to_vector();
-			value.fill_color_b		  = i == 0 ? vec4f_t{1.0f, 1.0f, 1.0f, linear_base_color.w} : vec4f_t{0.0f, 0.0f, 0.0f, linear_base_color.w};
-			value.gradient			  = ui::vg_gradient_e::vertical;
-			_ui->get_paint().set_rect(_top_right_frames[i], value);
-		}
+		const ui::vg_rect_paint_t value_gradient{
+			.fill_color_a = {hue, saturation, 1.0f, 1.0f},
+			.fill_color_b = {hue, saturation, 0.0f, 1.0f},
+			.gradient	  = ui::vg_gradient_e::vertical,
+		};
+
+		_ui->get_paint().set_rect(_top_right_frames[0], saturation_gradient, state);
+		_ui->get_paint().set_rect(_top_right_frames[1], value_gradient, state);
 	}
 
 	void editor_widget_color_wheel_t::on_rgba_changed(void* user_data)
 	{
 		editor_widget_color_wheel_t& wheel = *static_cast<editor_widget_color_wheel_t*>(user_data);
-		wheel._display_color			   = {wheel._number_values[0], wheel._number_values[1], wheel._number_values[2], wheel._number_values[3]};
+		const color_t				 color{wheel._number_values[0], wheel._number_values[1], wheel._number_values[2], wheel._number_values[3]};
+		const bool					 rgb_changed = color.x != wheel._display_color.x || color.y != wheel._display_color.y || color.z != wheel._display_color.z;
+		wheel._display_color					 = color;
 
-		for (u32 i = 0; i < TOP_RIGHT_FRAME_COUNT; ++i)
-		{
-			wheel._top_right_values[i]		= 0.0f;
-			wheel._top_right_base_colors[i] = wheel._display_color;
-		}
+		if (rgb_changed)
+			wheel.sync_hsv_from_rgb();
 
 		wheel.modify_field();
-		wheel.update_displays(true, true);
+		wheel.update_displays(true);
 	}
 
 	void editor_widget_color_wheel_t::on_hsv_changed(void* user_data)
 	{
 		editor_widget_color_wheel_t& wheel = *static_cast<editor_widget_color_wheel_t*>(user_data);
-		const color_t				 color = color_utils_t::hsv_to_srgb({wheel._number_values[4] * 360.0f, wheel._number_values[5], wheel._number_values[6], wheel._display_color.w});
-		wheel._display_color			   = color;
-
-		for (u32 i = 0; i < TOP_RIGHT_FRAME_COUNT; ++i)
-		{
-			wheel._top_right_values[i]		= 0.0f;
-			wheel._top_right_base_colors[i] = wheel._display_color;
-		}
-
-		wheel.modify_field();
-		wheel.update_displays(true, true);
+		wheel.apply_hsv(true);
 	}
 
 	void editor_widget_color_wheel_t::on_exposure_changed(void* user_data)
@@ -530,31 +534,32 @@ namespace brc
 		editor_widget_color_wheel_t& wheel = *static_cast<editor_widget_color_wheel_t*>(user_data);
 		wheel._exposure					   = math::clamp(wheel._number_values[EXPOSURE_FIELD], -15.0f, 15.0f);
 		wheel.modify_field();
-		wheel.update_displays(true, true);
+		wheel.update_displays(true);
 	}
 
 	void editor_widget_color_wheel_t::on_hex_changed(void* user_data)
 	{
 		editor_widget_color_wheel_t& wheel = *static_cast<editor_widget_color_wheel_t*>(user_data);
-		if (wheel._hex_value[0] != '#' || wheel._hex_value[1] == '\0' || wheel._hex_value[2] == '\0' || wheel._hex_value[3] == '\0' || wheel._hex_value[4] == '\0' || wheel._hex_value[5] == '\0' || wheel._hex_value[6] == '\0' || wheel._hex_value[7] != '\0')
+		const char*					 hex   = wheel._hex_value;
+
+		if (hex[0] != '#' || std::strlen(hex) != 7)
 			return;
 
-		wheel._display_color = color_utils_t::from_hex(wheel._hex_value);
+		if (std::strspn(hex + 1, "0123456789abcdefABCDEF") != 6)
+			return;
 
-		for (u32 i = 0; i < TOP_RIGHT_FRAME_COUNT; ++i)
-		{
-			wheel._top_right_values[i]		= 0.0f;
-			wheel._top_right_base_colors[i] = wheel._display_color;
-		}
-
+		const f32 alpha		   = wheel._display_color.w;
+		wheel._display_color   = color_utils_t::from_hex(hex);
+		wheel._display_color.w = alpha;
+		wheel.sync_hsv_from_rgb();
 		wheel.modify_field();
-		wheel.update_displays(true, true);
+		wheel.update_displays(true);
 	}
 
 	void editor_widget_color_wheel_t::on_input_edit_submitted(void* user_data)
 	{
 		editor_widget_color_wheel_t& wheel = *static_cast<editor_widget_color_wheel_t*>(user_data);
-		wheel.update_displays(true, false);
+		wheel.update_displays(false);
 	}
 
 	void editor_widget_color_wheel_t::apply_top_left_wheel(const vec2f_t& pos)
@@ -563,58 +568,24 @@ namespace brc
 		const f32				x	= out.size.x > 0.0f ? math::clamp((pos.x - out.pos.x) / out.size.x, 0.0f, 1.0f) * 2.0f - 1.0f : 0.0f;
 		const f32				y	= out.size.y > 0.0f ? math::clamp((pos.y - out.pos.y) / out.size.y, 0.0f, 1.0f) * 2.0f - 1.0f : 0.0f;
 		const f32				r	= math::sqrt(x * x + y * y);
-		const f32				s	= math::min(r, 1.0f);
-		const color_t			hsv = color_utils_t::srgb_to_hsv(_display_color);
-		f32						h	= hsv.x;
+
 		if (r > MATH_EPS)
 		{
-			h = std::atan2(-y, x) * RAD_2_DEG;
-			if (h < 0.0f)
-				h += 360.0f;
+			const f32 hue			  = std::atan2(-y, x) / MATH_TWO_PI;
+			_number_values[HUE_FIELD] = hue < 0.0f ? hue + 1.0f : hue;
 		}
 
-		ui::layout_in_t& top_left_handle_in = _ui->get_tree().in(_top_left_handle);
-		const f32		 inv_r				= r > MATH_EPS ? 1.0f / r : 0.0f;
-		top_left_handle_in.pos_value.x		= x * inv_r * s * 0.5f + 0.5f;
-		top_left_handle_in.pos_value.y		= y * inv_r * s * 0.5f + 0.5f;
-
-		_display_color = color_utils_t::hsv_to_srgb({h, s, 1.0f, _display_color.w});
-
-		for (u32 i = 0; i < TOP_RIGHT_FRAME_COUNT; ++i)
-		{
-			_top_right_values[i]	  = 0.0f;
-			_top_right_base_colors[i] = _display_color;
-		}
-
-		modify_field();
-		update_displays(false, false);
+		_number_values[SATURATION_FIELD] = math::min(r, 1.0f);
+		apply_hsv(false);
 	}
 
 	void editor_widget_color_wheel_t::apply_top_right_slider(ui::widget_id_t id, const vec2f_t& pos)
 	{
-		u32 index = TOP_RIGHT_FRAME_COUNT;
-		for (u32 i = 0; i < TOP_RIGHT_FRAME_COUNT; ++i)
-		{
-			if (_top_right_frames[i] == id)
-			{
-				index = i;
-				break;
-			}
-		}
-
-		const ui::layout_out_t& out = _ui->get_tree().out(id);
-		const f32				t	= out.size.y > 0.0f ? math::clamp((pos.y - out.pos.y) / out.size.y, 0.0f, 1.0f) : 0.0f;
-		_top_right_values[index]	= t;
-
-		_display_color	 = index == 0 ? color_utils_t::lerp(_top_right_base_colors[index], color_t::white, t) : color_utils_t::lerp(_top_right_base_colors[index], color_t::black, t);
-		_display_color.w = _top_right_base_colors[index].w;
-
-		const u32 other_index				= index == 0 ? 1 : 0;
-		_top_right_values[other_index]		= 0.0f;
-		_top_right_base_colors[other_index] = _display_color;
-
-		modify_field();
-		update_displays(true, false);
+		const ui::layout_out_t& out	  = _ui->get_tree().out(id);
+		const f32				t	  = out.size.y > 0.0f ? math::clamp((pos.y - out.pos.y) / out.size.y, 0.0f, 1.0f) : 0.0f;
+		const u32				field = id == _top_right_frames[0] ? SATURATION_FIELD : VALUE_FIELD;
+		_number_values[field]		  = 1.0f - t;
+		apply_hsv(false);
 	}
 
 	void editor_widget_color_wheel_t::on_top_left_frame_press(ui::input_router_t&, ui::widget_id_t, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data)

@@ -71,8 +71,10 @@ namespace brc
 
 	struct BRC_EDITOR_API editor_settings_t
 	{
-		static constexpr u32 WIRE_VERSION		 = 0;
-		static constexpr u32 RECENT_PROJECTS_MAX = 20;
+		static constexpr u32 WIRE_VERSION			= 0;
+		static constexpr u32 RECENT_PROJECTS_MAX	= 20;
+		static constexpr f32 WIDGET_SIDE_MIN_RATIO	= 0.14f;
+		static constexpr f32 WIDGET_SIDES_MAX_RATIO = 0.70f;
 
 		inline static editor_settings_t& get()
 		{
@@ -86,14 +88,16 @@ namespace brc
 		void record_recent_project(const char* path);
 		void remove_recent_project(const char* path);
 
-		editor_import_settings_t					  import					   = {};
-		nlohmann::json								  import_options			   = nlohmann::json::object();
-		hash_map_t<sid_t, editor_panel_window_size_t> panel_window_sizes		   = {};
-		editor_project_cook_options_t				  project_cook				   = {};
-		vector_t<editor_recent_project_t>			  recent_projects			   = {};
-		string_t									  last_project_path			   = "";
-		editor_settings_configurable_t				  configurable				   = {};
-		u8											  texture_preview_channel_mask = 0x0Fu;
+		editor_import_settings_t					  import						= {};
+		nlohmann::json								  import_options				= nlohmann::json::object();
+		hash_map_t<sid_t, editor_panel_window_size_t> panel_window_sizes			= {};
+		editor_project_cook_options_t				  project_cook					= {};
+		vector_t<editor_recent_project_t>			  recent_projects				= {};
+		string_t									  last_project_path				= "";
+		editor_settings_configurable_t				  configurable					= {};
+		f32											  widget_editor_hierarchy_ratio = 0.20f;
+		f32											  widget_editor_inspector_ratio = 0.28f;
+		u8											  texture_preview_channel_mask	= 0x0Fu;
 	};
 
 	BRC_DEFINE_TYPE_ID(editor_settings_configurable_t);

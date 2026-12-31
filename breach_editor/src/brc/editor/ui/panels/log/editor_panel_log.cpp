@@ -430,6 +430,8 @@ namespace brc
 		click_area_in.size_value	   = {1.0f, 1.0f};
 		ui.get_input().set_listener(_body_click_area, {.on_click = on_log_body_clicked, .user_data = this});
 
+		_bottom_spacer = editor_misc_widgets_t::add_spacer(ui, _body, {1.0f, theme.item_height});
+
 		const editor_status_footer_t footer = editor_misc_widgets_t::make_status_footer(ui, _root, "log_footer");
 		_footer								= footer.root;
 		_footer_count_label					= footer.left_label;
@@ -467,6 +469,7 @@ namespace brc
 		_top_divider		   = NULL_WIDGET;
 		_body				   = NULL_WIDGET;
 		_body_click_area	   = NULL_WIDGET;
+		_bottom_spacer		   = NULL_WIDGET;
 		_footer				   = NULL_WIDGET;
 		_footer_count_label	   = NULL_WIDGET;
 		_footer_status_label   = NULL_WIDGET;
@@ -511,11 +514,12 @@ namespace brc
 		if (!history_changed && !_filter_dirty)
 			return;
 
-		const bool scroll_to_end								= history_changed && is_scrolled_to_end();
-		bool	   visible[editor_log_store_t::RECORD_CAPACITY] = {};
-		u32		   level_counts[FILTER_BUTTON_COUNT]			= {};
-		u32		   total_for_source								= 0;
-		u32		   visible_count								= 0;
+		ui::layout_tree_t& tree											= _ui->get_tree();
+		const bool		   scroll_to_end								= history_changed && is_scrolled_to_end();
+		bool			   visible[editor_log_store_t::RECORD_CAPACITY] = {};
+		u32				   level_counts[FILTER_BUTTON_COUNT]			= {};
+		u32				   total_for_source								= 0;
+		u32				   visible_count								= 0;
 
 		for (u32 i = 0; i < store.get_record_count(); ++i)
 		{
@@ -555,13 +559,15 @@ namespace brc
 
 			if (!created && (changed || _filter_dirty))
 			{
-				ui::layout_tree_t& tree = _ui->get_tree();
 				tree.attach(_body, row.root);
 				tree.draw_order(row.root) = tree.draw_order(_body) + 2;
 			}
 
 			set_row_visible(row, true);
 		}
+
+		if (tree.node(_body).last_child != _bottom_spacer)
+			tree.attach(_body, _bottom_spacer);
 
 		for (u32 i = 0; i < editor_log_store_t::RECORD_CAPACITY; ++i)
 		{
