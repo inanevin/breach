@@ -1149,18 +1149,111 @@ namespace brc
 		}
 	}
 
+	namespace
+	{
+		size_t clamp_utf8_boundary(const string_t& str, size_t max_bytes)
+		{
+			if (str.size() <= max_bytes)
+				return str.size();
+
+			size_t cut = max_bytes;
+
+			while (cut > 0 && (static_cast<u8>(str[cut]) & 0xC0u) == 0x80u)
+				--cut;
+
+			return cut;
+		}
+
+		NSString* make_nsstring_safe(const char* data, size_t len)
+		{
+			if (data == nullptr || len == 0)
+				return @"";
+
+			NSString* str = [[NSString alloc] initWithBytes:data length:len encoding:NSUTF8StringEncoding];
+
+			if (str == nil)
+				str = [[NSString alloc] initWithBytes:data length:len encoding:NSISOLatin1StringEncoding];
+
+			return str != nil ? str : @"";
+		}
+	}
+
 	void process_t::message_box(const char* title, const char* msg)
 	{
+		constexpr size_t INLINE_MAX_BYTES  = 1024;
+		constexpr size_t INLINE_MAX_LINES  = 16;
+		constexpr size_t SUMMARY_MAX_BYTES = 256;
+		constexpr size_t SCROLL_MAX_BYTES  = 64 * 1024;
+
 		const string_t safe_title = title != nullptr ? title : "Breach";
 		const string_t safe_msg	  = msg != nullptr ? msg : "";
+
+		size_t line_count = 1;
+
+		for (size_t i = 0; i < safe_msg.size() && line_count <= INLINE_MAX_LINES; ++i)
+		{
+			if (safe_msg[i] == '\n')
+				++line_count;
+		}
+
+		const bool use_scroll_view = safe_msg.size() > INLINE_MAX_BYTES || line_count > INLINE_MAX_LINES;
 
 		void (^show_alert)(void) = ^{
 		  @autoreleasepool
 		  {
 			  NSAlert* alert = [[NSAlert alloc] init];
 			  [alert setAlertStyle:NSAlertStyleInformational];
-			  [alert setMessageText:[NSString stringWithUTF8String:safe_title.c_str()]];
-			  [alert setInformativeText:[NSString stringWithUTF8String:safe_msg.c_str()]];
+			  [alert setMessageText:make_nsstring_safe(safe_title.data(), safe_title.size())];
+
+			  if (!use_scroll_view)
+			  {
+				  [alert setInformativeText:make_nsstring_safe(safe_msg.data(), safe_msg.size())];
+			  }
+			  else
+			  {
+				  const size_t first_nl	   = safe_msg.find('\n');
+				  const size_t summary_end = first_nl != string_t::npos ? std::min(first_nl, SUMMARY_MAX_BYTES) : std::min(safe_msg.size(), SUMMARY_MAX_BYTES);
+				  const size_t summary_len = clamp_utf8_boundary(safe_msg, summary_end);
+
+				  if (summary_len > 0)
+					  [alert setInformativeText:make_nsstring_safe(safe_msg.data(), summary_len)];
+				  else
+					  [alert setInformativeText:@"See details below."];
+
+				  string_t display_msg;
+
+				  if (safe_msg.size() > SCROLL_MAX_BYTES)
+				  {
+					  const size_t cut = clamp_utf8_boundary(safe_msg, SCROLL_MAX_BYTES);
+					  display_msg.assign(safe_msg.data(), cut);
+					  display_msg += "\n\n... (truncated)";
+				  }
+				  else
+					  display_msg = safe_msg;
+
+				  NSScrollView* scroll_view = [[NSScrollView alloc] initWithFrame:NSMakeRect(0.0, 0.0, 620.0, 360.0)];
+				  [scroll_view setHasVerticalScroller:YES];
+				  [scroll_view setHasHorizontalScroller:NO];
+				  [scroll_view setAutohidesScrollers:NO];
+				  [scroll_view setBorderType:NSBezelBorder];
+
+				  const NSSize content_size = [scroll_view contentSize];
+				  NSTextView*  text_view	= [[NSTextView alloc] initWithFrame:NSMakeRect(0.0, 0.0, content_size.width, content_size.height)];
+				  [text_view setEditable:NO];
+				  [text_view setSelectable:YES];
+				  [text_view setDrawsBackground:YES];
+				  [text_view setFont:[NSFont monospacedSystemFontOfSize:11.0 weight:NSFontWeightRegular]];
+				  [text_view setHorizontallyResizable:NO];
+				  [text_view setVerticallyResizable:YES];
+				  [text_view setAutoresizingMask:NSViewWidthSizable];
+				  [[text_view textContainer] setContainerSize:NSMakeSize(content_size.width, CGFLOAT_MAX)];
+				  [[text_view textContainer] setWidthTracksTextView:YES];
+				  [text_view setString:make_nsstring_safe(display_msg.data(), display_msg.size())];
+
+				  [scroll_view setDocumentView:text_view];
+				  [alert setAccessoryView:scroll_view];
+			  }
+
 			  [alert addButtonWithTitle:@"OK"];
 			  [alert runModal];
 		  }

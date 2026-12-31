@@ -29,14 +29,17 @@ in GAME-LINKING-EXCEPTION.md.
 
 #ifdef BRC_USE_MEMORY_TRACER
 
-#include "core/memory/malloc_allocator_map.hpp"
+#include "core/common/size_definitions.hpp"
 
+#ifdef BRC_PLATFORM_WINDOWS
+#include "core/memory/malloc_allocator_map.hpp"
 #include "core/data/mutex.hpp"
 #include "core/data/hash_map.hpp"
-#include "core/common/size_definitions.hpp"
+#endif
 
 namespace brc
 {
+#ifdef BRC_PLATFORM_WINDOWS
 #define MEMORY_STACK_TRACE_SIZE 50
 
 	/// <summary>[Engine Internal] Debug allocation record capturing pointer, byte size, and call stack.</summary>
@@ -49,6 +52,7 @@ namespace brc
 	};
 
 	typedef phmap::flat_hash_map<void*, memory_track_t, phmap::priv::hash_default_hash<void*>, phmap::priv::hash_default_eq<void*>, malloc_allocator_map_t<void*>> alloc_map;
+#endif
 
 	/// <summary>
 	/// [Engine Internal] Debug-build allocation tracker that records live allocations with stack traces and reports leaks at process exit.
@@ -75,6 +79,7 @@ namespace brc
 		/// <summary>[Engine Internal] Removes a tracked allocation at <paramref name="ptr"/>. Thread-safe.</summary>
 		void on_free(void* ptr);
 
+#ifdef BRC_PLATFORM_WINDOWS
 	private:
 		void capture_trace(memory_track_t& track);
 		void check_leaks();
@@ -82,6 +87,7 @@ namespace brc
 	private:
 		mutex_t	  _allocation_mtx;
 		alloc_map _allocations;
+#endif
 	};
 
 #define BRC_MEMTRACE_ALLOC(PTR, SIZE) brc::memory_tracer_t::get().on_allocation(PTR, SIZE)

@@ -29,6 +29,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/io/log.hpp"
 #include "core/platform/process.hpp"
 #include <tracy/Tracy.hpp>
+#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -39,9 +40,6 @@ in GAME-LINKING-EXCEPTION.md.
 
 #pragma comment(lib, "pdh.lib")
 #pragma comment(lib, "DbgHelp.lib")
-#elif defined(BRC_PLATFORM_OSX)
-#include <dlfcn.h>
-#include <execinfo.h>
 #endif
 
 namespace brc
@@ -70,6 +68,7 @@ namespace brc
 		if (ptr == nullptr)
 			return;
 
+#ifdef BRC_PLATFORM_WINDOWS
 		LOCK_GUARD(_allocation_mtx);
 
 		BRC_ASSERT(_allocations.find(ptr) == _allocations.end());
@@ -77,6 +76,7 @@ namespace brc
 		track.ptr			  = ptr;
 		track.size			  = sz;
 		capture_trace(track);
+#endif
 
 		TracyAlloc(ptr, sz);
 	}
@@ -86,36 +86,19 @@ namespace brc
 		if (ptr == nullptr)
 			return;
 
+#ifdef BRC_PLATFORM_WINDOWS
 		LOCK_GUARD(_allocation_mtx);
 
 		auto it = _allocations.find(ptr);
 
 		if (it == _allocations.end())
-		{
-			// TracyFree(ptr);
 			return;
-		}
 
 		TracyFree(ptr);
 
 		_allocations.erase(it);
-	}
-
-	void memory_tracer_t::capture_trace(memory_track_t& track)
-	{
-#ifdef BRC_PLATFORM_WINDOWS
-		track.stack_size = CaptureStackBackTrace(3, MEMORY_STACK_TRACE_SIZE, track.stack, nullptr);
-#elif defined(BRC_PLATFORM_OSX)
-		void*	  frames[MEMORY_STACK_TRACE_SIZE + 3] = {};
-		const int captured							  = backtrace(frames, MEMORY_STACK_TRACE_SIZE + 3);
-		const int skip								  = captured > 3 ? 3 : captured;
-		const int count								  = captured - skip;
-		track.stack_size							  = static_cast<unsigned short>(count);
-
-		if (count > 0)
-			BRC_MEMCPY(track.stack, frames + skip, static_cast<size_t>(count) * sizeof(void*));
 #else
-		track.stack_size = 0;
+		TracyFree(ptr);
 #endif
 	}
 
@@ -124,53 +107,79 @@ namespace brc
 #ifdef BRC_PLATFORM_WINDOWS
 		HANDLE process = GetCurrentProcess();
 		SymCleanup(process);
-#endif
-
 		check_leaks();
+#endif
+	}
+
+#ifdef BRC_PLATFORM_WINDOWS
+	void memory_tracer_t::capture_trace(memory_track_t& track)
+	{
+		track.stack_size = CaptureStackBackTrace(3, MEMORY_STACK_TRACE_SIZE, track.stack, nullptr);
 	}
 
 	void memory_tracer_t::check_leaks()
 	{
-		std::ostringstream leak_stream;
-		size_t			   total_leak = 0;
+		constexpr size_t MAX_MESSAGE_BOX_LEAKS = 16;
+		constexpr size_t MAX_STDERR_LEAKS	   = 128;
 
-		for (auto& [ptr, alloc] : _allocations)
-		{
+		size_t total_leak = 0;
+
+		for (const auto& [ptr, alloc] : _allocations)
 			total_leak += alloc.size;
 
-#ifdef BRC_PLATFORM_WINDOWS
-			HANDLE		process = GetCurrentProcess();
-			static bool inited	= false;
+		if (total_leak == 0)
+			return;
 
-			if (!inited)
-			{
-				inited = true;
-				SymInitialize(process, nullptr, TRUE);
-			}
+		const size_t	   total_count = _allocations.size();
+		std::ostringstream summary;
+		summary << "Total: " << total_leak << " bytes, " << (static_cast<double>(total_leak) / static_cast<double>(1024 * 1024)) << " mbs (" << total_count << " allocations)\n";
 
-			void* symbolAll = calloc(sizeof(SYMBOL_INFO) + MAX_SYM_NAME * sizeof(TCHAR), 1);
+		std::ostringstream stderr_stream;
+		std::ostringstream msg_box_stream;
 
-			if (symbolAll == NULL)
-				return;
+		HANDLE		process = GetCurrentProcess();
+		static bool inited	= false;
 
-			SYMBOL_INFO* symbol	 = static_cast<SYMBOL_INFO*>(symbolAll);
-			symbol->MaxNameLen	 = 255;
-			symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+		if (!inited)
+		{
+			inited = true;
+			SymInitialize(process, nullptr, TRUE);
+		}
 
-			DWORD			 displacement;
-			IMAGEHLP_LINE64* line = NULL;
-			line				  = (IMAGEHLP_LINE64*)std::malloc(sizeof(IMAGEHLP_LINE64));
+		void* symbolAll = calloc(sizeof(SYMBOL_INFO) + MAX_SYM_NAME * sizeof(TCHAR), 1);
 
-			if (line == NULL)
-				return;
+		if (symbolAll == NULL)
+			return;
 
-			line->SizeOfStruct = sizeof(IMAGEHLP_LINE64);
+		SYMBOL_INFO* symbol	 = static_cast<SYMBOL_INFO*>(symbolAll);
+		symbol->MaxNameLen	 = 255;
+		symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
 
-			bool not_valid = false;
+		IMAGEHLP_LINE64* line = static_cast<IMAGEHLP_LINE64*>(std::malloc(sizeof(IMAGEHLP_LINE64)));
+
+		if (line == NULL)
+		{
+			std::free(symbolAll);
+			return;
+		}
+
+		line->SizeOfStruct = sizeof(IMAGEHLP_LINE64);
+
+		size_t shown = 0;
+
+		for (const auto& [ptr, alloc] : _allocations)
+		{
+			if (shown >= MAX_STDERR_LEAKS)
+				break;
+
+			std::ostringstream entry_stream;
+			entry_stream << "=== Leak #" << (shown + 1) << " (" << alloc.size << " bytes) ===\n";
+
+			DWORD displacement = 0;
 
 			for (int i = 0; i < alloc.stack_size; ++i)
 			{
-				leak_stream << "------ Stack Trace " << i << "------\n";
+				entry_stream << "------ Stack Trace " << i << "------\n";
 
 				DWORD64 address = (DWORD64)(alloc.stack[i]);
 
@@ -178,70 +187,52 @@ namespace brc
 
 				if (SymGetLineFromAddr64(process, address, &displacement, line))
 				{
-					const string_t fn = line->FileName;
-
-					leak_stream << "Location:" << line->FileName << "\n";
-					leak_stream << "Smybol:" << symbol->Name << "\n";
-					leak_stream << "Line:" << line->LineNumber << "\n";
-					leak_stream << "SymbolAddr:" << symbol->Address << "\n";
+					entry_stream << "Location:" << line->FileName << "\n";
+					entry_stream << "Symbol:" << symbol->Name << "\n";
+					entry_stream << "Line:" << line->LineNumber << "\n";
+					entry_stream << "SymbolAddr:" << symbol->Address << "\n";
 				}
 				else
 				{
-					leak_stream << "Smybol:" << symbol->Name << "\n";
-					leak_stream << "SymbolAddr:" << symbol->Address << "\n";
+					entry_stream << "Symbol:" << symbol->Name << "\n";
+					entry_stream << "SymbolAddr:" << symbol->Address << "\n";
 				}
 
 				IMAGEHLP_MODULE64 moduleInfo;
 				moduleInfo.SizeOfStruct = sizeof(moduleInfo);
 				if (::SymGetModuleInfo64(process, symbol->ModBase, &moduleInfo))
-					leak_stream << "Module:" << moduleInfo.ModuleName << "\n";
+					entry_stream << "Module:" << moduleInfo.ModuleName << "\n";
 			}
 
-			if (not_valid)
-				continue;
+			entry_stream << "\n";
 
-			std::free(line);
-			std::free(symbolAll);
-#elif defined(BRC_PLATFORM_OSX)
-			for (int i = 0; i < alloc.stack_size; ++i)
-			{
-				leak_stream << "------ Stack Trace " << i << "------\n";
+			const std::string entry_text = entry_stream.str();
+			stderr_stream << entry_text;
 
-				Dl_info info = {};
+			if (shown < MAX_MESSAGE_BOX_LEAKS)
+				msg_box_stream << entry_text;
 
-				if (dladdr(alloc.stack[i], &info) != 0)
-				{
-					if (info.dli_sname != nullptr)
-						leak_stream << "Symbol:" << info.dli_sname << "\n";
-
-					if (info.dli_fname != nullptr)
-						leak_stream << "Module:" << info.dli_fname << "\n";
-				}
-
-				leak_stream << "Address:" << alloc.stack[i] << "\n";
-			}
-#endif
-
-			leak_stream << "\n";
-			leak_stream << "\n";
+			++shown;
 		}
 
-		if (total_leak != 0)
-		{
-			std::ostringstream head;
-			head << "Total: " << total_leak << " bytes, " << (static_cast<double>(total_leak) / (double)(1024 * 1024)) << " mbs \n";
-			head << leak_stream.str();
+		std::free(line);
+		std::free(symbolAll);
 
-			process_t::message_box("Leak detected!", head.str().c_str());
-			leak_stream.clear();
-			head.clear();
-#ifdef BRC_PLATFORM_WINDOWS
-			__debugbreak();
-#else
-			__builtin_trap();
-#endif
-		}
+		if (total_count > MAX_STDERR_LEAKS)
+			stderr_stream << "... and " << (total_count - MAX_STDERR_LEAKS) << " more allocation(s) omitted.\n";
+
+		std::fprintf(stderr, "Leak detected!\n%s\n%s", summary.str().c_str(), stderr_stream.str().c_str());
+		std::fflush(stderr);
+
+		if (total_count > MAX_MESSAGE_BOX_LEAKS)
+			msg_box_stream << "... and " << (total_count - MAX_MESSAGE_BOX_LEAKS) << " more allocation(s) (see stderr for additional traces).\n";
+
+		const std::string head = summary.str() + "\n" + msg_box_stream.str();
+		process_t::message_box("Leak detected!", head.c_str());
+
+		__debugbreak();
 	}
+#endif
 }
 
 #endif
