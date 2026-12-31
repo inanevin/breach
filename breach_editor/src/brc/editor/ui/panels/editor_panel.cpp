@@ -50,6 +50,7 @@ namespace brc
 		root_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
 		root_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
 		root_in.size_value		 = {1.0f, 1.0f};
+		root_in.child_clip_mode	 = ui::clip_mode_e::scissor_rect;
 	}
 
 	void editor_panel_t::uninit()

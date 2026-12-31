@@ -89,7 +89,7 @@ namespace brc
 		f32							   fixed_width			= 0.0f;
 		bool						   title_from_selection = true;
 		bool						   is_bitmask			= false;
-		bool						   clip_title			= false;
+		bool						   clip_title			= true;
 	};
 
 	class BRC_EDITOR_API editor_dropdown_t final

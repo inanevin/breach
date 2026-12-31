@@ -185,6 +185,7 @@ namespace brc
 		left_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
 		left_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
 		left_in.size_value		 = {_left_split, 1.0f};
+		left_in.child_clip_mode	 = ui::clip_mode_e::scissor_rect;
 		left_in.flow			 = ui::flow_e::column;
 		left_in.child_spacing	 = 0.0f;
 
@@ -204,6 +205,7 @@ namespace brc
 		mid_in.size_mode_x		= ui::axis_mode_e::fill;
 		mid_in.size_mode_y		= ui::axis_mode_e::parent_relative;
 		mid_in.size_value		= {1.0f, 1.0f};
+		mid_in.child_clip_mode	= ui::clip_mode_e::scissor_rect;
 		mid_in.flow				= ui::flow_e::column;
 		mid_in.child_spacing	= 0.0f;
 
@@ -223,6 +225,7 @@ namespace brc
 		right_in.size_mode_x	  = ui::axis_mode_e::parent_relative;
 		right_in.size_mode_y	  = ui::axis_mode_e::parent_relative;
 		right_in.size_value		  = {1.0f - _right_split, 1.0f};
+		right_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 		right_in.flow			  = ui::flow_e::column;
 		right_in.child_spacing	  = 0.0f;
 

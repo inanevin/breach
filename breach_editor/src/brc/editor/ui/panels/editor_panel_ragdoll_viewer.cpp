@@ -151,6 +151,7 @@ namespace brc
 		right_in.size_mode_x	  = ui::axis_mode_e::fill;
 		right_in.size_mode_y	  = ui::axis_mode_e::parent_relative;
 		right_in.size_value		  = {1.0f, 1.0f};
+		right_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 		right_in.flow			  = ui::flow_e::column;
 		right_in.child_spacing	  = 0.0f;
 
@@ -226,7 +227,6 @@ namespace brc
 		tree.attach(parts_body, _part_list);
 
 		ui::layout_in_t& list_in = tree.in(_part_list);
-		list_in.child_clip_mode	 = ui::clip_mode_e::scissor_rect;
 		list_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
 		list_in.size_mode_y		 = ui::axis_mode_e::sum_children;
 		list_in.size_value		 = {1.0f, 1.0f};

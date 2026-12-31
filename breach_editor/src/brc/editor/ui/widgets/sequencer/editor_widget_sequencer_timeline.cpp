@@ -3296,8 +3296,6 @@ namespace brc
 		ui::ui_render_state_t			 state		= {};
 		state.pipeline								= paint.get_pipelines().default_pipeline;
 
-		canvas.push_clip(out.clip, ui::clip_mode_e::scissor_rect);
-
 		// dim area past sequence duration
 		const f32	  end_x		 = out.pos.x + (SEQUENCER_TIMELINE_PAD + self._controller->get_sequence().duration * self._pixels_per_second + scroll_x) * scale;
 		const bool	  end_active = self._dragging_duration || self._hovering_duration_notch;
@@ -3345,7 +3343,5 @@ namespace brc
 		// vertical green playhead line + subtle tint
 		const f32 cursor_x = out.pos.x + (SEQUENCER_TIMELINE_PAD + self._controller->get_cursor_time() * self._pixels_per_second + scroll_x) * scale;
 		editor_custom_draws_t::add_playhead_line(canvas, {cursor_x, out.pos.y}, out.size.y, scale, state, draw_order);
-
-		canvas.pop_clip(ui::clip_mode_e::scissor_rect);
 	}
 }

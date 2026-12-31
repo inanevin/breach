@@ -263,24 +263,27 @@ namespace brc::ui
 
 		_clip_stack.resize(0);
 
-		const widget_id_t get_hovered	  = input.get_hovered();
-		const widget_id_t get_focused	  = input.get_focused();
-		const widget_id_t pressed_l		  = input.is_pressed(mouse_button_e::left);
-		const auto		  push_child_clip = [&](const layout_in_t& in, const layout_out_t& o, u8 depth) {
+		const widget_id_t get_hovered = input.get_hovered();
+		const widget_id_t get_focused = input.get_focused();
+		const widget_id_t pressed_l	  = input.is_pressed(mouse_button_e::left);
+
+		const auto push_child_clip = [&](const layout_in_t& in, const layout_out_t& o, u8 depth) {
 			const vec4f_t margins = {
 				in.child_margins.x * scale,
 				in.child_margins.y * scale,
 				in.child_margins.z * scale,
 				in.child_margins.w * scale,
 			};
+
 			const vec4f_t clip = {
 				o.pos.x + margins.w,
 				o.pos.y + margins.x,
 				math::max(0.0f, o.size.x - margins.w - margins.y),
 				math::max(0.0f, o.size.y - margins.x - margins.z),
 			};
+
 			canvas.push_clip(clip, in.child_clip_mode);
-			_clip_stack.push_back({in.child_clip_mode, depth});
+			_clip_stack.push_back(depth);
 		};
 
 		for (size_t i = 0; i < dfs.size; ++i)
@@ -288,11 +291,10 @@ namespace brc::ui
 			const widget_id_t id = dfs.data[i];
 			const u8		  d	 = tree.node(id).depth;
 
-			while (!_clip_stack.empty() && _clip_stack.back().depth >= d)
+			while (!_clip_stack.empty() && _clip_stack.back() >= d)
 			{
-				const clip_mode_e mode = _clip_stack.back().mode;
 				_clip_stack.pop_back();
-				canvas.pop_clip(mode);
+				canvas.pop_clip(clip_mode_e::scissor_rect);
 			}
 
 			const layout_in_t&	in = tree.in(id);
@@ -306,8 +308,9 @@ namespace brc::ui
 
 			if (id == tree.get_root())
 			{
-				if (in.child_clip_mode != clip_mode_e::none)
+				if (in.child_clip_mode == clip_mode_e::scissor_rect)
 					push_child_clip(in, o, d);
+
 				continue;
 			}
 
@@ -395,15 +398,14 @@ namespace brc::ui
 				pd.custom_fn(*this, id, canvas, pd.custom_ud);
 			}
 
-			if (in.child_clip_mode != clip_mode_e::none)
+			if (in.child_clip_mode == clip_mode_e::scissor_rect)
 				push_child_clip(in, o, d);
 		}
 
 		while (!_clip_stack.empty())
 		{
-			const clip_mode_e mode = _clip_stack.back().mode;
 			_clip_stack.pop_back();
-			canvas.pop_clip(mode);
+			canvas.pop_clip(clip_mode_e::scissor_rect);
 		}
 	}
 }

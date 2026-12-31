@@ -215,6 +215,7 @@ namespace brc
 		left_pane_in.size_mode_x	  = ui::axis_mode_e::parent_relative;
 		left_pane_in.size_mode_y	  = ui::axis_mode_e::parent_relative;
 		left_pane_in.size_value		  = {_pane_split, 1.0f};
+		left_pane_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 
 		_left_pane_top_row = ui.allocate_widget();
 		ui.set_widget_debug_name(_left_pane_top_row, "assets_left_pane_top_row");
@@ -318,6 +319,7 @@ namespace brc
 		body_pane_in.size_mode_x	  = ui::axis_mode_e::fill;
 		body_pane_in.size_mode_y	  = ui::axis_mode_e::parent_relative;
 		body_pane_in.size_value		  = {1.0f, 1.0f};
+		body_pane_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 
 		_body_pane_top = ui.allocate_widget();
 		ui.set_widget_debug_name(_body_pane_top, "assets_body_pane_top");
@@ -341,7 +343,7 @@ namespace brc
 		path_in.size_value		 = {1.0f, 1.0f};
 		path_in.flow			 = ui::flow_e::row;
 		path_in.child_spacing	 = theme.item_spacing;
-		path_in.child_clip_mode	 = ui::clip_mode_e::cpu_rect;
+		path_in.child_clip_mode	 = ui::clip_mode_e::scissor_rect;
 
 		_body_pane_item_count = ui.allocate_widget();
 		ui.set_widget_debug_name(_body_pane_item_count, "assets_body_pane_item_count");
@@ -1732,7 +1734,7 @@ namespace brc
 		tree.attach(item.root, item.info_frame);
 
 		ui::layout_in_t& info_in = tree.in(item.info_frame);
-		info_in.child_clip_mode	 = ui::clip_mode_e::cpu_rect;
+		info_in.child_clip_mode	 = ui::clip_mode_e::scissor_rect;
 		info_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
 		info_in.size_mode_y		 = ui::axis_mode_e::fill;
 		info_in.size_value		 = {1.0f, 0.0f};

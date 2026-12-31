@@ -58,7 +58,7 @@ namespace brc
 			cell_in.size_mode_x		 = ui::axis_mode_e::fill;
 			cell_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
 			cell_in.size_value		 = {1.0f, 1.0f};
-			cell_in.child_clip_mode	 = ui::clip_mode_e::cpu_rect;
+			cell_in.child_clip_mode	 = ui::clip_mode_e::scissor_rect;
 			cell_in.child_margins	 = {0.0f, theme.margin_horizontal, 0.0f, theme.margin_horizontal};
 			cell_in.flow			 = ui::flow_e::row;
 

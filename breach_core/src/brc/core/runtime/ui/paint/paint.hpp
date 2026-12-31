@@ -182,21 +182,15 @@ namespace brc::ui
 #pragma endregion
 
 	private:
-		struct clip_stack_entry_t
-		{
-			clip_mode_e mode  = clip_mode_e::none;
-			u8			depth = 0;
-		};
-
 		void mark_all_text_layout_dirty();
 
-		fixed_vector_t<paint_def_t>		   _defs;
-		fixed_vector_t<clip_stack_entry_t> _clip_stack;
-		fixed_vector_t<widget_id_t>		   _dirty_text_layout;
-		fixed_vector_t<u8>				   _text_layout_dirty;
-		paint_pipelines_t				   _pipelines			  = {};
-		f32								   _text_layout_ui_scale  = 0.0f;
-		f32								   _text_layout_dpi_scale = 0.0f;
-		u32								   _text_run_generation	  = 0;
+		fixed_vector_t<paint_def_t> _defs;
+		fixed_vector_t<u8>			_clip_stack;
+		fixed_vector_t<widget_id_t> _dirty_text_layout;
+		fixed_vector_t<u8>			_text_layout_dirty;
+		paint_pipelines_t			_pipelines			   = {};
+		f32							_text_layout_ui_scale  = 0.0f;
+		f32							_text_layout_dpi_scale = 0.0f;
+		u32							_text_run_generation   = 0;
 	};
 }

@@ -486,7 +486,6 @@ namespace brc
 			.pos_y				  = editor_dropdown_pos_y_e::center,
 			.fixed_width		  = theme.item_height * 4.0f,
 			.title_from_selection = true,
-			.clip_title			  = true,
 		};
 
 		_framing_aspect_dropdown.init(ui, _right_group, framing_aspect_config);

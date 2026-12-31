@@ -115,17 +115,14 @@ namespace brc::ui
 
 #pragma region impl
 
-		/// <summary>Pushes a clip rectangle <paramref name="rect"/> (x, y, w, h) intersected with the current clip onto the CPU or scissor clip stack.</summary>
+		/// <summary>For <c>scissor_rect</c>, pushes the intersection of <paramref name="rect"/> (x, y, w, h) and the current GPU clip. Other modes have no effect.</summary>
 		void push_clip(const vec4f_t& rect, clip_mode_e mode);
 
-		/// <summary>Pops the top clip rectangle from the clip stack matching <paramref name="mode"/>.</summary>
+		/// <summary>Pops the current GPU clip when <paramref name="mode"/> is <c>scissor_rect</c>.</summary>
 		void pop_clip(clip_mode_e mode);
 
 		/// <summary>Returns the active GPU scissor clip rectangle (x, y, w, h).</summary>
 		vec4f_t current_scissor_clip() const;
-
-		/// <summary>Returns the active CPU-side geometry clip rectangle (x, y, w, h).</summary>
-		vec4f_t current_cpu_clip() const;
 
 		/// <summary>Invalidates all cached text runs and bumps the text-run generation counter.</summary>
 		void clear_text_cache();
@@ -222,10 +219,7 @@ namespace brc::ui
 		bool		 emit_quad_indices(vg_draw_t* db, u32 base);
 		bool		 emit_fan_indices(vg_draw_t* db, u32 ring_base, u32 center_idx, u32 ring_size);
 		bool		 emit_strip_indices(vg_draw_t* db, u32 outer_base, u32 inner_base, u32 ring_size);
-		bool		 has_cpu_clip() const;
 		vec4f_t		 intersect_clip(const vec4f_t& a, const vec4f_t& b) const;
-		bool		 clip_rect_to_cpu(vec2f_t& min, vec2f_t& max) const;
-		bool		 clip_line_to_cpu(vec2f_t& p0, vec2f_t& p1, f32 thickness) const;
 		vg_vertex_t* take_vertices(vg_draw_t* draw_buffer, u32 count);
 		vg_index_t*	 take_indices(vg_draw_t* draw_buffer, u32 count);
 		bool		 take_geometry(vg_draw_t* draw_buffer, u32 vertex_count, u32 index_count, vg_vertex_t*& vertices, vg_index_t*& indices);
@@ -251,7 +245,6 @@ namespace brc::ui
 		vector_t<vg_draw_t>			 _draws;
 		vector_t<u32>				 _draw_order;
 		vector_t<clip_entry_t>		 _scissor_clip_stack;
-		vector_t<clip_entry_t>		 _cpu_clip_stack;
 		vector_t<text_cache_entry_t> _text_cache;
 		vg_vertex_t*				 _vertex_pool				 = nullptr;
 		vg_index_t*					 _index_pool				 = nullptr;

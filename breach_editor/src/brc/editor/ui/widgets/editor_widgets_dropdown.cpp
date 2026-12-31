@@ -36,12 +36,15 @@ namespace brc
 
 		_ui		= &ui;
 		_config = config;
+
 		if (config.items != nullptr && config.item_count > 0)
 		{
 			_items.reserve(config.item_count);
+
 			for (u16 i = 0; i < config.item_count; ++i)
 				_items.push_back(config.items[i]);
 		}
+
 		_config.items = _items.empty() ? nullptr : _items.data();
 
 		ui::layout_tree_t&	  tree	= ui.get_tree();
@@ -63,6 +66,7 @@ namespace brc
 		root_in.flow			 = (config.width == editor_dropdown_width_e::sum_children || config.clip_title) ? ui::flow_e::row : ui::flow_e::none;
 		root_in.child_spacing	 = 0.0f;
 		root_in.child_margins	 = {0.0f, theme.margin_horizontal, 0.0f, theme.margin_horizontal};
+
 		if (config.width == editor_dropdown_width_e::parent_relative)
 			root_in.size_mode_x = ui::axis_mode_e::parent_relative;
 		else if (config.width == editor_dropdown_width_e::fixed)
@@ -90,7 +94,7 @@ namespace brc
 
 		ui::widget_id_t title_parent = _root;
 
-		if (config.clip_title)
+		if (config.width != editor_dropdown_width_e::sum_children && config.clip_title)
 		{
 			const ui::widget_id_t title_clip = ui.allocate_widget();
 			ui.set_widget_debug_name(title_clip, "dropdown_title_clip");
@@ -113,6 +117,7 @@ namespace brc
 		title_in.size_mode_x	  = ui::axis_mode_e::fixed;
 		title_in.size_mode_y	  = ui::axis_mode_e::parent_relative;
 		title_in.size_value		  = {0.0f, 1.0f};
+
 		if (config.width != editor_dropdown_width_e::sum_children && !config.clip_title)
 		{
 			title_in.pos_mode_x = ui::pos_mode_e::relative_in_parent;
@@ -138,6 +143,7 @@ namespace brc
 		icon_in.size_mode_x		 = ui::axis_mode_e::fixed;
 		icon_in.size_mode_y		 = ui::axis_mode_e::fixed;
 		icon_in.size_value		 = {theme.item_height, theme.item_height};
+
 		if (config.width != editor_dropdown_width_e::sum_children && !config.clip_title)
 		{
 			icon_in.pos_mode_x = ui::pos_mode_e::relative_in_parent;
@@ -152,6 +158,7 @@ namespace brc
 			icon_in.pos_value.y = 0.5f;
 			icon_in.anchor_y	= ui::anchor_e::center;
 		}
+
 		editor_icon_widgets_t::add_icon(ui, _icon_frame, ICON_DD_DOWN, theme.icon_default_px_size, theme.color_text1);
 
 		if (config.field.fields.size > 0)

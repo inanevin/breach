@@ -56,6 +56,7 @@ namespace brc
 		vp_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
 		vp_in.size_mode_y	   = ui::axis_mode_e::parent_relative;
 		vp_in.size_value	   = {1.0f, 1.0f};
+		vp_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 		vp_in.flow			   = ui::flow_e::column;
 
 		_world_view.init(ui, _world_view_pane);
@@ -74,6 +75,7 @@ namespace brc
 		seq_in.size_mode_x		= ui::axis_mode_e::parent_relative;
 		seq_in.size_mode_y		= ui::axis_mode_e::fill;
 		seq_in.size_value		= {1.0f, 1.0f};
+		seq_in.child_clip_mode	= ui::clip_mode_e::scissor_rect;
 		seq_in.flow				= ui::flow_e::column;
 
 		_sequencer.init(ui, _sequencer_pane);

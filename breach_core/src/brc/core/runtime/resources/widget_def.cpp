@@ -163,8 +163,6 @@ namespace brc
 		{
 			switch (mode)
 			{
-			case ui::clip_mode_e::cpu_rect:
-				return "cpu_rect";
 			case ui::clip_mode_e::scissor_rect:
 				return "scissor_rect";
 			default:
@@ -174,9 +172,6 @@ namespace brc
 
 		ui::clip_mode_e clip_mode_from_string(const string_t& text)
 		{
-			if (text == "cpu_rect")
-				return ui::clip_mode_e::cpu_rect;
-
 			if (text == "scissor_rect")
 				return ui::clip_mode_e::scissor_rect;
 
@@ -991,7 +986,6 @@ namespace brc
 			node.layout.size_mode_x		= ui::axis_mode_e::fixed;
 			node.layout.size_mode_y		= ui::axis_mode_e::fixed;
 			node.layout.size_value		= {240.0f, 16.0f};
-			node.layout.child_clip_mode = ui::clip_mode_e::cpu_rect;
 			node.rect.fill_color_a		= srgb255(36.0f, 36.0f, 44.0f, 255.0f);
 			node.rect.fill_color_b		= node.rect.fill_color_a;
 			node.rect.outline_color		= srgb255(74.0f, 74.0f, 86.0f, 255.0f);

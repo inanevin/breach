@@ -88,7 +88,6 @@ namespace brc
 		root_in.size_value		 = {1.0f, 1.0f};
 		root_in.flow			 = ui::flow_e::column;
 		root_in.child_spacing	 = 0.0f;
-		root_in.child_clip_mode	 = ui::clip_mode_e::cpu_rect;
 		paint.set_rect(_root, {.fill_color_a = theme.color_frame, .fill_color_b = theme.color_frame});
 
 		// top toolbar bar
@@ -132,7 +131,6 @@ namespace brc
 								  .width		   = editor_dropdown_width_e::fixed,
 								  .pos_y		   = editor_dropdown_pos_y_e::center,
 								  .fixed_width	   = 170.0f,
-								  .clip_title	   = true,
 							  });
 
 		_add_entity_button.init(ui,
@@ -404,7 +402,7 @@ namespace brc
 		lp_in.size_value	   = {_split_ratio, 1.0f};
 		lp_in.flow			   = ui::flow_e::column;
 		lp_in.child_spacing	   = 0.0f;
-		lp_in.child_clip_mode  = ui::clip_mode_e::cpu_rect;
+		lp_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 
 		_left_header = ui.allocate_widget();
 		ui.set_widget_debug_name(_left_header, "sequencer_left_header");
@@ -483,7 +481,7 @@ namespace brc
 		rp_in.size_value	   = {1.0f, 1.0f};
 		rp_in.flow			   = ui::flow_e::column;
 		rp_in.child_spacing	   = 0.0f;
-		rp_in.child_clip_mode  = ui::clip_mode_e::cpu_rect;
+		rp_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 
 		_ruler = ui.allocate_widget();
 		ui.set_widget_debug_name(_ruler, "sequencer_ruler");
@@ -599,7 +597,7 @@ namespace brc
 		ip_in.size_value	   = {_inspector_split_ratio, 1.0f};
 		ip_in.flow			   = ui::flow_e::column;
 		ip_in.child_spacing	   = 0.0f;
-		ip_in.child_clip_mode  = ui::clip_mode_e::cpu_rect;
+		ip_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 
 		_inspector_header = ui.allocate_widget();
 		ui.set_widget_debug_name(_inspector_header, "sequencer_inspector_header");
@@ -793,7 +791,6 @@ namespace brc
 											  .item_count	   = static_cast<u16>(std::size(INSPECTOR_EASE_ITEMS)),
 											  .width		   = editor_dropdown_width_e::parent_relative,
 											  .pos_y		   = editor_dropdown_pos_y_e::center,
-											  .clip_title	   = true,
 										  });
 
 		// event inspector section
@@ -892,7 +889,6 @@ namespace brc
 													  .item_count	   = static_cast<u16>(std::size(INSPECTOR_EVENT_PARAM_ITEMS)),
 													  .width		   = editor_dropdown_width_e::parent_relative,
 													  .pos_y		   = editor_dropdown_pos_y_e::center,
-													  .clip_title	   = true,
 												  });
 
 		const editor_property_row_t ev_param_bool_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_event_section, "Value");
@@ -1202,7 +1198,6 @@ namespace brc
 											  .item_count	   = static_cast<u16>(std::size(INSPECTOR_EASE_ITEMS)),
 											  .width		   = editor_dropdown_width_e::parent_relative,
 											  .pos_y		   = editor_dropdown_pos_y_e::center,
-											  .clip_title	   = true,
 										  });
 
 		const editor_property_row_t key_spline_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Smooth Spline");
@@ -1273,7 +1268,6 @@ namespace brc
 														 .item_count	  = static_cast<u16>(std::size(INSPECTOR_PARTICLE_ACTION_ITEMS)),
 														 .width			  = editor_dropdown_width_e::parent_relative,
 														 .pos_y			  = editor_dropdown_pos_y_e::center,
-														 .clip_title	  = true,
 													 });
 
 		static constexpr editor_dropdown_item_t INSPECTOR_LOOK_AT_DEFAULT_ITEMS[] = {
@@ -1294,7 +1288,6 @@ namespace brc
 														.item_count		 = static_cast<u16>(std::size(INSPECTOR_LOOK_AT_DEFAULT_ITEMS)),
 														.width			 = editor_dropdown_width_e::parent_relative,
 														.pos_y			 = editor_dropdown_pos_y_e::center,
-														.clip_title		 = true,
 													});
 
 		const editor_property_row_t key_ref_row = editor_misc_widgets_t::make_property_row_with_label(ui, _inspector_key_section, "Resource");

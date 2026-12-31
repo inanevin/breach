@@ -43,7 +43,6 @@ namespace brc
 	{
 		const editor_dropdown_item_t CLIP_MODE_ITEMS[] = {
 			{.text = "None", .value = static_cast<u64>(ui::clip_mode_e::none)},
-			{.text = "CPU Rect", .value = static_cast<u64>(ui::clip_mode_e::cpu_rect)},
 			{.text = "Scissor Rect", .value = static_cast<u64>(ui::clip_mode_e::scissor_rect)},
 		};
 

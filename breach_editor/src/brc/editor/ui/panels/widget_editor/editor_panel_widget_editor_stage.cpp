@@ -261,7 +261,6 @@ namespace brc
 		canvas_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
 		canvas_in.size_mode_y	   = ui::axis_mode_e::fill;
 		canvas_in.size_value	   = {1.0f, 1.0f};
-		canvas_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 
 		paint.set_custom(_stage_canvas, on_stage_draw, this);
 

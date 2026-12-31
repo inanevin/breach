@@ -65,9 +65,10 @@ namespace brc::ui
 	/// <summary>Clipping strategy applied to a widget subtree's children.</summary>
 	enum class clip_mode_e : u8
 	{
-		none,
-		cpu_rect,
-		scissor_rect,
+		none = 0,
+
+		/// <summary>GPU clip. The numeric value is stored in cooked widget layouts.</summary>
+		scissor_rect = 2,
 	};
 
 	/// <summary>Unresolved shader constant or texture reference attached to a <see cref="ui_render_state_t"/> slot.</summary>

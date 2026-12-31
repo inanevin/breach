@@ -67,7 +67,7 @@ namespace brc
 		frame_in.size_value		  = {1.0f, 1.0f};
 		frame_in.flow			  = ui::flow_e::row;
 		frame_in.child_margins	  = {0.0f, theme.margin_horizontal, 0.0f, theme.margin_horizontal};
-		frame_in.child_clip_mode  = ui::clip_mode_e::cpu_rect;
+		frame_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 
 		ui::vg_rect_paint_t rect = {};
 		rect.fill_color_a		 = theme.color_light;

@@ -110,10 +110,11 @@ namespace brc
 			cell_in.size_value		 = {size_x, 1.0f};
 			cell_in.flow			 = ui::flow_e::row;
 			cell_in.child_margins	 = {0.0f, pad_x, 0.0f, pad_x};
-			cell_in.child_clip_mode	 = ui::clip_mode_e::cpu_rect;
 
 			if (label == nullptr || label[0] == '\0')
 				return cell;
+
+			cell_in.child_clip_mode = ui::clip_mode_e::scissor_rect;
 
 			const ui::widget_id_t text = ui.allocate_widget();
 			ui.set_widget_debug_name(text, "data_table_header_label");

@@ -243,7 +243,6 @@ namespace brc
 
 		ui::layout_in_t& scroll_in = tree.in(_scroll_area);
 		scroll_in.flags			   = ui::wf_visible | ui::wf_input | ui::wf_scroll_y;
-		scroll_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 		scroll_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
 		scroll_in.size_mode_y	   = ui::axis_mode_e::parent_relative;
 		scroll_in.size_value	   = {1.0f, 1.0f};

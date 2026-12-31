@@ -438,7 +438,6 @@ namespace brc::ui
 		_draws.reserve(cfg.draw_capacity);
 		_draw_order.reserve(cfg.draw_capacity);
 		_scissor_clip_stack.reserve(cfg.clip_stack_initial_capacity);
-		_cpu_clip_stack.reserve(cfg.clip_stack_initial_capacity);
 		_text_cache.reserve(cfg.text_cache_initial_capacity);
 	}
 
@@ -464,7 +463,6 @@ namespace brc::ui
 		_draws.resize(0);
 		_draw_order.resize(0);
 		_scissor_clip_stack.resize(0);
-		_cpu_clip_stack.resize(0);
 		_text_cache.resize(0);
 
 		_vertex_capacity			= 0;
@@ -553,13 +551,11 @@ namespace brc::ui
 		_draws.resize(0);
 		_draw_order.resize(0);
 		_scissor_clip_stack.resize(0);
-		_cpu_clip_stack.resize(0);
 
 		_vertex_count = 0;
 		_index_count  = 0;
 
 		_scissor_clip_stack.push_back({screen_clip});
-		_cpu_clip_stack.push_back({screen_clip});
 	}
 
 	void vg_canvas_t::frame_end()
@@ -608,12 +604,7 @@ namespace brc::ui
 
 	void vg_canvas_t::push_clip(const vec4f_t& rect, clip_mode_e mode)
 	{
-		if (mode == clip_mode_e::cpu_rect)
-		{
-			const vec4f_t base = current_cpu_clip();
-			_cpu_clip_stack.push_back({intersect_clip(base, rect)});
-		}
-		else if (mode == clip_mode_e::scissor_rect)
+		if (mode == clip_mode_e::scissor_rect)
 		{
 			const vec4f_t base = current_scissor_clip();
 			_scissor_clip_stack.push_back({intersect_clip(base, rect)});
@@ -622,12 +613,7 @@ namespace brc::ui
 
 	void vg_canvas_t::pop_clip(clip_mode_e mode)
 	{
-		if (mode == clip_mode_e::cpu_rect)
-		{
-			BRC_ASSERT(_cpu_clip_stack.size() > 1);
-			_cpu_clip_stack.pop_back();
-		}
-		else if (mode == clip_mode_e::scissor_rect)
+		if (mode == clip_mode_e::scissor_rect)
 		{
 			BRC_ASSERT(_scissor_clip_stack.size() > 1);
 			_scissor_clip_stack.pop_back();
@@ -640,17 +626,6 @@ namespace brc::ui
 		return _scissor_clip_stack.back().rect;
 	}
 
-	vec4f_t vg_canvas_t::current_cpu_clip() const
-	{
-		BRC_ASSERT(!_cpu_clip_stack.empty());
-		return _cpu_clip_stack.back().rect;
-	}
-
-	bool vg_canvas_t::has_cpu_clip() const
-	{
-		return _cpu_clip_stack.size() > 1;
-	}
-
 	vec4f_t vg_canvas_t::intersect_clip(const vec4f_t& a, const vec4f_t& b) const
 	{
 		const f32 x = math::max(a.x, b.x);
@@ -660,70 +635,6 @@ namespace brc::ui
 		if (r < x || t < y)
 			return {0, 0, 0, 0};
 		return {x, y, r - x, t - y};
-	}
-
-	bool vg_canvas_t::clip_rect_to_cpu(vec2f_t& min, vec2f_t& max) const
-	{
-		if (!has_cpu_clip())
-			return true;
-
-		const vec4f_t clip = current_cpu_clip();
-		min.x			   = math::max(min.x, clip.x);
-		min.y			   = math::max(min.y, clip.y);
-		max.x			   = math::min(max.x, clip.x + clip.z);
-		max.y			   = math::min(max.y, clip.y + clip.w);
-		return max.x > min.x && max.y > min.y;
-	}
-
-	bool vg_canvas_t::clip_line_to_cpu(vec2f_t& p0, vec2f_t& p1, f32 thickness) const
-	{
-		if (!has_cpu_clip())
-			return true;
-
-		const vec4f_t clip	 = current_cpu_clip();
-		const vec2f_t bb_min = {math::min(p0.x, p1.x) - thickness, math::min(p0.y, p1.y) - thickness};
-		const vec2f_t bb_max = {math::max(p0.x, p1.x) + thickness, math::max(p0.y, p1.y) + thickness};
-		if (bb_max.x <= clip.x || bb_max.y <= clip.y || bb_min.x >= clip.x + clip.z || bb_min.y >= clip.y + clip.w)
-			return false;
-
-		const vec2f_t delta = p1 - p0;
-		f32			  t0	= 0.0f;
-		f32			  t1	= 1.0f;
-
-		const auto clip_axis = [&](f32 p, f32 q) {
-			if (p == 0.0f)
-				return q >= 0.0f;
-			const f32 r = q / p;
-			if (p < 0.0f)
-			{
-				if (r > t1)
-					return false;
-				if (r > t0)
-					t0 = r;
-			}
-			else
-			{
-				if (r < t0)
-					return false;
-				if (r < t1)
-					t1 = r;
-			}
-			return true;
-		};
-
-		if (!clip_axis(-delta.x, p0.x - clip.x))
-			return false;
-		if (!clip_axis(delta.x, clip.x + clip.z - p0.x))
-			return false;
-		if (!clip_axis(-delta.y, p0.y - clip.y))
-			return false;
-		if (!clip_axis(delta.y, clip.y + clip.w - p0.y))
-			return false;
-
-		const vec2f_t original_p0 = p0;
-		p0						  = original_p0 + delta * t0;
-		p1						  = original_p0 + delta * t1;
-		return true;
 	}
 
 	vg_draw_t* vg_canvas_t::begin_draw(u32 draw_order, const ui_render_state_t& state, u32 vertex_count)
@@ -815,12 +726,6 @@ namespace brc::ui
 
 		snap_rect_px(min, max, draw_min, draw_max);
 
-		vec2f_t clipped_min = draw_min;
-		vec2f_t clipped_max = draw_max;
-
-		if (!clip_rect_to_cpu(clipped_min, clipped_max))
-			return;
-
 		if (!round && !out && !aa)
 		{
 			vg_draw_t* db = begin_draw(draw_order, state, 4);
@@ -829,7 +734,7 @@ namespace brc::ui
 				return;
 
 			const u32 vtx_base = db->vertex_count;
-			vec2f_t	  path[4]  = {{clipped_min.x, clipped_min.y}, {clipped_max.x, clipped_min.y}, {clipped_max.x, clipped_max.y}, {clipped_min.x, clipped_max.y}};
+			vec2f_t	  path[4]  = {{draw_min.x, draw_min.y}, {draw_max.x, draw_min.y}, {draw_max.x, draw_max.y}, {draw_min.x, draw_max.y}};
 
 			if (grad)
 			{
@@ -995,26 +900,21 @@ namespace brc::ui
 
 	void vg_canvas_t::add_line(const vec2f_t& p0, const vec2f_t& p1, const vg_line_paint_t& paint, const ui_render_state_t& state, u32 draw_order)
 	{
-		vec2f_t clipped_p0 = p0;
-		vec2f_t clipped_p1 = p1;
-
-		if (!clip_line_to_cpu(clipped_p0, clipped_p1, paint.thickness))
-			return;
-
-		const vec2f_t dir = (clipped_p1 - clipped_p0).normalized();
+		const vec2f_t dir = (p1 - p0).normalized();
 		const vec2f_t n	  = {-dir.y, dir.x};
 		const f32	  ht  = paint.thickness * 0.5f;
 		const vec2f_t off = {n.x * ht, n.y * ht};
 
-		const vec2f_t bb_min = {math::min(clipped_p0.x, clipped_p1.x) - paint.thickness, math::min(clipped_p0.y, clipped_p1.y) - paint.thickness};
-		const vec2f_t bb_max = {math::max(clipped_p0.x, clipped_p1.x) + paint.thickness, math::max(clipped_p0.y, clipped_p1.y) + paint.thickness};
+		const vec2f_t bb_min = {math::min(p0.x, p1.x) - paint.thickness, math::min(p0.y, p1.y) - paint.thickness};
+		const vec2f_t bb_max = {math::max(p0.x, p1.x) + paint.thickness, math::max(p0.y, p1.y) + paint.thickness};
 
 		frame_vector_t<vec2f_t> line_path = {
-			{clipped_p0.x - off.x, clipped_p0.y - off.y},
-			{clipped_p1.x - off.x, clipped_p1.y - off.y},
-			{clipped_p1.x + off.x, clipped_p1.y + off.y},
-			{clipped_p0.x + off.x, clipped_p0.y + off.y},
+			{p0.x - off.x, p0.y - off.y},
+			{p1.x - off.x, p1.y - off.y},
+			{p1.x + off.x, p1.y + off.y},
+			{p0.x + off.x, p0.y + off.y},
 		};
+
 		frame_vector_t<vec2f_t> aa_path = {};
 
 		if (paint.aa_thickness > 0.0f)
@@ -1058,13 +958,8 @@ namespace brc::ui
 
 	void vg_canvas_t::add_circle(const vec2f_t& center, f32 radius, const vg_circle_paint_t& paint, const ui_render_state_t& state, u32 draw_order)
 	{
-		const vec2f_t bb_min	  = {center.x - radius - paint.thickness, center.y - radius - paint.thickness};
-		const vec2f_t bb_max	  = {center.x + radius + paint.thickness, center.y + radius + paint.thickness};
-		vec2f_t		  clipped_min = bb_min;
-		vec2f_t		  clipped_max = bb_max;
-
-		if (!clip_rect_to_cpu(clipped_min, clipped_max))
-			return;
+		const vec2f_t bb_min = {center.x - radius - paint.thickness, center.y - radius - paint.thickness};
+		const vec2f_t bb_max = {center.x + radius + paint.thickness, center.y + radius + paint.thickness};
 
 		frame_vector_t<vec2f_t> outer_path = {};
 		frame_vector_t<vec2f_t> inner_path = {};
@@ -1145,13 +1040,8 @@ namespace brc::ui
 		const f32 outer_aa_radius = outer_radius + paint.aa_thickness;
 		const f32 inner_aa_radius = math::max(0.0f, inner_radius - paint.aa_thickness);
 
-		const vec2f_t bb_min	  = {center.x - outer_aa_radius, center.y - outer_aa_radius};
-		const vec2f_t bb_max	  = {center.x + outer_aa_radius, center.y + outer_aa_radius};
-		vec2f_t		  clipped_min = bb_min;
-		vec2f_t		  clipped_max = bb_max;
-
-		if (!clip_rect_to_cpu(clipped_min, clipped_max))
-			return;
+		const vec2f_t bb_min = {center.x - outer_aa_radius, center.y - outer_aa_radius};
+		const vec2f_t bb_max = {center.x + outer_aa_radius, center.y + outer_aa_radius};
 
 		frame_vector_t<vec2f_t> outer_path = {};
 		frame_vector_t<vec2f_t> inner_path = {};
@@ -1229,12 +1119,6 @@ namespace brc::ui
 			bb_min = vec2f_t::min(bb_min, path.data[i]);
 			bb_max = vec2f_t::max(bb_max, path.data[i]);
 		}
-
-		vec2f_t clipped_min = bb_min;
-		vec2f_t clipped_max = bb_max;
-
-		if (!clip_rect_to_cpu(clipped_min, clipped_max))
-			return;
 
 		frame_vector_t<vec2f_t> aa_path = {};
 
@@ -1484,81 +1368,18 @@ namespace brc::ui
 
 		const vg_vertex_t* src_verts = &_text_cache_vertex_buffer[entry.vtx_start];
 
-		if (!has_cpu_clip())
+		BRC_MEMCPY(verts, src_verts, entry.vtx_count * sizeof(vg_vertex_t));
+		BRC_MEMCPY(indices, &_text_cache_index_buffer[entry.idx_start], entry.idx_count * sizeof(vg_index_t));
+
+		for (u32 i = 0; i < entry.vtx_count; ++i)
 		{
-			BRC_MEMCPY(verts, src_verts, entry.vtx_count * sizeof(vg_vertex_t));
-			BRC_MEMCPY(indices, &_text_cache_index_buffer[entry.idx_start], entry.idx_count * sizeof(vg_index_t));
-
-			for (u32 i = 0; i < entry.vtx_count; ++i)
-			{
-				verts[i].pos.x += draw_pos.x;
-				verts[i].pos.y += draw_pos.y;
-				verts[i].color = color;
-			}
-
-			for (u32 i = 0; i < entry.idx_count; ++i)
-				indices[i] = static_cast<vg_index_t>(indices[i] + vtx_base);
-
-			return;
+			verts[i].pos.x += draw_pos.x;
+			verts[i].pos.y += draw_pos.y;
+			verts[i].color = color;
 		}
 
-		const u32 glyph_count	= entry.vtx_count / 4;
-		u32		  emitted_count = 0;
-
-		for (u32 i = 0; i < glyph_count; ++i)
-		{
-			const vg_vertex_t* glyph_verts = src_verts + i * 4;
-			const f32		   quad_left   = glyph_verts[0].pos.x + draw_pos.x;
-			const f32		   quad_top	   = glyph_verts[0].pos.y + draw_pos.y;
-			const f32		   quad_right  = glyph_verts[2].pos.x + draw_pos.x;
-			const f32		   quad_bottom = glyph_verts[2].pos.y + draw_pos.y;
-			vec2f_t			   clipped_min = {quad_left, quad_top};
-			vec2f_t			   clipped_max = {quad_right, quad_bottom};
-
-			if (!clip_rect_to_cpu(clipped_min, clipped_max))
-				continue;
-
-			const f32	 inv_w		= quad_right > quad_left ? 1.0f / (quad_right - quad_left) : 0.0f;
-			const f32	 inv_h		= quad_bottom > quad_top ? 1.0f / (quad_bottom - quad_top) : 0.0f;
-			const f32	 tx0		= (clipped_min.x - quad_left) * inv_w;
-			const f32	 tx1		= (clipped_max.x - quad_left) * inv_w;
-			const f32	 ty0		= (clipped_min.y - quad_top) * inv_h;
-			const f32	 ty1		= (clipped_max.y - quad_top) * inv_h;
-			const f32	 u0			= glyph_verts[0].uv.x;
-			const f32	 u1			= glyph_verts[1].uv.x;
-			const f32	 v0			= glyph_verts[0].uv.y;
-			const f32	 v1			= glyph_verts[3].uv.y;
-			const f32	 clipped_u0 = math::lerp(u0, u1, tx0);
-			const f32	 clipped_u1 = math::lerp(u0, u1, tx1);
-			const f32	 clipped_v0 = math::lerp(v0, v1, ty0);
-			const f32	 clipped_v1 = math::lerp(v0, v1, ty1);
-			vg_vertex_t* out_verts	= verts + emitted_count * 4;
-
-			out_verts[0] = {.pos = {clipped_min.x, clipped_min.y}, .uv = {clipped_u0, clipped_v0}, .color = color};
-			out_verts[1] = {.pos = {clipped_max.x, clipped_min.y}, .uv = {clipped_u1, clipped_v0}, .color = color};
-			out_verts[2] = {.pos = {clipped_max.x, clipped_max.y}, .uv = {clipped_u1, clipped_v1}, .color = color};
-			out_verts[3] = {.pos = {clipped_min.x, clipped_max.y}, .uv = {clipped_u0, clipped_v1}, .color = color};
-
-			const u32 base				   = vtx_base + emitted_count * 4;
-			indices[emitted_count * 6 + 0] = static_cast<vg_index_t>(base + 0);
-			indices[emitted_count * 6 + 1] = static_cast<vg_index_t>(base + 1);
-			indices[emitted_count * 6 + 2] = static_cast<vg_index_t>(base + 3);
-			indices[emitted_count * 6 + 3] = static_cast<vg_index_t>(base + 1);
-			indices[emitted_count * 6 + 4] = static_cast<vg_index_t>(base + 2);
-			indices[emitted_count * 6 + 5] = static_cast<vg_index_t>(base + 3);
-			emitted_count++;
-		}
-
-		if (emitted_count == glyph_count)
-			return;
-
-		const u32 unused_vertex_count = (glyph_count - emitted_count) * 4;
-		const u32 unused_index_count  = (glyph_count - emitted_count) * 6;
-
-		_vertex_count -= unused_vertex_count;
-		_index_count -= unused_index_count;
-		db->vertex_count -= unused_vertex_count;
-		db->index_count -= unused_index_count;
+		for (u32 i = 0; i < entry.idx_count; ++i)
+			indices[i] = static_cast<vg_index_t>(indices[i] + vtx_base);
 	}
 
 	void vg_canvas_t::add_text(const char* text, size_t len, const vec2f_t& pos, const vg_text_paint_t& paint, const ui_render_state_t& state, u32 draw_order, bool use_cache)
@@ -1586,7 +1407,6 @@ namespace brc::ui
 			}
 		}
 
-		const bool cpu_clip				 = has_cpu_clip();
 		const u32  required_vertex_count = static_cast<u32>(len) * 4;
 		vg_draw_t* db					 = begin_draw(draw_order, text_state, required_vertex_count);
 
@@ -1644,50 +1464,20 @@ namespace brc::ui
 			const f32 quad_right  = quad_left + static_cast<f32>(g->width) * scale;
 			const f32 quad_bottom = quad_top + static_cast<f32>(g->height) * scale;
 
-			vec2f_t clipped_min = {quad_left, quad_top};
-			vec2f_t clipped_max = {quad_right, quad_bottom};
-
-			const f32 ux	= g->uv_x;
-			const f32 uy	= g->uv_y;
-			const f32 uw	= g->uv_w;
-			const f32 uh	= g->uv_h;
-			f32		  u0	= ux;
-			f32		  u1	= ux + uw;
-			f32		  uv_v0 = paint.flip_uv ? uy + uh : uy;
-			f32		  uv_v1 = paint.flip_uv ? uy : uy + uh;
-
-			if (cpu_clip && !clip_rect_to_cpu(clipped_min, clipped_max))
-			{
-				pen.x += g->advance_x * scale + spacing;
-				prev = c;
-				continue;
-			}
-
-			if (cpu_clip)
-			{
-				const f32 inv_w	 = (quad_right - quad_left) > 0.0f ? 1.0f / (quad_right - quad_left) : 0.0f;
-				const f32 inv_h	 = (quad_bottom - quad_top) > 0.0f ? 1.0f / (quad_bottom - quad_top) : 0.0f;
-				const f32 tx0	 = (clipped_min.x - quad_left) * inv_w;
-				const f32 tx1	 = (clipped_max.x - quad_left) * inv_w;
-				const f32 ty0	 = (clipped_min.y - quad_top) * inv_h;
-				const f32 ty1	 = (clipped_max.y - quad_top) * inv_h;
-				const f32 old_u0 = u0;
-				const f32 old_v0 = uv_v0;
-				u0				 = math::lerp(old_u0, u1, tx0);
-				u1				 = math::lerp(old_u0, u1, tx1);
-				uv_v0			 = math::lerp(old_v0, uv_v1, ty0);
-				uv_v1			 = math::lerp(old_v0, uv_v1, ty1);
-			}
+			const f32 u0	= g->uv_x;
+			const f32 u1	= g->uv_x + g->uv_w;
+			const f32 uv_v0 = paint.flip_uv ? g->uv_y + g->uv_h : g->uv_y;
+			const f32 uv_v1 = paint.flip_uv ? g->uv_y : g->uv_y + g->uv_h;
 
 			vg_vertex_t& v0 = verts[emitted_chars * 4 + 0];
 			vg_vertex_t& v1 = verts[emitted_chars * 4 + 1];
 			vg_vertex_t& v2 = verts[emitted_chars * 4 + 2];
 			vg_vertex_t& v3 = verts[emitted_chars * 4 + 3];
 
-			v0.pos = {clipped_min.x, clipped_min.y};
-			v1.pos = {clipped_max.x, clipped_min.y};
-			v2.pos = {clipped_max.x, clipped_max.y};
-			v3.pos = {clipped_min.x, clipped_max.y};
+			v0.pos = {quad_left, quad_top};
+			v1.pos = {quad_right, quad_top};
+			v2.pos = {quad_right, quad_bottom};
+			v3.pos = {quad_left, quad_bottom};
 
 			v0.color = paint.color;
 			v1.color = paint.color;

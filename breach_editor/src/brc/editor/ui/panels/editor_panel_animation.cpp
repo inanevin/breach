@@ -153,6 +153,7 @@ namespace brc
 		left_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
 		left_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
 		left_in.size_value		 = {_pane_split, 1.0f};
+		left_in.child_clip_mode	 = ui::clip_mode_e::scissor_rect;
 
 		_left_pane_top = ui.allocate_widget();
 		ui.set_widget_debug_name(_left_pane_top, "animation_viewer_left_pane_top");
@@ -163,6 +164,7 @@ namespace brc
 		left_top_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
 		left_top_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
 		left_top_in.size_value		 = {1.0f, _left_pane_split};
+		left_top_in.child_clip_mode	 = ui::clip_mode_e::scissor_rect;
 
 		ui::vg_rect_paint_t left_top_rect = {};
 		left_top_rect.fill_color_a		  = theme.color_frame;
@@ -194,6 +196,7 @@ namespace brc
 		left_bottom_in.size_mode_x		= ui::axis_mode_e::parent_relative;
 		left_bottom_in.size_mode_y		= ui::axis_mode_e::fill;
 		left_bottom_in.size_value		= {1.0f, 1.0f};
+		left_bottom_in.child_clip_mode	= ui::clip_mode_e::scissor_rect;
 
 		ui::vg_rect_paint_t left_bottom_rect = {};
 		left_bottom_rect.fill_color_a		 = theme.color_panel;
@@ -210,7 +213,7 @@ namespace brc
 		bottom_left_in.size_value		= {_left_pane_bottom_split, 1.0f};
 		bottom_left_in.flow				= ui::flow_e::column;
 		bottom_left_in.child_spacing	= 0.0f;
-		bottom_left_in.child_clip_mode	= ui::clip_mode_e::cpu_rect;
+		bottom_left_in.child_clip_mode	= ui::clip_mode_e::scissor_rect;
 
 		const f32 header_height = theme.item_area_height + theme.item_height;
 
@@ -352,6 +355,7 @@ namespace brc
 		bottom_right_in.size_mode_x		 = ui::axis_mode_e::fill;
 		bottom_right_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
 		bottom_right_in.size_value		 = {1.0f, 1.0f};
+		bottom_right_in.child_clip_mode	 = ui::clip_mode_e::scissor_rect;
 		bottom_right_in.flow			 = ui::flow_e::column;
 		bottom_right_in.child_spacing	 = 0.0f;
 
@@ -371,10 +375,9 @@ namespace brc
 
 		ui::layout_in_t& bottom_right_toolbar_in = tree.in(_left_pane_bottom_right_toolbar);
 		bottom_right_toolbar_in.flags |= ui::wf_input | ui::wf_focusable | ui::wf_scroll_x;
-		bottom_right_toolbar_in.child_clip_mode = ui::clip_mode_e::scissor_rect;
-		bottom_right_toolbar_in.size_mode_x		= ui::axis_mode_e::parent_relative;
-		bottom_right_toolbar_in.size_mode_y		= ui::axis_mode_e::parent_relative;
-		bottom_right_toolbar_in.size_value		= {1.0f, 1.0f};
+		bottom_right_toolbar_in.size_mode_x = ui::axis_mode_e::parent_relative;
+		bottom_right_toolbar_in.size_mode_y = ui::axis_mode_e::parent_relative;
+		bottom_right_toolbar_in.size_value	= {1.0f, 1.0f};
 		paint.set_custom(_left_pane_bottom_right_toolbar, draw_timeline_toolbar, this);
 
 		_timeline_toolbar_content = ui.allocate_widget();
@@ -1530,8 +1533,6 @@ namespace brc
 		ui::ui_render_state_t			state	   = {};
 		state.pipeline							   = paint.get_pipelines().default_pipeline;
 
-		canvas.push_clip(out.clip, ui::clip_mode_e::scissor_rect);
-
 		const f32 clip_end_x = out.pos.x + (ANIMATION_VIEWER_TIMELINE_PADDING + static_cast<f32>(panel._timeline_frame_count - 1u) * ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME + body_in.scroll_offset.x) * scale;
 
 		if (clip_end_x < out.pos.x + out.size.x)
@@ -1553,7 +1554,6 @@ namespace brc
 
 		const f32 x = out.pos.x + (ANIMATION_VIEWER_TIMELINE_PADDING + panel._cursor_time * ANIMATION_VIEWER_TIMELINE_FRAME_RATE * ANIMATION_VIEWER_TIMELINE_PIXELS_PER_FRAME + body_in.scroll_offset.x) * scale;
 		editor_custom_draws_t::add_playhead_line(canvas, {x, out.pos.y}, out.size.y, scale, state, draw_order);
-		canvas.pop_clip(ui::clip_mode_e::scissor_rect);
 	}
 
 	void editor_panel_animation_t::on_assets_action(editor_asset_manager_t& asset_manager, editor_asset_action_e action, span_t<const sid_t> asset_ids, void* user_data)

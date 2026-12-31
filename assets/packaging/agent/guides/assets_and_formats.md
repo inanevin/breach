@@ -130,7 +130,7 @@ Prefer the MCP tools (`asset_create` with `type: "widget"`, then `widget_add_nod
   - `size_value`: `[w, h]`.
   - `pos_mode_x`, `pos_mode_y`: `"flow"`, `"offset_in_parent"`, `"relative_in_parent"`, `"absolute_screen"`.
   - `pos_value`: `[x, y]`; `anchor_x`, `anchor_y`: `"start"`, `"center"`, `"end"`.
-  - `flow`: `"none"`, `"row"`, `"column"`; `child_margins`: `[top, right, bottom, left]`; `child_spacing`: number; `clip_mode`: `"none"`, `"cpu_rect"`, `"scissor_rect"`.
+  - `flow`: `"none"`, `"row"`, `"column"`; `child_margins`: `[top, right, bottom, left]`; `child_spacing`: number; `clip_mode`: `"none"`, `"scissor_rect"`.
   - `flags`: array of `"visible"`, `"overlay"`, `"focusable"`, `"input"`, `"scroll_x"`, `"scroll_y"`, `"disabled"`, `"key_click"`.
 - **`paint` fields**:
   - `kind`: `"none"`, `"rect"`, `"text"`.

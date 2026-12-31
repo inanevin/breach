@@ -101,7 +101,7 @@ namespace brc
 		frame_in.flow			  = ui::flow_e::row;
 		frame_in.child_spacing	  = theme.item_spacing;
 		frame_in.child_margins	  = {0.0f, theme.margin_horizontal, 0.0f, theme.margin_horizontal};
-		frame_in.child_clip_mode  = ui::clip_mode_e::cpu_rect;
+		frame_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 
 		refresh_frame();
 		paint.set_hover_color(_frame, theme.color_panel_light1);

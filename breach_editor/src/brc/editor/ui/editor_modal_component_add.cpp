@@ -180,7 +180,7 @@ namespace brc
 		desc_box_in.size_mode_y		 = ui::axis_mode_e::fixed;
 		desc_box_in.size_value		 = {1.0f, COMPONENT_PICKER_DESC_BOX_HEIGHT};
 		desc_box_in.child_margins	 = {0.0f, theme.margin_horizontal * 1.25f, 0.0f, theme.margin_horizontal * 1.25f};
-		desc_box_in.child_clip_mode	 = ui::clip_mode_e::cpu_rect;
+		desc_box_in.child_clip_mode	 = ui::clip_mode_e::scissor_rect;
 
 		const ui::vg_rect_paint_t desc_rect{
 			.fill_color_a	   = theme.color_frame,

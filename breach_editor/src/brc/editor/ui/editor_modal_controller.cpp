@@ -134,7 +134,7 @@ namespace brc
 		window_in.flow			   = ui::flow_e::column;
 		window_in.child_spacing	   = theme.margin_vertical * 2.0f;
 		window_in.child_margins	   = {theme.margin_vertical * 4.0f, theme.margin_horizontal * 3.0f, theme.margin_vertical * 3.0f, theme.margin_horizontal * 3.0f};
-		window_in.child_clip_mode  = ui::clip_mode_e::cpu_rect;
+		window_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 
 		editor_widgets_frames_t::make_frame_modal(ui, _window);
 

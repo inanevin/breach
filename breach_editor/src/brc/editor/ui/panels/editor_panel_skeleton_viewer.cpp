@@ -123,6 +123,7 @@ namespace brc
 		left_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
 		left_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
 		left_in.size_value		 = {_pane_split, 1.0f};
+		left_in.child_clip_mode	 = ui::clip_mode_e::scissor_rect;
 
 		ui::vg_rect_paint_t left_rect = {};
 		left_rect.fill_color_a		  = theme.color_frame;
@@ -262,7 +263,6 @@ namespace brc
 										.item_count = 1,
 										.width		= editor_dropdown_width_e::parent_relative,
 										.pos_y		= editor_dropdown_pos_y_e::center,
-										.clip_title = true,
 									});
 
 		init_animation_controls();
@@ -2084,14 +2084,12 @@ namespace brc
 		tree.attach(_hierarchy_fold.get_body(), _joint_list_area);
 
 		ui::layout_in_t& list_in = tree.in(_joint_list_area);
-
-		list_in.child_clip_mode = ui::clip_mode_e::scissor_rect;
-		list_in.size_mode_x		= ui::axis_mode_e::parent_relative;
-		list_in.size_mode_y		= ui::axis_mode_e::sum_children;
-		list_in.size_value		= {1.0f, 1.0f};
-		list_in.flow			= ui::flow_e::column;
-		list_in.child_spacing	= 0.0f;
-		list_in.child_margins	= {0.0f, 0.0f, 0.0f, 0.0f};
+		list_in.size_mode_x		 = ui::axis_mode_e::parent_relative;
+		list_in.size_mode_y		 = ui::axis_mode_e::sum_children;
+		list_in.size_value		 = {1.0f, 1.0f};
+		list_in.flow			 = ui::flow_e::column;
+		list_in.child_spacing	 = 0.0f;
+		list_in.child_margins	 = {0.0f, 0.0f, 0.0f, 0.0f};
 
 		const ui::vg_rect_paint_t list_rect{
 			.fill_color_a = theme.color_frame,

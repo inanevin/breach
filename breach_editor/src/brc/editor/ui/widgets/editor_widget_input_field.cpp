@@ -59,11 +59,10 @@ namespace brc
 		ui::layout_in_t& root_in = tree.in(_root);
 		root_in.flags |= ui::wf_input | ui::wf_focusable;
 
-		root_in.child_clip_mode = ui::clip_mode_e::cpu_rect;
-		root_in.size_mode_x		= ui::axis_mode_e::parent_relative;
-		root_in.size_mode_y		= ui::axis_mode_e::fixed;
-		root_in.size_value		= {1.0f, theme.item_height};
-		root_in.child_margins	= vec4f_t{theme.outline_thickness, theme.outline_thickness, theme.outline_thickness, theme.outline_thickness};
+		root_in.size_mode_x	  = ui::axis_mode_e::parent_relative;
+		root_in.size_mode_y	  = ui::axis_mode_e::fixed;
+		root_in.size_value	  = {1.0f, theme.item_height};
+		root_in.child_margins = vec4f_t{theme.outline_thickness, theme.outline_thickness, theme.outline_thickness, theme.outline_thickness};
 
 		ui::vg_rect_paint_t rect = {};
 		rect.fill_color_a		 = theme.color_frame;
@@ -97,7 +96,7 @@ namespace brc
 		const f32 left_margin = config.accent_strip_color.w > 0.0f ? theme.input_accent_width + theme.margin_horizontal * 0.75f : theme.margin_horizontal;
 
 		ui::layout_in_t& slider_in = tree.in(_slider);
-		slider_in.child_clip_mode  = ui::clip_mode_e::cpu_rect;
+		slider_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 		slider_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
 		slider_in.size_mode_y	   = ui::axis_mode_e::parent_relative;
 		slider_in.size_value	   = {1.0f, 1.0f};

@@ -472,7 +472,6 @@ namespace brc
 		canvas_in.size_mode_x	   = ui::axis_mode_e::parent_relative;
 		canvas_in.size_mode_y	   = ui::axis_mode_e::fixed;
 		canvas_in.size_value	   = {1.0f, CURVE_EDIT_HEIGHT};
-		canvas_in.child_clip_mode  = ui::clip_mode_e::scissor_rect;
 
 		ui.get_paint().set_custom(_canvas, draw_canvas, this);
 
@@ -2242,6 +2241,8 @@ namespace brc
 
 		canvas.add_rect(out.pos, out.pos + out.size, frame_rect, state, draw_order);
 
+		canvas.push_clip(out.clip, ui::clip_mode_e::scissor_rect);
+
 		// hierarchical grid lines
 		const ui::vg_line_paint_t minor_grid{.color = theme.color_frame_light, .thickness = scale};
 		const ui::vg_line_paint_t major_grid{.color = theme.color_panel, .thickness = scale};
@@ -2455,7 +2456,10 @@ namespace brc
 		const font_runtime_t* font = resource_manager_t::get().find_runtime<font_runtime_t>(theme.font_default_mono);
 
 		if (font == nullptr || font->face == nullptr)
+		{
+			canvas.pop_clip(ui::clip_mode_e::scissor_rect);
 			return;
+		}
 
 		const ui::glyph_raster_mode_e raster_mode = editor_text_rasterization_t::get_rasterization_type();
 		const ui::ui_render_state_t	  text_state{.pipeline = paint.get_pipelines().text_pipeline};
@@ -2562,6 +2566,8 @@ namespace brc
 			canvas.add_rect(box_pos, box_pos + box_size, pill_rect, state, draw_order + 1);
 			canvas.add_text(pill_text, static_cast<size_t>(pill_len), {box_pos.x + pad_x, box_pos.y + pad_y}, pill_paint, text_state, draw_order + 2);
 		}
+
+		canvas.pop_clip(ui::clip_mode_e::scissor_rect);
 	}
 
 	void editor_widget_curve_edit_t::draw_gradient_bar(ui::paint_layer_t& paint, ui::widget_id_t id, ui::vg_canvas_t& canvas, void* user_data)

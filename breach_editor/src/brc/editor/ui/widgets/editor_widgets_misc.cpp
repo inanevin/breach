@@ -597,7 +597,7 @@ namespace brc
 
 		editor_property_row_t row		 = make_property_row(ui, parent, indentation);
 		ui::layout_in_t&	  row_layout = tree.in(row.left);
-		row_layout.child_clip_mode		 = ui::clip_mode_e::cpu_rect;
+		row_layout.child_clip_mode		 = ui::clip_mode_e::scissor_rect;
 
 		row.label = ui.allocate_widget();
 		ui.set_widget_debug_name(row.label, "property_row_label");

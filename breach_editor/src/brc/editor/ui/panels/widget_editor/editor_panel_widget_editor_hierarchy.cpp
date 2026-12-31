@@ -352,7 +352,7 @@ namespace brc
 			clip_in.size_mode_x		 = ui::axis_mode_e::fill;
 			clip_in.size_mode_y		 = ui::axis_mode_e::parent_relative;
 			clip_in.size_value		 = {1.0f, 1.0f};
-			clip_in.child_clip_mode	 = ui::clip_mode_e::cpu_rect;
+			clip_in.child_clip_mode	 = ui::clip_mode_e::scissor_rect;
 
 			row->label = _ui->allocate_widget();
 			_ui->set_widget_debug_name(row->label, "widget_hierarchy_label");
