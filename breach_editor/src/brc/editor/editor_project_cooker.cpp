@@ -46,6 +46,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/io/file_system.hpp>
 #include <brc/core/io/log.hpp>
 #include <brc/core/platform/executable_util.hpp>
+#include <brc/core/platform/process.hpp>
 #include <brc/core/runtime/project/project_package_meta.hpp>
 #include <brc/core/runtime/resources/resource_manifest.hpp>
 #include <brc/core/reflection/plugin_type_schema.hpp>
@@ -53,12 +54,105 @@ in GAME-LINKING-EXCEPTION.md.
 
 #include <brc/core/vendor/nhlohmann/json.hpp>
 
+#ifdef BRC_PLATFORM_OSX
+#include <cctype>
+#include <sys/stat.h>
+#endif
+
 namespace brc
 {
 #define PROJECT_COOK_PRIMITIVE_COUNT 5
 
 	namespace
 	{
+		string_t get_cooked_resources_directory(const editor_project_runtime_t& project_runtime)
+		{
+#ifdef BRC_PLATFORM_OSX
+			return project_runtime.cook_path + project_runtime.name + ".app/Contents/Resources/";
+#else
+			return project_runtime.cook_path;
+#endif
+		}
+
+#ifdef BRC_PLATFORM_OSX
+		string_t xml_escape(const string_t& input)
+		{
+			string_t out = {};
+			out.reserve(input.size());
+
+			for (char ch : input)
+			{
+				switch (ch)
+				{
+				case '&':
+					out += "&amp;";
+					break;
+				case '<':
+					out += "&lt;";
+					break;
+				case '>':
+					out += "&gt;";
+					break;
+				case '"':
+					out += "&quot;";
+					break;
+				case '\'':
+					out += "&apos;";
+					break;
+				default:
+					out.push_back(ch);
+					break;
+				}
+			}
+
+			return out;
+		}
+
+		string_t sanitize_bundle_identifier_component(const string_t& input)
+		{
+			string_t out = {};
+			out.reserve(input.size());
+
+			for (char ch : input)
+			{
+				const unsigned char uc = static_cast<unsigned char>(ch);
+
+				if (std::isalnum(uc) != 0 || ch == '-' || ch == '.')
+					out.push_back(static_cast<char>(std::tolower(uc)));
+				else
+					out.push_back('-');
+			}
+
+			if (out.empty())
+				out = "game";
+
+			return out;
+		}
+
+		bool replace_plist_string_value(string_t& plist, const char* key, const string_t& value)
+		{
+			const string_t key_tag = string_t("<key>") + key + "</key>";
+			const size_t   key_pos = plist.find(key_tag);
+
+			if (key_pos == string_t::npos)
+				return false;
+
+			const size_t str_open = plist.find("<string>", key_pos + key_tag.size());
+
+			if (str_open == string_t::npos)
+				return false;
+
+			const size_t value_start = str_open + 8;
+			const size_t str_close	 = plist.find("</string>", value_start);
+
+			if (str_close == string_t::npos)
+				return false;
+
+			plist.replace(value_start, str_close - value_start, xml_escape(value));
+			return true;
+		}
+#endif
+
 		resource_type_e resource_type_from_descriptor(sid_t descriptor)
 		{
 			if (descriptor == "audio"_hs)
@@ -643,7 +737,15 @@ namespace brc
 		}
 
 		// save both package files atomically
-		const string_t resource_target_path = editor_project_t::get()._runtime.cook_path + project_package_meta_t::RESOURCE_FILE_NAME;
+		const string_t package_resources_dir = get_cooked_resources_directory(editor_project_t::get()._runtime);
+
+		if (!file_system_t::ensure_directory(package_resources_dir.c_str()))
+		{
+			_cook_failure_reason = "Failed to create the cooked package resources directory.";
+			return false;
+		}
+
+		const string_t resource_target_path = package_resources_dir + project_package_meta_t::RESOURCE_FILE_NAME;
 
 		if (!serializer_t::save_to_file_atomic(resource_target_path.c_str(), resource_stream))
 		{
@@ -701,7 +803,12 @@ namespace brc
 				_progress_modal->set_progress(0.3f);
 				modal.set_body_text("Preparing the project package.");
 
-				_target_path = editor_project_t::get()._runtime.cook_path + project_package_meta_t::FILE_NAME;
+				const editor_project_runtime_t& project_runtime = editor_project_t::get()._runtime;
+#ifdef BRC_PLATFORM_OSX
+				_target_path = project_runtime.cook_path + project_runtime.name + ".app/Contents/Resources/" + project_package_meta_t::FILE_NAME;
+#else
+				_target_path = project_runtime.cook_path + project_package_meta_t::FILE_NAME;
+#endif
 				_cook_state	 = cook_state_e::cooking;
 				_work_handle = editor_app_t::get().get_work_controller().submit_work({
 					.fn				= [](editor_work_context_t& context, void* user_data) { return static_cast<editor_project_cooker_t*>(user_data)->cook_project_worker(); },
@@ -739,7 +846,6 @@ namespace brc
 	bool editor_project_cooker_t::publish_game_files()
 	{
 		const editor_project_runtime_t& project_runtime	 = editor_project_t::get()._runtime;
-		const string_t					running_path	 = file_system_t::get_running_directory();
 		string_t						icon_source_path = {};
 
 		if (_cook_options->icon_texture != NULL_RESOURCE_HANDLE)
@@ -759,6 +865,9 @@ namespace brc
 				return false;
 			}
 		}
+
+#ifdef BRC_PLATFORM_WINDOWS
+		const string_t running_path = file_system_t::get_running_directory();
 
 		struct file_copy_t
 		{
@@ -800,6 +909,122 @@ namespace brc
 			_cook_failure_reason = "Failed to publish the plugin game plugin.";
 			return false;
 		}
+#elif defined(BRC_PLATFORM_OSX)
+		const string_t resources_src  = file_system_t::get_resources_directory();
+		const string_t frameworks_src = file_system_t::get_frameworks_directory();
+		const string_t template_app	  = resources_src + "breach_game.app/";
+		const string_t template_exe	  = template_app + "Contents/MacOS/breach_game";
+		const string_t template_plist = template_app + "Contents/Info.plist";
+
+		if (!file_system_t::exists(template_exe.c_str()) || !file_system_t::exists(template_plist.c_str()))
+		{
+			_cook_failure_reason = "Game bundle template is missing at " + template_app;
+			return false;
+		}
+
+		const string_t target_app	  = project_runtime.cook_path + project_runtime.name + ".app/";
+		const string_t contents_dir	  = target_app + "Contents/";
+		const string_t macos_dir	  = contents_dir + "MacOS/";
+		const string_t frameworks_dir = contents_dir + "Frameworks/";
+		const string_t resources_dir  = contents_dir + "Resources/";
+		const string_t signature_dir  = contents_dir + "_CodeSignature/";
+
+		if (file_system_t::is_directory(macos_dir.c_str()))
+			file_system_t::delete_directory(macos_dir.c_str());
+
+		if (file_system_t::is_directory(frameworks_dir.c_str()))
+			file_system_t::delete_directory(frameworks_dir.c_str());
+
+		if (file_system_t::is_directory(signature_dir.c_str()))
+			file_system_t::delete_directory(signature_dir.c_str());
+
+		if (!file_system_t::ensure_directory(macos_dir.c_str()) || !file_system_t::ensure_directory(frameworks_dir.c_str()) || !file_system_t::ensure_directory(resources_dir.c_str()))
+		{
+			_cook_failure_reason = "Failed to create macOS application bundle directories for " + target_app;
+			return false;
+		}
+
+		const string_t target_exe = macos_dir + project_runtime.name;
+
+		if (!file_system_t::copy_file(template_exe.c_str(), target_exe.c_str()))
+		{
+			_cook_failure_reason = "Failed to publish game executable into " + target_exe;
+			return false;
+		}
+
+		::chmod(target_exe.c_str(), 0755);
+
+		const string_t template_pkginfo = template_app + "Contents/PkgInfo";
+
+		if (file_system_t::exists(template_pkginfo.c_str()))
+			file_system_t::copy_file(template_pkginfo.c_str(), (contents_dir + "PkgInfo").c_str());
+
+		string_t	   plist_contents = file_system_t::read_file_as_string(template_plist.c_str());
+		const string_t bundle_id	  = "com.breach.game." + sanitize_bundle_identifier_component(project_runtime.name);
+
+		replace_plist_string_value(plist_contents, "CFBundleExecutable", project_runtime.name);
+		replace_plist_string_value(plist_contents, "CFBundleDisplayName", project_runtime.name);
+		replace_plist_string_value(plist_contents, "CFBundleName", project_runtime.name);
+		replace_plist_string_value(plist_contents, "CFBundleIdentifier", bundle_id);
+
+		if (!serializer_t::write_to_file((contents_dir + "Info.plist").c_str(), plist_contents))
+		{
+			_cook_failure_reason = "Failed to write Info.plist into " + contents_dir;
+			return false;
+		}
+
+		const char* runtime_dylibs[] = {
+			"libbreach_core.dylib",
+			"libdxcompiler.dylib",
+			"libdxil.dylib",
+			"libmetalirconverter.dylib",
+		};
+
+		for (const char* dylib_name : runtime_dylibs)
+		{
+			const string_t source_path = frameworks_src + dylib_name;
+			const string_t target_path = frameworks_dir + dylib_name;
+
+			if (!file_system_t::copy_file(source_path.c_str(), target_path.c_str()))
+			{
+				_cook_failure_reason = string_t("Failed to publish game runtime library: ") + dylib_name;
+				return false;
+			}
+
+			::chmod(target_path.c_str(), 0755);
+		}
+
+		const string_t plugin_path = frameworks_dir + project_runtime.name + ".dylib";
+
+		if (!file_system_t::copy_file(_packaged_plugin_path.c_str(), plugin_path.c_str()))
+		{
+			_cook_failure_reason = "Failed to publish the packaged game plugin.";
+			return false;
+		}
+
+		::chmod(plugin_path.c_str(), 0755);
+
+		if (!icon_source_path.empty())
+		{
+			if (!executable_util_t::set_icon(target_app.c_str(), icon_source_path.c_str(), _cook_failure_reason))
+				return false;
+		}
+
+		string_t bundle_arg = target_app;
+
+		while (bundle_arg.size() > 1 && bundle_arg.back() == '/')
+			bundle_arg.pop_back();
+
+		const string_t				   sign_command = "codesign --force --deep -s - \"" + bundle_arg + "\"";
+		const process_execute_result_t sign_result	= process_t::execute(sign_command.c_str());
+
+		if (!sign_result.started || sign_result.exit_code != 0)
+		{
+			_cook_failure_reason = "Failed to ad-hoc codesign " + bundle_arg + (sign_result.output.empty() ? "" : ("\n" + sign_result.output));
+			BRC_ERR("{0}", _cook_failure_reason);
+			return false;
+		}
+#endif
 
 		return true;
 	}
