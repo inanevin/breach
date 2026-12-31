@@ -234,6 +234,7 @@ namespace brc::ui
 				paint.raster_mode  = pd.text.raster_mode;
 				paint.flip_uv	   = pd.text.flip_uv;
 				paint.tight_bounds = pd.text.tight_bounds;
+				paint.wrap_width   = pd.text.wrap_width * scale;
 
 				pd.text_run = canvas.prepare_text(pd.text_data, pd.text_len, paint);
 				measured	= (pd.text_run.is_null() ? vg_canvas_t::measure_text(pd.text_data, pd.text_len, paint) : canvas.get_text_run_size(pd.text_run)) / scale;
@@ -386,6 +387,7 @@ namespace brc::ui
 					paint.raster_mode	  = pd.text.raster_mode;
 					paint.flip_uv		  = pd.text.flip_uv;
 					paint.tight_bounds	  = pd.text.tight_bounds;
+					paint.wrap_width	  = pd.text.wrap_width * scale;
 
 					if (canvas.is_text_run_valid(pd.text_run))
 						canvas.add_text_run(pd.text_run, {o.pos.x, o.pos.y}, paint.color, pd.render_state, draw_order);

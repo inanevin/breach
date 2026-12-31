@@ -81,7 +81,6 @@ artifacts/
 *.vcxproj.user
 *.vcxproj.filters
 AGENTS.md
-!/assets/packaging/templates/project/AGENTS.md
 .agent/
 .agents/
 # Chutzpah Test files

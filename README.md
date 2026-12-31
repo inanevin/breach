@@ -31,7 +31,7 @@ Any of the simple reasons:
 - In the means of performance, you want to pay only for what you use.
 - You want the benefits of an engine toolset, proper 3D editor and asset support, production ready renderer, engine components, viewport toolset etc. while still having the freedom of customization.
 
-If you use AI in your development, either partially or fully without caring about any of the above points, Breach also provides you with; majorly text based asset formats, clean & modular architecture, [MCP tool for editor](breach_mcp) as well as [well-defined ruleset for agents](assets/packaging/templates/project/AGENTS.md) to work with Breach.
+If you use AI in your development, either partially or fully without caring about any of the above points, Breach also provides mostly text-based asset formats, a clean and modular architecture, and an [MCP tool for the editor](breach_mcp).
 
 ## AI Usage
 

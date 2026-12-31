@@ -206,6 +206,9 @@ namespace brc::ui
 		glyph_raster_mode_e raster_mode	 = glyph_raster_mode_e::lcd;
 		bool				flip_uv		 = false;
 		bool				tight_bounds = false;
+
+		/// <summary>Maximum line width in UI units. Zero disables automatic wrapping.</summary>
+		f32 wrap_width = 0.0f;
 	};
 
 	/// <summary>Resolved font pointer and pixel sizing parameters passed directly to <see cref="vg_canvas_t"/> text measurement and drawing routines.</summary>
@@ -224,6 +227,9 @@ namespace brc::ui
 		glyph_raster_mode_e raster_mode	 = glyph_raster_mode_e::lcd;
 		bool				flip_uv		 = false;
 		bool				tight_bounds = false;
+
+		/// <summary>Maximum line width in canvas pixels. Zero disables automatic wrapping.</summary>
+		f32 wrap_width = 0.0f;
 	};
 
 	/// <summary>Generational handle to a cached shaped text geometry run inside <see cref="vg_canvas_t"/>.</summary>

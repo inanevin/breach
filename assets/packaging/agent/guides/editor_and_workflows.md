@@ -99,7 +99,7 @@ Intermediate/
 Library/
 ```
 
-The editor refreshes [the index](../index.md), rules, guides and local SDK paths under `Intermediate/Agents/` when the SDK, documentation or paths change. The project root `AGENTS.md` is created only when absent. You can customize it or supply your own. Keep the following instruction so agents find the generated guidance.
+The editor refreshes [the index](../index.md), rules, guides and local SDK paths under `Intermediate/Agents/` when the SDK, documentation or paths change. To point agents to this guidance, you can create an `AGENTS.md` in the project root and include the following instruction.
 
 ```md
 Before starting work, read Intermediate/Agents/index.md and follow all applicable rules and guides.

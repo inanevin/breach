@@ -1,6 +1,6 @@
 # Breach game project guidelines
 
-Game code builds into a C++ plugin DLL loaded by Breach Editor and the standalone runtime. Keep game code in `Source/` and treat the installed SDK and generated files as read-only. Add game-specific instructions to the project root `AGENTS.md`. The editor refreshes this directory on SDK changes.
+Game code builds into a C++ plugin DLL loaded by Breach Editor and the standalone runtime. Keep game code in `Source/` and treat the installed SDK and generated files as read-only. The editor refreshes this directory on SDK changes. You can create an `AGENTS.md` in the project root to point to `Intermediate/Agents/index.md` and add game-specific instructions.
 
 ## Before editing or reviewing
 

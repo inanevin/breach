@@ -23,6 +23,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 #include "editor/editor_exports.hpp"
 #include "editor/ui/widgets/editor_widget_button.hpp"
+#include "editor/ui/widgets/editor_widgets_scrollbar.hpp"
 
 #include <brc/core/data/string.hpp>
 #include <brc/core/runtime/ui/ui_common.hpp>
@@ -30,6 +31,7 @@ in GAME-LINKING-EXCEPTION.md.
 namespace brc::ui
 {
 	class input_router_t;
+	class layout_tree_t;
 	class ui_context_t;
 	enum class mouse_button_e : u8;
 }
@@ -86,8 +88,8 @@ namespace brc
 		~editor_modal_controller_t()											   = default;
 		editor_modal_controller_t(const editor_modal_controller_t&)				   = delete;
 		editor_modal_controller_t& operator=(const editor_modal_controller_t&)	   = delete;
-		editor_modal_controller_t(editor_modal_controller_t&&) noexcept			   = default;
-		editor_modal_controller_t& operator=(editor_modal_controller_t&&) noexcept = default;
+		editor_modal_controller_t(editor_modal_controller_t&&) noexcept			   = delete;
+		editor_modal_controller_t& operator=(editor_modal_controller_t&&) noexcept = delete;
 
 #pragma region lifetime
 
@@ -116,6 +118,7 @@ namespace brc
 		static constexpr u32 MAX_BUTTONS = 4;
 
 		static void handle_button_click(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data);
+		static void solve_description(ui::layout_tree_t& tree, ui::widget_id_t id, void* user_data);
 		static void on_foreground_tick(ui::ui_context_t& ui, ui::widget_id_t id, f32 dt_seconds, void* user_data);
 		void		on_button_click(ui::widget_id_t id, ui::mouse_button_e btn);
 		void		set_visible(bool visible);
@@ -126,7 +129,8 @@ namespace brc
 	private:
 		editor_modal_button_desc_t	_buttons[MAX_BUTTONS]		 = {};
 		editor_modal_content_desc_t _content					 = {};
-		string_t					_copy_text					 = {};
+		editor_scrollbar_t			_description_scrollbar		 = {};
+		string_t					_body_text					 = {};
 		ui::ui_context_t*			_ui							 = nullptr;
 		editor_widget_button_t*		_copy_button				 = nullptr;
 		editor_widget_button_t*		_button_widgets[MAX_BUTTONS] = {};
@@ -137,6 +141,7 @@ namespace brc
 		ui::widget_id_t				_container					 = NULL_WIDGET;
 		ui::widget_id_t				_button_row					 = NULL_WIDGET;
 		f32							_target_frame_width_px		 = DEFAULT_FRAME_WIDTH_PX;
+		f32							_wrap_width					 = 0.0f;
 		f32							_copy_feedback_timer		 = 0.0f;
 		u16							_button_count				 = 0;
 		bool						_buttons_visible			 = false;

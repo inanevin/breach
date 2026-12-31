@@ -417,15 +417,6 @@ namespace brc
 
 	void editor_project_workspace_sync_t::sync_agent_workspace(const string_t& project_dir, const string_t& intermediate_path, const string_t& assets_path, const string_t& sdk_path, const string_t& cmake_path, const string_t& build_path)
 	{
-		const string_t project_agents_path	= project_dir + "AGENTS.md";
-		const string_t template_agents_path = assets_path + "packaging/templates/project/AGENTS.md";
-
-		if (!file_system_t::exists(project_agents_path.c_str()) && file_system_t::exists(template_agents_path.c_str()))
-		{
-			if (!file_system_t::copy_file(template_agents_path.c_str(), project_agents_path.c_str()))
-				BRC_WARN("could not create starter AGENTS.md at {0}", project_agents_path);
-		}
-
 		const string_t abs_sdk_path			 = file_system_t::get_absolute_path(sdk_path.c_str());
 		const string_t abs_cmake_path		 = file_system_t::get_absolute_path(cmake_path.c_str());
 		const string_t abs_assets_path		 = file_system_t::get_absolute_path(assets_path.c_str());

@@ -104,67 +104,150 @@ namespace brc::ui
 			}
 		}
 
-		text_bounds_t measure_text_bounds(const char* text, size_t len, glyph_atlas_t& atlas, const font_runtime_t* font, const size_metrics_t& metrics, u32 px, glyph_raster_mode_e raster_mode, f32 scale, f32 spacing, bool tight_bounds)
+		struct text_layout_t
 		{
-			text_bounds_t bounds	 = {};
-			vec2f_t		  pen		 = {0.0f, metrics.ascent_px * scale};
-			u32			  prev		 = 0;
-			u32			  line_count = 1;
+			vec2f_t size		= vec2f_t::zero;
+			u32		glyph_count = 0;
+		};
 
-			for (size_t i = 0; i < len; ++i)
+		text_layout_t layout_text(const char* text, size_t len, const vg_text_paint_t& paint, vg_vertex_t* verts = nullptr, vg_index_t* indices = nullptr, u32 base_vertex = 0, const vec2f_t& origin = vec2f_t::zero, const vec4f_t& color = vec4f_t::one)
+		{
+			const u32			 px		 = get_text_paint_raster_px(paint);
+			glyph_atlas_t&		 atlas	 = resource_manager_t::get().get_glyph_atlas();
+			const size_metrics_t metrics = atlas.request_size_metrics(paint.font, px);
+			const f32			 scale	 = get_text_paint_draw_scale(paint, px);
+
+			text_bounds_t bounds	  = {};
+			vec2f_t		  pen		  = {0.0f, metrics.ascent_px * scale};
+			u32			  prev		  = 0;
+			u32			  line_count  = 1;
+			u32			  glyph_count = 0;
+			bool		  has_word	  = false;
+
+			struct word_start_t
+			{
+				text_bounds_t bounds	  = {};
+				size_t		  offset	  = SIZE_MAX;
+				u32			  glyph_count = 0;
+				f32			  advance	  = 0.0f;
+			};
+
+			word_start_t word = {};
+
+			const auto new_line = [&]() {
+				bounds.advance_x = math::max(bounds.advance_x, pen.x - (prev != 0 ? paint.spacing : 0.0f));
+				pen.x			 = 0.0f;
+				pen.y += metrics.line_height_px * scale;
+				prev		= 0;
+				has_word	= false;
+				word.offset = SIZE_MAX;
+				++line_count;
+			};
+
+			for (size_t i = 0; i < len;)
 			{
 				const u32 c = static_cast<u8>(text[i]);
 
-				if (c == '\r' && i + 1 < len && text[i + 1] == '\n')
-					continue;
-
 				if (c == '\n' || c == '\r')
 				{
-					bounds.advance_x = math::max(bounds.advance_x, pen.x - (prev != 0 ? spacing : 0.0f));
-					pen.x			 = 0.0f;
-					pen.y += metrics.line_height_px * scale;
-					prev = 0;
-					++line_count;
+					i += c == '\r' && i + 1 < len && text[i + 1] == '\n' ? 2 : 1;
+					new_line();
 					continue;
 				}
 
-				if (prev != 0)
-					pen.x += atlas.get_kern_advance(font, prev, c, px) * scale;
+				const glyph_entry_t* glyph	 = atlas.request_glyph(paint.font, c, px, paint.raster_mode);
+				const f32			 kern	 = prev != 0 ? atlas.get_kern_advance(paint.font, prev, c, px) * scale : 0.0f;
+				const f32			 x		 = paint.wrap_width > 0.0f ? math::max(pen.x + kern, -glyph->left_bearing * scale) : pen.x + kern;
+				const f32			 advance = x + glyph->advance_x * scale;
+				const f32			 left	 = x + glyph->left_bearing * scale;
+				const f32			 right	 = left + static_cast<f32>(glyph->width) * scale;
 
-				const glyph_entry_t* g = atlas.request_glyph(font, c, px, raster_mode);
-
-				if (g->width > 0 && g->height > 0)
+				if (paint.wrap_width > 0.0f)
 				{
-					const f32 quad_left	  = pen.x + g->left_bearing * scale;
-					const f32 quad_top	  = pen.y + g->top_bearing * scale;
-					const f32 quad_right  = quad_left + static_cast<f32>(g->width) * scale;
-					const f32 quad_bottom = quad_top + static_cast<f32>(g->height) * scale;
+					const bool space = c == ' ' || c == '\t';
 
-					if (!bounds.valid)
+					if (has_word && !space && (prev == ' ' || prev == '\t'))
+						word = {.bounds = bounds, .offset = i, .glyph_count = glyph_count, .advance = pen.x};
+
+					if (prev != 0 && math::max(advance, right) > paint.wrap_width)
 					{
-						bounds.min_x = quad_left;
-						bounds.min_y = quad_top;
-						bounds.max_x = quad_right;
-						bounds.max_y = quad_bottom;
-						bounds.valid = true;
+						if (space)
+						{
+							while (i < len && (text[i] == ' ' || text[i] == '\t'))
+								++i;
+
+							if (i == len || text[i] == '\n' || text[i] == '\r')
+								continue;
+						}
+						else if (word.offset != SIZE_MAX)
+						{
+							// retry the word on its own line, then split oversized words one glyph at a time
+							i			= word.offset;
+							bounds		= word.bounds;
+							glyph_count = word.glyph_count;
+							pen.x		= word.advance;
+						}
+
+						new_line();
+						continue;
 					}
-					else
-					{
-						bounds.min_x = math::min(bounds.min_x, quad_left);
-						bounds.min_y = math::min(bounds.min_y, quad_top);
-						bounds.max_x = math::max(bounds.max_x, quad_right);
-						bounds.max_y = math::max(bounds.max_y, quad_bottom);
-					}
+
+					has_word = has_word || !space;
 				}
 
-				pen.x += g->advance_x * scale + spacing;
-				prev = c;
+				const f32 top	 = pen.y + glyph->top_bearing * scale;
+				const f32 bottom = top + static_cast<f32>(glyph->height) * scale;
+
+				if (glyph->width > 0 && glyph->height > 0)
+				{
+					bounds.min_x = bounds.valid ? math::min(bounds.min_x, left) : left;
+					bounds.min_y = bounds.valid ? math::min(bounds.min_y, top) : top;
+					bounds.max_x = bounds.valid ? math::max(bounds.max_x, right) : right;
+					bounds.max_y = bounds.valid ? math::max(bounds.max_y, bottom) : bottom;
+					bounds.valid = true;
+				}
+
+				if (verts != nullptr)
+				{
+					const f32 u0 = glyph->uv_x;
+					const f32 u1 = glyph->uv_x + glyph->uv_w;
+					const f32 v0 = paint.flip_uv ? glyph->uv_y + glyph->uv_h : glyph->uv_y;
+					const f32 v1 = paint.flip_uv ? glyph->uv_y : glyph->uv_y + glyph->uv_h;
+
+					vg_vertex_t* quad = verts + glyph_count * 4;
+					quad[0]			  = {.pos = {left, top}, .uv = {u0, v0}, .color = color};
+					quad[1]			  = {.pos = {right, top}, .uv = {u1, v0}, .color = color};
+					quad[2]			  = {.pos = {right, bottom}, .uv = {u1, v1}, .color = color};
+					quad[3]			  = {.pos = {left, bottom}, .uv = {u0, v1}, .color = color};
+
+					const u32	base = base_vertex + glyph_count * 4;
+					vg_index_t* idx	 = indices + glyph_count * 6;
+					idx[0]			 = base;
+					idx[1]			 = base + 1;
+					idx[2]			 = base + 3;
+					idx[3]			 = base + 1;
+					idx[4]			 = base + 2;
+					idx[5]			 = base + 3;
+				}
+
+				pen.x = advance + paint.spacing;
+				prev  = c;
+				++glyph_count;
+				++i;
 			}
 
-			bounds.advance_x = math::max(bounds.advance_x, pen.x - (prev != 0 ? spacing : 0.0f));
-			apply_vertical_text_bounds(bounds, metrics, scale, line_count, tight_bounds);
+			bounds.advance_x = math::max(bounds.advance_x, pen.x - (prev != 0 ? paint.spacing : 0.0f));
+			apply_vertical_text_bounds(bounds, metrics, scale, line_count, paint.tight_bounds);
 
-			return bounds;
+			if (verts != nullptr)
+			{
+				const vec2f_t offset = {origin.x - bounds.min_x, origin.y - bounds.min_y};
+
+				for (u32 i = 0; i < glyph_count * 4; ++i)
+					verts[i].pos += offset;
+			}
+
+			return {.size = {bounds.max_x - bounds.min_x, bounds.max_y - bounds.min_y}, .glyph_count = glyph_count};
 		}
 	}
 
@@ -1173,14 +1256,7 @@ namespace brc::ui
 		if (!paint.font || !text || len == 0)
 			return {0.0f, 0.0f};
 
-		const u32			 px		 = get_text_paint_raster_px(paint);
-		glyph_atlas_t&		 atlas	 = resource_manager_t::get().get_glyph_atlas();
-		const size_metrics_t metrics = atlas.request_size_metrics(paint.font, px);
-		const f32			 scale	 = get_text_paint_draw_scale(paint, px);
-		const f32			 spacing = paint.spacing;
-
-		const text_bounds_t bounds = measure_text_bounds(text, len, atlas, paint.font, metrics, px, paint.raster_mode, scale, spacing, paint.tight_bounds);
-		return {bounds.valid ? bounds.max_x - bounds.min_x : math::max(0.0f, bounds.advance_x), bounds.max_y - bounds.min_y};
+		return layout_text(text, len, paint).size;
 	}
 
 	vg_text_run_handle_t vg_canvas_t::prepare_text(const char* text, size_t len, const vg_text_paint_t& paint)
@@ -1188,7 +1264,7 @@ namespace brc::ui
 		if (paint.font == nullptr || text == nullptr || len == 0)
 			return {};
 
-		const u64 cache_hash = hashing_t::hash_u64_combine(hashing_t::hash_u64(text, len), paint.font, paint.size_px, paint.raster_px, paint.spacing, paint.raster_mode, paint.flip_uv, paint.tight_bounds);
+		const u64 cache_hash = hashing_t::hash_u64_combine(hashing_t::hash_u64(text, len), paint.font, paint.size_px, paint.raster_px, paint.spacing, paint.raster_mode, paint.flip_uv, paint.tight_bounds, paint.wrap_width);
 
 		for (u32 i = 0; i < static_cast<u32>(_text_cache.size()); ++i)
 		{
@@ -1196,128 +1272,18 @@ namespace brc::ui
 				return {.index = i, .generation = _text_run_generation};
 		}
 
-		const u32 char_count = static_cast<u32>(len);
-		u32		  vtx_count	 = char_count * 4;
-		u32		  idx_count	 = char_count * 6;
-
-		if (_text_cache_vertex_count + vtx_count > _text_cache_vertex_capacity || _text_cache_index_count + idx_count > _text_cache_index_capacity)
+		if (len > (_text_cache_vertex_capacity - _text_cache_vertex_count) / 4 || len > (_text_cache_index_capacity - _text_cache_index_count) / 6)
 			return {};
 
-		const u32			 px			   = get_text_paint_raster_px(paint);
-		glyph_atlas_t&		 atlas		   = resource_manager_t::get().get_glyph_atlas();
-		const size_metrics_t metrics	   = atlas.request_size_metrics(paint.font, px);
-		const f32			 scale		   = get_text_paint_draw_scale(paint, px);
-		const f32			 spacing	   = paint.spacing;
-		text_bounds_t		 bounds		   = {};
-		vec2f_t				 pen		   = {0.0f, metrics.ascent_px * scale};
-		vg_vertex_t*		 verts		   = &_text_cache_vertex_buffer[_text_cache_vertex_count];
-		vg_index_t*			 indices	   = &_text_cache_index_buffer[_text_cache_index_count];
-		u32					 prev		   = 0;
-		u32					 line_count	   = 1;
-		u32					 emitted_chars = 0;
-
-		for (u32 i = 0; i < char_count; ++i)
-		{
-			const u32 c = static_cast<u8>(text[i]);
-
-			if (c == '\r' && i + 1 < char_count && text[i + 1] == '\n')
-				continue;
-
-			if (c == '\n' || c == '\r')
-			{
-				bounds.advance_x = math::max(bounds.advance_x, pen.x - (prev != 0 ? spacing : 0.0f));
-				pen.x			 = 0.0f;
-				pen.y += metrics.line_height_px * scale;
-				prev = 0;
-				++line_count;
-				continue;
-			}
-
-			if (prev != 0)
-				pen.x += atlas.get_kern_advance(paint.font, prev, c, px) * scale;
-
-			const glyph_entry_t* glyph		 = atlas.request_glyph(paint.font, c, px, paint.raster_mode);
-			const f32			 quad_left	 = pen.x + glyph->left_bearing * scale;
-			const f32			 quad_top	 = pen.y + glyph->top_bearing * scale;
-			const f32			 quad_right	 = quad_left + static_cast<f32>(glyph->width) * scale;
-			const f32			 quad_bottom = quad_top + static_cast<f32>(glyph->height) * scale;
-
-			if (glyph->width > 0 && glyph->height > 0)
-			{
-				if (!bounds.valid)
-				{
-					bounds.min_x = quad_left;
-					bounds.min_y = quad_top;
-					bounds.max_x = quad_right;
-					bounds.max_y = quad_bottom;
-					bounds.valid = true;
-				}
-				else
-				{
-					bounds.min_x = math::min(bounds.min_x, quad_left);
-					bounds.min_y = math::min(bounds.min_y, quad_top);
-					bounds.max_x = math::max(bounds.max_x, quad_right);
-					bounds.max_y = math::max(bounds.max_y, quad_bottom);
-				}
-			}
-
-			const f32 u0 = glyph->uv_x;
-			const f32 u1 = glyph->uv_x + glyph->uv_w;
-			const f32 v0 = paint.flip_uv ? glyph->uv_y + glyph->uv_h : glyph->uv_y;
-			const f32 v1 = paint.flip_uv ? glyph->uv_y : glyph->uv_y + glyph->uv_h;
-
-			vg_vertex_t& v0_out = verts[emitted_chars * 4 + 0];
-			vg_vertex_t& v1_out = verts[emitted_chars * 4 + 1];
-			vg_vertex_t& v2_out = verts[emitted_chars * 4 + 2];
-			vg_vertex_t& v3_out = verts[emitted_chars * 4 + 3];
-
-			v0_out.pos = {quad_left, quad_top};
-			v1_out.pos = {quad_right, quad_top};
-			v2_out.pos = {quad_right, quad_bottom};
-			v3_out.pos = {quad_left, quad_bottom};
-
-			v0_out.parameter_index = 0;
-			v1_out.parameter_index = 0;
-			v2_out.parameter_index = 0;
-			v3_out.parameter_index = 0;
-
-			v0_out.color = vec4f_t::one;
-			v1_out.color = vec4f_t::one;
-			v2_out.color = vec4f_t::one;
-			v3_out.color = vec4f_t::one;
-
-			v0_out.uv = {u0, v0};
-			v1_out.uv = {u1, v0};
-			v2_out.uv = {u1, v1};
-			v3_out.uv = {u0, v1};
-
-			const u32 base				   = emitted_chars * 4;
-			indices[emitted_chars * 6 + 0] = static_cast<vg_index_t>(base + 0);
-			indices[emitted_chars * 6 + 1] = static_cast<vg_index_t>(base + 1);
-			indices[emitted_chars * 6 + 2] = static_cast<vg_index_t>(base + 3);
-			indices[emitted_chars * 6 + 3] = static_cast<vg_index_t>(base + 1);
-			indices[emitted_chars * 6 + 4] = static_cast<vg_index_t>(base + 2);
-			indices[emitted_chars * 6 + 5] = static_cast<vg_index_t>(base + 3);
-
-			pen.x += glyph->advance_x * scale + spacing;
-			prev = c;
-			++emitted_chars;
-		}
-
-		vtx_count		 = emitted_chars * 4;
-		idx_count		 = emitted_chars * 6;
-		bounds.advance_x = math::max(bounds.advance_x, pen.x - (prev != 0 ? spacing : 0.0f));
-		apply_vertical_text_bounds(bounds, metrics, scale, line_count, paint.tight_bounds);
-
-		for (u32 i = 0; i < vtx_count; ++i)
-		{
-			verts[i].pos.x -= bounds.min_x;
-			verts[i].pos.y -= bounds.min_y;
-		}
+		vg_vertex_t*		verts	  = &_text_cache_vertex_buffer[_text_cache_vertex_count];
+		vg_index_t*			indices	  = &_text_cache_index_buffer[_text_cache_index_count];
+		const text_layout_t layout	  = layout_text(text, len, paint, verts, indices);
+		const u32			vtx_count = layout.glyph_count * 4;
+		const u32			idx_count = layout.glyph_count * 6;
 
 		const text_cache_entry_t entry{
 			.hash		   = cache_hash,
-			.size		   = {bounds.valid ? bounds.max_x - bounds.min_x : math::max(0.0f, bounds.advance_x), bounds.max_y - bounds.min_y},
+			.size		   = layout.size,
 			.vtx_start	   = _text_cache_vertex_count,
 			.vtx_count	   = vtx_count,
 			.idx_start	   = _text_cache_index_count,
@@ -1415,17 +1381,10 @@ namespace brc::ui
 
 		db->variant_flags = paint.raster_mode == glyph_raster_mode_e::lcd ? shader_variant_flags_text_lcd : (paint.raster_mode == glyph_raster_mode_e::sdf ? shader_variant_flags_text_sdf : 0u);
 
-		const vec2f_t		 draw_pos = {math::round(pos.x), math::round(pos.y)};
-		const u32			 px		  = get_text_paint_raster_px(paint);
-		glyph_atlas_t&		 atlas	  = resource_manager_t::get().get_glyph_atlas();
-		const size_metrics_t metrics  = atlas.request_size_metrics(paint.font, px);
-		const f32			 scale	  = get_text_paint_draw_scale(paint, px);
-		const f32			 spacing  = paint.spacing;
-		const text_bounds_t	 bounds	  = measure_text_bounds(text, len, atlas, paint.font, metrics, px, paint.raster_mode, scale, spacing, paint.tight_bounds);
-
-		const u32 char_count = static_cast<u32>(len);
-		const u32 vtx_base	 = db->vertex_count;
-		const u32 idx_base	 = db->index_count;
+		const vec2f_t draw_pos	 = {math::round(pos.x), math::round(pos.y)};
+		const u32	  char_count = static_cast<u32>(len);
+		const u32	  vtx_base	 = db->vertex_count;
+		const u32	  idx_base	 = db->index_count;
 
 		vg_vertex_t* verts	 = nullptr;
 		vg_index_t*	 indices = nullptr;
@@ -1433,74 +1392,7 @@ namespace brc::ui
 		if (!take_geometry(db, char_count * 4, char_count * 6, verts, indices))
 			return;
 
-		const vec2f_t pen_origin = draw_pos;
-		vec2f_t		  pen		 = {pen_origin.x - bounds.min_x, pen_origin.y + metrics.ascent_px * scale - bounds.min_y};
-
-		u32 emitted_chars = 0;
-		u32 prev		  = 0;
-
-		for (size_t i = 0; i < len; ++i)
-		{
-			const u32 c = static_cast<u8>(text[i]);
-
-			if (c == '\r' && i + 1 < len && text[i + 1] == '\n')
-				continue;
-
-			if (c == '\n' || c == '\r')
-			{
-				pen.x = pen_origin.x - bounds.min_x;
-				pen.y += metrics.line_height_px * scale;
-				prev = 0;
-				continue;
-			}
-
-			const glyph_entry_t* g = atlas.request_glyph(paint.font, c, px, paint.raster_mode);
-
-			if (prev != 0)
-				pen.x += atlas.get_kern_advance(paint.font, prev, c, px) * scale;
-
-			const f32 quad_left	  = pen.x + g->left_bearing * scale;
-			const f32 quad_top	  = pen.y + g->top_bearing * scale;
-			const f32 quad_right  = quad_left + static_cast<f32>(g->width) * scale;
-			const f32 quad_bottom = quad_top + static_cast<f32>(g->height) * scale;
-
-			const f32 u0	= g->uv_x;
-			const f32 u1	= g->uv_x + g->uv_w;
-			const f32 uv_v0 = paint.flip_uv ? g->uv_y + g->uv_h : g->uv_y;
-			const f32 uv_v1 = paint.flip_uv ? g->uv_y : g->uv_y + g->uv_h;
-
-			vg_vertex_t& v0 = verts[emitted_chars * 4 + 0];
-			vg_vertex_t& v1 = verts[emitted_chars * 4 + 1];
-			vg_vertex_t& v2 = verts[emitted_chars * 4 + 2];
-			vg_vertex_t& v3 = verts[emitted_chars * 4 + 3];
-
-			v0.pos = {quad_left, quad_top};
-			v1.pos = {quad_right, quad_top};
-			v2.pos = {quad_right, quad_bottom};
-			v3.pos = {quad_left, quad_bottom};
-
-			v0.color = paint.color;
-			v1.color = paint.color;
-			v2.color = paint.color;
-			v3.color = paint.color;
-
-			v0.uv = {u0, uv_v0};
-			v1.uv = {u1, uv_v0};
-			v2.uv = {u1, uv_v1};
-			v3.uv = {u0, uv_v1};
-
-			const u32 base				   = vtx_base + emitted_chars * 4;
-			indices[emitted_chars * 6 + 0] = static_cast<vg_index_t>(base + 0);
-			indices[emitted_chars * 6 + 1] = static_cast<vg_index_t>(base + 1);
-			indices[emitted_chars * 6 + 2] = static_cast<vg_index_t>(base + 3);
-			indices[emitted_chars * 6 + 3] = static_cast<vg_index_t>(base + 1);
-			indices[emitted_chars * 6 + 4] = static_cast<vg_index_t>(base + 2);
-			indices[emitted_chars * 6 + 5] = static_cast<vg_index_t>(base + 3);
-
-			pen.x += g->advance_x * scale + spacing;
-			emitted_chars++;
-			prev = c;
-		}
+		const u32 emitted_chars = layout_text(text, len, paint, verts, indices, vtx_base, draw_pos, paint.color).glyph_count;
 
 		if (emitted_chars != char_count)
 		{

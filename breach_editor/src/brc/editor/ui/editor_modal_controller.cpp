@@ -25,15 +25,17 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/ui/widgets/editor_widget_button.hpp"
 #include "editor/ui/widgets/editor_widgets_frames.hpp"
 
+#include <brc/core/data/string_view.hpp>
 #include <brc/core/math/math.hpp>
 #include <brc/core/platform/process.hpp>
 #include <brc/core/runtime/ui/ui_context.hpp>
 
 namespace brc
 {
-#define MODAL_TITLE_TEXT_CAPACITY		256u
-#define MODAL_DESCRIPTION_TEXT_CAPACITY 4096u
-#define MODAL_COPIED_FEEDBACK_SECS		2.0f
+#define MODAL_TITLE_TEXT_CAPACITY	  256u
+#define MODAL_DESCRIPTION_BLOCK_BYTES 4096u
+#define MODAL_MAX_HEIGHT_RATIO		  0.8f
+#define MODAL_COPIED_FEEDBACK_SECS	  2.0f
 
 	namespace
 	{
@@ -146,7 +148,15 @@ namespace brc
 		_description = ui.allocate_widget();
 		ui.set_widget_debug_name(_description, "modal_description");
 		tree.attach(_window, _description);
-		paint.set_text(_description, nullptr, 0, {.font = theme.font_default, .color = theme.color_text0, .point_size = theme.text_default_px_size, .spacing = 0, .raster_mode = editor_text_rasterization_t::get_rasterization_type()});
+
+		ui::layout_in_t& description_in = tree.in(_description);
+		description_in.flags			= ui::wf_visible | ui::wf_input | ui::wf_scroll_y | ui::wf_custom_solve;
+		description_in.size_mode_x		= ui::axis_mode_e::parent_relative;
+		description_in.size_value.x		= 1.0f;
+		description_in.flow				= ui::flow_e::column;
+		description_in.child_clip_mode	= ui::clip_mode_e::scissor_rect;
+		tree.set_custom_solve(_description, solve_description, this);
+		_description_scrollbar.init(ui, {.target = _description, .axes = editor_scrollbar_axis_y});
 
 		_container = ui.allocate_widget();
 		ui.set_widget_debug_name(_container, "modal_container");
@@ -204,6 +214,7 @@ namespace brc
 		else
 			close_content();
 
+		_description_scrollbar.uninit();
 		_copy_button->uninit();
 		delete _copy_button;
 		_copy_button = nullptr;
@@ -229,7 +240,8 @@ namespace brc
 			}
 		}
 
-		_copy_text.resize(0);
+		_body_text.resize(0);
+		_wrap_width			   = 0.0f;
 		_ui					   = nullptr;
 		_foreground			   = NULL_WIDGET;
 		_window				   = NULL_WIDGET;
@@ -350,16 +362,101 @@ namespace brc
 
 	void editor_modal_controller_t::set_body_text(const char* text)
 	{
-		const char*	 description_text		= text != nullptr ? text : "";
-		const size_t description_len		= strlen(description_text);
-		const u32	 stored_description_len = description_len > MODAL_DESCRIPTION_TEXT_CAPACITY ? MODAL_DESCRIPTION_TEXT_CAPACITY : static_cast<u32>(description_len);
+		const char* description = text != nullptr ? text : "";
+		_description_scrollbar.set_scroll_y_immediate(0.0f);
 
-		_ui->set_widget_text(_description, description_text, stored_description_len);
+		if (_body_text == description)
+			return;
 
-		if (_copy_button_visible)
-			_copy_text.assign(description_text, description_len);
-		else
-			_copy_text.resize(0);
+		_body_text = description;
+
+		ui::layout_tree_t&	  tree	= _ui->get_tree();
+		ui::widget_id_t		  block = tree.node(_description).first_child;
+		const editor_theme_t& theme = editor_theme_t::get();
+
+		const ui::vg_text_style_t style{
+			.font		 = theme.font_default,
+			.color		 = theme.color_text0,
+			.point_size	 = theme.text_default_px_size,
+			.raster_mode = editor_text_rasterization_t::get_rasterization_type(),
+			.wrap_width	 = _wrap_width,
+		};
+
+		// keep long build logs in separate blocks so only visible blocks submit geometry
+		string_view_t remaining = _body_text;
+
+		while (!remaining.empty())
+		{
+			size_t length = remaining.size();
+			size_t skip	  = 0;
+
+			if (length > MODAL_DESCRIPTION_BLOCK_BYTES)
+			{
+				const string_view_t chunk = remaining.substr(0, MODAL_DESCRIPTION_BLOCK_BYTES + 1);
+				size_t				end	  = chunk.find_last_of("\r\n");
+				length					  = MODAL_DESCRIPTION_BLOCK_BYTES;
+
+				if (end == string_view_t::npos)
+					end = chunk.find_last_of(" \t");
+
+				if (end != string_view_t::npos && end > 0)
+				{
+					length = end;
+					skip   = 1;
+
+					if (remaining[end] == '\n' && remaining[end - 1] == '\r')
+					{
+						--length;
+						++skip;
+					}
+					else if (remaining[end] == '\r' && end + 1 < remaining.size() && remaining[end + 1] == '\n')
+						++skip;
+				}
+			}
+
+			if (block == NULL_WIDGET)
+			{
+				block = _ui->allocate_widget();
+				_ui->set_widget_debug_name(block, "modal_description_text");
+				tree.attach(_description, block);
+			}
+
+			_ui->get_paint().set_text(block, remaining.data(), static_cast<u32>(length), style);
+			remaining.remove_prefix(length + skip);
+			block = tree.node(block).next_sibling;
+		}
+
+		while (block != NULL_WIDGET)
+		{
+			const ui::widget_id_t next = tree.node(block).next_sibling;
+			_ui->deallocate_widget(block);
+			block = next;
+		}
+	}
+
+	void editor_modal_controller_t::solve_description(ui::layout_tree_t& tree, ui::widget_id_t id, void* user_data)
+	{
+		const editor_modal_controller_t& controller = *static_cast<editor_modal_controller_t*>(user_data);
+		const ui::layout_in_t&			 window		= tree.in_const(controller._window);
+		const f32						 scale		= controller._ui->get_ui_scale();
+		const f32						 max_height = tree.out(tree.get_root()).size.y * MODAL_MAX_HEIGHT_RATIO / scale;
+		f32								 reserved	= window.child_margins.x + window.child_margins.z + tree.in_const(controller._title).size_value.y + window.child_spacing;
+
+		if (controller._buttons_visible || controller._copy_button_visible)
+		{
+			const editor_theme_t& theme = editor_theme_t::get();
+			reserved += theme.action_button_height + theme.outline_thickness * 2.0f + window.child_spacing;
+		}
+
+		if (controller._content_active)
+			reserved += tree.out(controller._container).size.y / scale + window.child_spacing;
+
+		f32 height = 0.0f;
+
+		for (ui::widget_id_t block = tree.node(id).first_child; block != NULL_WIDGET; block = tree.node(block).next_sibling)
+			height += tree.in_const(block).size_value.y;
+
+		tree.out(id).size.y = math::min(height, math::max(0.0f, max_height - reserved)) * scale;
 	}
 
 	void editor_modal_controller_t::close_modal()
@@ -370,7 +467,7 @@ namespace brc
 		close_content();
 		set_visible(false);
 		_ui->get_input().clear_focus_scope();
-		_copy_text.resize(0);
+		set_body_text(nullptr);
 		_copy_feedback_timer = 0.0f;
 		_copy_button->set_text("Copy");
 		_button_count		 = 0;
@@ -405,7 +502,7 @@ namespace brc
 		_visible = visible;
 		tree.set_visible(_foreground, visible, false);
 		tree.set_visible(_title, header_visible, false);
-		tree.set_visible(_description, header_visible, false);
+		tree.set_visible(_description, header_visible);
 		tree.set_visible(_container, visible && _content_active, false);
 		tree.set_visible(_button_row, button_row_visible, false);
 		tree.set_visible(_copy_button->get_root(), visible && _copy_button_visible);
@@ -419,20 +516,29 @@ namespace brc
 
 	void editor_modal_controller_t::update_window_width()
 	{
-		ui::layout_tree_t& tree		  = _ui->get_tree();
-		const f32		   root_width = tree.in_const(_ui->get_root()).size_value.x;
+		ui::layout_tree_t&	   tree			  = _ui->get_tree();
+		const f32			   root_width	  = tree.in_const(_ui->get_root()).size_value.x;
+		const f32			   margin		  = editor_theme_t::get().margin_horizontal;
+		const f32			   viewport_width = root_width / _ui->get_ui_scale();
+		const f32			   max_width	  = root_width > 0.0f ? math::max(1.0f, viewport_width - margin * 4.0f) : _target_frame_width_px;
+		const f32			   clamped_width  = math::min(_target_frame_width_px, max_width);
+		const ui::layout_in_t& window		  = tree.in_const(_window);
 
-		if (root_width <= 0.0f)
+		if (window.size_value.x != clamped_width)
+			tree.in(_window).size_value.x = clamped_width;
+
+		const f32 wrap_width = math::max(1.0f, clamped_width - window.child_margins.w - window.child_margins.y - margin);
+
+		if (_wrap_width == wrap_width)
 			return;
 
-		const f32		 ui_scale		= _ui->get_ui_scale();
-		const f32		 viewport_width = ui_scale > 0.0f ? root_width / ui_scale : root_width;
-		const f32		 max_width		= math::max(1.0f, viewport_width - editor_theme_t::get().margin_horizontal * 4.0f);
-		const f32		 clamped_width	= math::min(_target_frame_width_px, max_width);
-		ui::layout_in_t& win_in			= tree.in(_window);
+		_wrap_width = wrap_width;
 
-		if (win_in.size_value.x != clamped_width)
-			win_in.size_value.x = clamped_width;
+		for (ui::widget_id_t block = tree.node(_description).first_child; block != NULL_WIDGET; block = tree.node(block).next_sibling)
+		{
+			_ui->get_paint().def(block).text.wrap_width = wrap_width;
+			_ui->get_paint().mark_text_layout_dirty(block);
+		}
 	}
 
 	void editor_modal_controller_t::close_content()
@@ -468,7 +574,7 @@ namespace brc
 
 		if (id == _copy_button->get_root())
 		{
-			process_t::push_clipboard(_copy_text.c_str());
+			process_t::push_clipboard(_body_text.c_str());
 			_copy_feedback_timer = MODAL_COPIED_FEEDBACK_SECS;
 			_copy_button->set_text("Copied");
 			return;
