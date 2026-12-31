@@ -33,6 +33,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/runtime/engine/perf_metrics.hpp"
 #include "core/runtime/project/rendering_project_settings.hpp"
 
+#include "sdk/d3dx12.h"
 #include "sdk/D3D12MemAlloc.h"
 #include <FidelityFX/host/ffx_assert.h>
 #include <FidelityFX/host/ffx_brixelizer.h>

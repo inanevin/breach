@@ -19,18 +19,18 @@ holders grant the Breach Game Linking Exception, version 1.0,
 in GAME-LINKING-EXCEPTION.md.
 */
 
-#include "core/gfx/backend/dx12/dx12_backend.hpp"
-#include "core/gfx/backend/dx12/sdk/d3d12.h"
-#include "core/gfx/backend/dx12/dx12_common.hpp"
+#include "dx12_backend.hpp"
+#include "dx12_backend_internal.hpp"
+#include "dx12_common.hpp"
 
 // data
 #include "core/data/inplace_vector.hpp"
 #include "core/data/string_util.hpp"
+#include "core/data/unique.hpp"
 
 // gfx
 #include "core/gfx/common/descriptions.hpp"
 #include "core/gfx/common/texture_buffer.hpp"
-#include "core/gfx/backend/dx12/sdk/D3D12MemAlloc.h"
 #include "core/gfx/common/commands.hpp"
 
 // misc
@@ -45,18 +45,13 @@ in GAME-LINKING-EXCEPTION.md.
 #ifdef BRC_PROFILE
 #define USE_PIX
 #include <WinPixEventRuntime/pix3.h>
-#include <fstream>
 #endif
-
-#include <dxcapi.h>
 
 using Microsoft::WRL::ComPtr;
 
 namespace brc
 {
 #define BRC_COLLECT_GPU_TIMINGS 1
-
-	Microsoft::WRL::ComPtr<IDxcLibrary> dx12_backend_t::s_idxcLib;
 
 #ifdef BRC_PROFILE
 #define NAME_DX12_OBJECT_CSTR(x, NAME)                                                                                                                                                                                                                             \
@@ -598,9 +593,9 @@ namespace brc
 						// actual device yet.
 						if (SUCCEEDED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, _uuidof(ID3D12Device), nullptr)))
 						{
-							const string_t buf = string_util::wchar_to_char(desc.Description);
-							LARGE_INTEGER driver = {};
-							const HRESULT result = adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driver);
+							const string_t buf	  = string_util::wchar_to_char(desc.Description);
+							LARGE_INTEGER  driver = {};
+							const HRESULT  result = adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driver);
 							error_reporting_t::get().set_gpu_info(buf.c_str(), SUCCEEDED(result) ? static_cast<u64>(driver.QuadPart) : 0);
 
 							BRC_INFO("selected hardware adapter {0}, dedicated video memory {1} mb", buf, desc.DedicatedVideoMemory * 0.000001);
@@ -644,19 +639,34 @@ namespace brc
 
 	}
 
-	DWORD msgcallback = 0;
-	bool  dx12_backend_t::init(const dx12_backend_config_t& config)
+	dx12_backend_state_t::~dx12_backend_state_t()
 	{
-		if (_device != nullptr)
+		for (dx12_heap_t* heap : {&heap_dsv, &heap_rtv, &heap_gpu_buffer, &heap_gpu_sampler})
+		{
+			if (heap->get_heap())
+				heap->uninit();
+		}
+
+#ifdef BRC_DEBUG
+		if (info_queue)
+			info_queue->UnregisterMessageCallback(message_callback);
+#endif
+	}
+
+	bool dx12_backend_t::init(const dx12_backend_config_t& config)
+	{
+		if (_state != nullptr)
 			return false;
 
+		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 		BRC_ASSERT(config.queue_initial_capacity >= 3);
 		BRC_ASSERT(config.dsv_descriptor_max_count != 0);
 		BRC_ASSERT(config.rtv_descriptor_max_count != 0);
 		BRC_ASSERT(config.resource_descriptor_max_count != 0);
 		BRC_ASSERT(config.sampler_descriptor_max_count != 0);
 
-		UINT dxgiFactoryFlags = 0;
+		unique_t<dx12_backend_state_t> state			= make_unique<dx12_backend_state_t>();
+		UINT						   dxgiFactoryFlags = 0;
 
 #ifdef BRC_DEBUG
 		ComPtr<ID3D12Debug> debugController = {};
@@ -674,18 +684,18 @@ namespace brc
 		}
 #endif
 
-		throw_if_failed(CreateDXGIFactory2(dxgiFactoryFlags, IID_PPV_ARGS(&_factory)));
+		throw_if_failed(CreateDXGIFactory2(dxgiFactoryFlags, IID_PPV_ARGS(&state->factory)));
 
 		ComPtr<IDXGIFactory5> factory5 = {};
-		HRESULT				  facres   = _factory.As(&factory5);
+		HRESULT				  facres   = state->factory.As(&factory5);
 
 		if (SUCCEEDED(facres))
-			facres = factory5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &_tearing_supported, sizeof(_tearing_supported));
+			facres = factory5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &state->tearing_supported, sizeof(state->tearing_supported));
 
 		// Choose gpu & create device
 		{
-			get_hw_adapter(_factory.Get(), &_adapter, GPU_DEVICE);
-			throw_if_failed(D3D12CreateDevice(_adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&_device)));
+			get_hw_adapter(state->factory.Get(), &state->adapter, GPU_DEVICE);
+			throw_if_failed(D3D12CreateDevice(state->adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&state->device)));
 		}
 
 #ifdef BRC_DEBUG
@@ -693,16 +703,17 @@ namespace brc
 		{
 			ComPtr<ID3D12InfoQueue1> info_queue = {};
 
-			if (SUCCEEDED(_device.As(&info_queue)))
+			if (SUCCEEDED(state->device.As(&info_queue)))
 			{
-				throw_if_failed(info_queue->RegisterMessageCallback(&msg_callback, D3D12_MESSAGE_CALLBACK_IGNORE_FILTERS, nullptr, &msgcallback));
+				throw_if_failed(info_queue->RegisterMessageCallback(&msg_callback, D3D12_MESSAGE_CALLBACK_IGNORE_FILTERS, nullptr, &state->message_callback));
+				state->info_queue = std::move(info_queue);
 			}
 		}
 #endif
 
 		D3D12_FEATURE_DATA_D3D12_OPTIONS opts = {};
 
-		if (!SUCCEEDED(_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &opts, sizeof(opts))))
+		if (!SUCCEEDED(state->device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &opts, sizeof(opts))))
 		{
 			BRC_ERR("failed checking device options!");
 			return false;
@@ -711,7 +722,7 @@ namespace brc
 		D3D12_FEATURE_DATA_SHADER_MODEL shaderModel = {};
 		shaderModel.HighestShaderModel				= D3D_SHADER_MODEL_6_6; // ask for highest you care about
 
-		HRESULT hr = _device->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &shaderModel, sizeof(shaderModel));
+		HRESULT hr = state->device->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &shaderModel, sizeof(shaderModel));
 
 		if (!SUCCEEDED(hr))
 		{
@@ -728,113 +739,101 @@ namespace brc
 		// Allocator
 		{
 			D3D12MA::ALLOCATOR_DESC allocatorDesc = {};
-			allocatorDesc.pDevice				  = _device.Get();
+			allocatorDesc.pDevice				  = state->device.Get();
 			allocatorDesc.PreferredBlockSize	  = 0;
 			allocatorDesc.Flags					  = D3D12MA::ALLOCATOR_FLAG_NONE;
-			allocatorDesc.pAdapter				  = _adapter.Get();
+			allocatorDesc.pAdapter				  = state->adapter.Get();
 			allocatorDesc.pAllocationCallbacks	  = NULL;
-			throw_if_failed(D3D12MA::CreateAllocator(&allocatorDesc, &_allocator));
+			throw_if_failed(D3D12MA::CreateAllocator(&allocatorDesc, state->allocator.GetAddressOf()));
 		}
 
-		if (!ensure_idxc_lib())
-			return false;
+		state->resources.reserve(config.resource_initial_capacity);
+		state->textures.reserve(config.texture_initial_capacity);
+		state->texture_shared_handles.reserve(config.texture_initial_capacity);
+		state->samplers.reserve(config.sampler_initial_capacity);
+		state->swapchains.reserve(config.swapchain_initial_capacity);
+		state->semaphores.reserve(config.semaphore_initial_capacity);
+		state->shaders.reserve(config.shader_initial_capacity);
+		state->command_buffers.reserve(config.command_buffer_initial_capacity);
+		state->command_allocators.reserve(config.command_buffer_initial_capacity);
+		state->queues.reserve(config.queue_initial_capacity);
+		state->indirect_signatures.reserve(config.indirect_signature_initial_capacity);
+		state->descriptors.reserve(config.descriptor_initial_capacity);
+		state->bind_layouts.reserve(config.bind_layout_initial_capacity);
 
-		_resources.reserve(config.resource_initial_capacity);
-		_textures.reserve(config.texture_initial_capacity);
-		_texture_shared_handles.reserve(config.texture_initial_capacity);
-		_samplers.reserve(config.sampler_initial_capacity);
-		_swapchains.reserve(config.swapchain_initial_capacity);
-		_semaphores.reserve(config.semaphore_initial_capacity);
-		_shaders.reserve(config.shader_initial_capacity);
-		_command_buffers.reserve(config.command_buffer_initial_capacity);
-		_command_allocators.reserve(config.command_buffer_initial_capacity);
-		_queues.reserve(config.queue_initial_capacity);
-		_indirect_signatures.reserve(config.indirect_signature_initial_capacity);
-		_descriptors.reserve(config.descriptor_initial_capacity);
-		_bind_layouts.reserve(config.bind_layout_initial_capacity);
-
-		_queue_graphics = create_queue({
+		const gfx_handle_t graphics = state->create_queue({
 			.type		= command_type_e::graphics,
 			.debug_name = {"GfxQueue"},
 		});
-		_queue_transfer = create_queue({
+
+		const gfx_handle_t transfer = state->create_queue({
 			.type		= command_type_e::transfer,
 			.debug_name = {"TransferQueue"},
 		});
-		_queue_compute	= create_queue({
+
+		const gfx_handle_t compute = state->create_queue({
 			.type		= command_type_e::compute,
 			.debug_name = {"CmpQueue"},
 		});
 
-		const u32 size_cbv_srv_uav = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-		const u32 size_dsv		   = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
-		const u32 size_rtv		   = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
-		const u32 size_sampler	   = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER);
+		const u32 size_cbv_srv_uav = state->device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		const u32 size_dsv		   = state->device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+		const u32 size_rtv		   = state->device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+		const u32 size_sampler	   = state->device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER);
 
-		_heap_dsv.init(_device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_DSV, config.dsv_descriptor_max_count, size_dsv, config.descriptor_free_block_initial_capacity, false);
-		_heap_rtv.init(_device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_RTV, config.rtv_descriptor_max_count, size_rtv, config.descriptor_free_block_initial_capacity, false);
-		_heap_gpu_buffer.init(_device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, config.resource_descriptor_max_count, size_cbv_srv_uav, config.descriptor_free_block_initial_capacity, true);
-		_heap_gpu_sampler.init(_device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, config.sampler_descriptor_max_count, size_sampler, config.descriptor_free_block_initial_capacity, true);
+		state->heap_dsv.init(state->device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_DSV, config.dsv_descriptor_max_count, size_dsv, config.descriptor_free_block_initial_capacity, false);
+		state->heap_rtv.init(state->device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_RTV, config.rtv_descriptor_max_count, size_rtv, config.descriptor_free_block_initial_capacity, false);
+		state->heap_gpu_buffer.init(state->device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, config.resource_descriptor_max_count, size_cbv_srv_uav, config.descriptor_free_block_initial_capacity, true);
+		state->heap_gpu_sampler.init(state->device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, config.sampler_descriptor_max_count, size_sampler, config.descriptor_free_block_initial_capacity, true);
 
-		_reuse_root_params.reserve(config.scratch_initial_capacity);
-		_reuse_static_samplers.reserve(config.scratch_initial_capacity);
+		state->reuse_root_params.reserve(config.scratch_initial_capacity);
+		state->reuse_static_samplers.reserve(config.scratch_initial_capacity);
 
+		_queue_graphics = graphics;
+		_queue_transfer = transfer;
+		_queue_compute	= compute;
+		_state			= state.release();
 		return true;
 	}
 
 	void dx12_backend_t::uninit()
 	{
-		if (_device == nullptr)
+		if (_state == nullptr)
 			return;
 
 		destroy_queue(_queue_graphics);
 		destroy_queue(_queue_transfer);
 		destroy_queue(_queue_compute);
 
-		BRC_ASSERT(_resources.empty());
-		BRC_ASSERT(_textures.empty());
-		BRC_ASSERT(_samplers.empty());
-		BRC_ASSERT(_swapchains.empty());
-		BRC_ASSERT(_semaphores.empty());
-		BRC_ASSERT(_shaders.empty());
-		BRC_ASSERT(_command_buffers.empty());
-		BRC_ASSERT(_command_allocators.empty());
-		BRC_ASSERT(_queues.empty());
-		BRC_ASSERT(_indirect_signatures.empty());
-		BRC_ASSERT(_descriptors.empty());
-		BRC_ASSERT(_bind_layouts.empty());
+		BRC_ASSERT(_state->resources.empty());
+		BRC_ASSERT(_state->textures.empty());
+		BRC_ASSERT(_state->texture_shared_handles.empty());
+		BRC_ASSERT(_state->samplers.empty());
+		BRC_ASSERT(_state->swapchains.empty());
+		BRC_ASSERT(_state->semaphores.empty());
+		BRC_ASSERT(_state->shaders.empty());
+		BRC_ASSERT(_state->command_buffers.empty());
+		BRC_ASSERT(_state->command_allocators.empty());
+		BRC_ASSERT(_state->queues.empty());
+		BRC_ASSERT(_state->indirect_signatures.empty());
+		BRC_ASSERT(_state->descriptors.empty());
+		BRC_ASSERT(_state->bind_layouts.empty());
 
-		_heap_dsv.uninit();
-		_heap_rtv.uninit();
-		_heap_gpu_buffer.uninit();
-		_heap_gpu_sampler.uninit();
-
-#ifdef BRC_DEBUG
-		{
-			ComPtr<ID3D12InfoQueue1> info_queue = {};
-
-			if (SUCCEEDED(_device.As(&info_queue)))
-				info_queue->UnregisterMessageCallback(msgcallback);
-		}
-#endif
-
-		_allocator->Release();
-		_allocator = nullptr;
-
-		s_idxcLib.Reset();
-		_device.Reset();
-		_adapter.Reset();
-		_factory.Reset();
+		_queue_graphics = {};
+		_queue_transfer = {};
+		_queue_compute	= {};
+		delete _state;
+		_state = nullptr;
 	}
 
 	void dx12_backend_t::reset_command_buffer(gfx_handle_t cmd_buffer)
 	{
-		command_buffer_t&			cmd_buf	  = _command_buffers.get(cmd_buffer);
+		dx12_command_buffer_t&		cmd_buf	  = _state->command_buffers.get(cmd_buffer);
 		ID3D12GraphicsCommandList4* cmd_list  = cmd_buf.ptr.Get();
-		ID3D12CommandAllocator*		cmd_alloc = _command_allocators.get(cmd_buf.allocator).ptr.Get();
+		ID3D12CommandAllocator*		cmd_alloc = _state->command_allocators.get(cmd_buf.allocator).ptr.Get();
 		throw_if_failed(cmd_alloc->Reset());
 		throw_if_failed(cmd_list->Reset(cmd_alloc, nullptr));
-		ID3D12DescriptorHeap* heaps[] = {_heap_gpu_buffer.get_heap(), _heap_gpu_sampler.get_heap()};
+		ID3D12DescriptorHeap* heaps[] = {_state->heap_gpu_buffer.get_heap(), _state->heap_gpu_sampler.get_heap()};
 		cmd_list->SetDescriptorHeaps(_countof(heaps), heaps);
 
 #if BRC_COLLECT_GPU_TIMINGS
@@ -845,9 +844,9 @@ namespace brc
 
 	void dx12_backend_t::reset_command_buffer_transfer(gfx_handle_t cmd_buffer)
 	{
-		command_buffer_t&			cmd_buf	  = _command_buffers.get(cmd_buffer);
+		dx12_command_buffer_t&		cmd_buf	  = _state->command_buffers.get(cmd_buffer);
 		ID3D12GraphicsCommandList4* cmd_list  = cmd_buf.ptr.Get();
-		ID3D12CommandAllocator*		cmd_alloc = _command_allocators.get(cmd_buf.allocator).ptr.Get();
+		ID3D12CommandAllocator*		cmd_alloc = _state->command_allocators.get(cmd_buf.allocator).ptr.Get();
 		throw_if_failed(cmd_alloc->Reset());
 		throw_if_failed(cmd_list->Reset(cmd_alloc, nullptr));
 
@@ -859,14 +858,14 @@ namespace brc
 
 	void dx12_backend_t::close_command_buffer(gfx_handle_t cmd_buffer)
 	{
-		command_buffer_t&			cmd_buf	 = _command_buffers.get(cmd_buffer);
+		dx12_command_buffer_t&		cmd_buf	 = _state->command_buffers.get(cmd_buffer);
 		ID3D12GraphicsCommandList4* cmd_list = cmd_buf.ptr.Get();
 
 #if BRC_COLLECT_GPU_TIMINGS
 		if (cmd_buf.gpu_timing_heap != nullptr)
 		{
 			cmd_list->EndQuery(cmd_buf.gpu_timing_heap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 1);
-			ID3D12Resource* readback = _resources.get(cmd_buf.gpu_timing_readback).ptr->GetResource();
+			ID3D12Resource* readback = _state->resources.get(cmd_buf.gpu_timing_readback).ptr->GetResource();
 			cmd_list->ResolveQueryData(cmd_buf.gpu_timing_heap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0, 2, readback, 0);
 		}
 
@@ -876,13 +875,13 @@ namespace brc
 
 	void dx12_backend_t::submit_commands(gfx_handle_t queue_id, const gfx_handle_t* commands, u8 commands_count)
 	{
-		queue_t&								 q	   = _queues.get(queue_id);
+		dx12_queue_t&							 q	   = _state->queues.get(queue_id);
 		inplace_vector_t<ID3D12CommandList*, 32> lists = {};
 		lists.resize(0);
 
 		for (u8 i = 0; i < commands_count; i++)
 		{
-			command_buffer_t& cb = _command_buffers.get(commands[i]);
+			dx12_command_buffer_t& cb = _state->command_buffers.get(commands[i]);
 			lists.push_back(cb.ptr.Get());
 
 #if BRC_COLLECT_GPU_TIMINGS
@@ -899,19 +898,19 @@ namespace brc
 
 	void dx12_backend_t::queue_wait(gfx_handle_t queue_id, const gfx_handle_t* semaphores, const u64* semaphore_values, u8 semaphore_count)
 	{
-		queue_t& q = _queues.get(queue_id);
+		dx12_queue_t& q = _state->queues.get(queue_id);
 
 		for (u8 i = 0; i < semaphore_count; i++)
-			q.ptr->Wait(_semaphores.get(semaphores[i]).ptr.Get(), semaphore_values[i]);
+			q.ptr->Wait(_state->semaphores.get(semaphores[i]).ptr.Get(), semaphore_values[i]);
 	}
 
 	void dx12_backend_t::queue_signal(gfx_handle_t queue_id, const gfx_handle_t* semaphores, const u64* semaphore_values, u8 semaphore_count)
 	{
-		queue_t& q = _queues.get(queue_id);
+		dx12_queue_t& q = _state->queues.get(queue_id);
 
 		for (u8 i = 0; i < semaphore_count; i++)
 		{
-			q.ptr->Signal(_semaphores.get(semaphores[i]).ptr.Get(), semaphore_values[i]);
+			q.ptr->Signal(_state->semaphores.get(semaphores[i]).ptr.Get(), semaphore_values[i]);
 		}
 	}
 
@@ -919,7 +918,7 @@ namespace brc
 	{
 		for (u8 i = 0; i < swapchain_count; i++)
 		{
-			swapchain_t&			swp	   = _swapchains.get(swapchains[i]);
+			dx12_swapchain_t&		swp	   = _state->swapchains.get(swapchains[i]);
 			DXGI_PRESENT_PARAMETERS params = {};
 
 			throw_if_failed(swp.ptr->Present1(swp.vsync, swp.tearing ? DXGI_PRESENT_ALLOW_TEARING : 0, &params));
@@ -930,18 +929,17 @@ namespace brc
 	void dx12_backend_t::wait_for_swapchain_latency(gfx_handle_t swapchain_id)
 	{
 #ifdef USE_WAITABLE_SWAPCHAIN
-		swapchain_t& swp = _swapchains.get(swapchain_id);
+		dx12_swapchain_t& swp = _state->swapchains.get(swapchain_id);
+
 		if (swp.frame_latency_waitable != NULL)
-		{
 			WaitForSingleObject(swp.frame_latency_waitable, INFINITE);
-		}
 #endif
 	}
 
 	u8 dx12_backend_t::get_back_buffer_index(gfx_handle_t s)
 	{
-		swapchain_t& swp = _swapchains.get(s);
-		swp.image_index	 = swp.ptr->GetCurrentBackBufferIndex();
+		dx12_swapchain_t& swp = _state->swapchains.get(s);
+		swp.image_index		  = swp.ptr->GetCurrentBackBufferIndex();
 		return swp.image_index;
 	}
 
@@ -949,8 +947,8 @@ namespace brc
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		const gfx_handle_t id  = _resources.add();
-		resource_t&		   res = _resources.get(id);
+		const gfx_handle_t id  = _state->resources.add();
+		dx12_resource_t&   res = _state->resources.get(id);
 
 		const u32 aligned_size = ALIGN_SIZE_POW(desc.size, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT);
 		res.size			   = desc.flags.is_set(resource_flags_e::rf_constant_buffer) ? aligned_size : desc.size;
@@ -996,7 +994,7 @@ namespace brc
 			state					 = D3D12_RESOURCE_STATE_COPY_DEST;
 		}
 
-		throw_if_failed(_allocator->CreateResource(&allocation_desc, &resource_desc_t, state, NULL, &res.ptr, IID_NULL, NULL));
+		throw_if_failed(_state->allocator->CreateResource(&allocation_desc, &resource_desc_t, state, NULL, &res.ptr, IID_NULL, NULL));
 
 		res.is_vram = allocation_desc.HeapType == D3D12_HEAP_TYPE_DEFAULT;
 		BRC_MEMTRACE_ALLOC(res.ptr, res.size);
@@ -1011,10 +1009,10 @@ namespace brc
 				.SizeInBytes	= static_cast<UINT>(res.size),
 			};
 
-			res.descriptor_index	= _descriptors.add();
-			descriptor_handle_t& dh = _descriptors.get(res.descriptor_index);
-			dh						= _heap_gpu_buffer.get_heap_handle_block(1);
-			_device->CreateConstantBufferView(&desc, {dh.cpu});
+			res.descriptor_index	= _state->descriptors.add();
+			descriptor_handle_t& dh = _state->descriptors.get(res.descriptor_index);
+			dh						= _state->heap_gpu_buffer.get_heap_handle_block(1);
+			_state->device->CreateConstantBufferView(&desc, {dh.cpu});
 		}
 		else
 		{
@@ -1031,13 +1029,12 @@ namespace brc
 							.StructureByteStride = desc.structure_size,
 							.Flags				 = desc.structure_size == 0 ? D3D12_BUFFER_SRV_FLAG_RAW : D3D12_BUFFER_SRV_FLAG_NONE,
 						},
-
 				};
 
-				res.descriptor_index	= _descriptors.add();
-				descriptor_handle_t& dh = _descriptors.get(res.descriptor_index);
-				dh						= _heap_gpu_buffer.get_heap_handle_block(1);
-				_device->CreateShaderResourceView(res.ptr->GetResource(), &srv, {dh.cpu});
+				res.descriptor_index	= _state->descriptors.add();
+				descriptor_handle_t& dh = _state->descriptors.get(res.descriptor_index);
+				dh						= _state->heap_gpu_buffer.get_heap_handle_block(1);
+				_state->device->CreateShaderResourceView(res.ptr->GetResource(), &srv, {dh.cpu});
 			}
 
 			if (desc.flags.is_set(resource_flags_e::rf_gpu_write))
@@ -1056,17 +1053,17 @@ namespace brc
 
 				if (res.descriptor_index.is_null())
 				{
-					res.descriptor_index	= _descriptors.add();
-					descriptor_handle_t& dh = _descriptors.get(res.descriptor_index);
-					dh						= _heap_gpu_buffer.get_heap_handle_block(1);
-					_device->CreateUnorderedAccessView(res.ptr->GetResource(), NULL, &uav, {dh.cpu});
+					res.descriptor_index	= _state->descriptors.add();
+					descriptor_handle_t& dh = _state->descriptors.get(res.descriptor_index);
+					dh						= _state->heap_gpu_buffer.get_heap_handle_block(1);
+					_state->device->CreateUnorderedAccessView(res.ptr->GetResource(), NULL, &uav, {dh.cpu});
 				}
 				else
 				{
-					res.descriptor_index_secondary = _descriptors.add();
-					descriptor_handle_t& dh		   = _descriptors.get(res.descriptor_index_secondary);
-					dh							   = _heap_gpu_buffer.get_heap_handle_block(1);
-					_device->CreateUnorderedAccessView(res.ptr->GetResource(), NULL, &uav, {dh.cpu});
+					res.descriptor_index_secondary = _state->descriptors.add();
+					descriptor_handle_t& dh		   = _state->descriptors.get(res.descriptor_index_secondary);
+					dh							   = _state->heap_gpu_buffer.get_heap_handle_block(1);
+					_state->device->CreateUnorderedAccessView(res.ptr->GetResource(), NULL, &uav, {dh.cpu});
 				}
 			}
 		}
@@ -1078,15 +1075,15 @@ namespace brc
 
 	void dx12_backend_t::map_resource(gfx_handle_t id, u8*& ptr) const
 	{
-		const resource_t& res = _resources.get(id);
-		CD3DX12_RANGE	  range(0, 0);
+		const dx12_resource_t& res = _state->resources.get(id);
+		CD3DX12_RANGE		   range(0, 0);
 		throw_if_failed(res.ptr->GetResource()->Map(0, &range, reinterpret_cast<void**>(&ptr)));
 	}
 
 	void dx12_backend_t::unmap_resource(gfx_handle_t id) const
 	{
-		const resource_t& res = _resources.get(id);
-		CD3DX12_RANGE	  range(0, 0);
+		const dx12_resource_t& res = _state->resources.get(id);
+		CD3DX12_RANGE		   range(0, 0);
 		res.ptr->GetResource()->Unmap(0, &range);
 	}
 
@@ -1094,7 +1091,7 @@ namespace brc
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		resource_t& res = _resources.get(id);
+		dx12_resource_t& res = _state->resources.get(id);
 
 		BRC_MEMTRACE_DEALLOC(res.ptr);
 
@@ -1103,29 +1100,29 @@ namespace brc
 
 		if (!res.descriptor_index.is_null())
 		{
-			descriptor_handle_t& dh = _descriptors.get(res.descriptor_index);
-			_heap_gpu_buffer.remove_handle(dh);
-			_descriptors.remove(res.descriptor_index);
+			descriptor_handle_t& dh = _state->descriptors.get(res.descriptor_index);
+			_state->heap_gpu_buffer.remove_handle(dh);
+			_state->descriptors.remove(res.descriptor_index);
 		}
 
 		if (!res.descriptor_index_secondary.is_null())
 		{
-			descriptor_handle_t& dh = _descriptors.get(res.descriptor_index_secondary);
-			_heap_gpu_buffer.remove_handle(dh);
-			_descriptors.remove(res.descriptor_index_secondary);
+			descriptor_handle_t& dh = _state->descriptors.get(res.descriptor_index_secondary);
+			_state->heap_gpu_buffer.remove_handle(dh);
+			_state->descriptors.remove(res.descriptor_index_secondary);
 		}
 
 		res.descriptor_index = {};
 		res.ptr->Release();
-		_resources.remove(id);
+		_state->resources.remove(id);
 	}
 
 	gfx_handle_t dx12_backend_t::create_texture(const texture_desc_t& desc)
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		const gfx_handle_t id  = _textures.add();
-		texture_t&		   txt = _textures.get(id);
+		const gfx_handle_t id  = _state->textures.add();
+		dx12_texture_t&	   txt = _state->textures.get(id);
 
 		const DXGI_FORMAT color_format = get_format(desc.texture_format);
 		const DXGI_FORMAT depth_format = get_format(desc.depth_stencil_format);
@@ -1185,9 +1182,9 @@ namespace brc
 
 		const D3D12_RESOURCE_STATES state = get_resource_state(desc.initial_states);
 
-		const D3D12_RESOURCE_ALLOCATION_INFO& allocation_info = _device->GetResourceAllocationInfo(0, 1, &resource_desc_t);
+		const D3D12_RESOURCE_ALLOCATION_INFO& allocation_info = _state->device->GetResourceAllocationInfo(0, 1, &resource_desc_t);
 
-		throw_if_failed(_allocator->CreateResource(&allocation_desc, &resource_desc_t, state, clear_value_ptr, &txt.ptr, IID_NULL, NULL));
+		throw_if_failed(_state->allocator->CreateResource(&allocation_desc, &resource_desc_t, state, clear_value_ptr, &txt.ptr, IID_NULL, NULL));
 		NAME_DX12_OBJECT_CSTR(txt.ptr->GetResource(), desc.debug_name);
 
 		BRC_MEMTRACE_ALLOC(txt.ptr, txt.ptr->GetSize());
@@ -1195,14 +1192,14 @@ namespace brc
 
 		if (desc.flags.is_set(texture_flags_e::tf_shared))
 		{
-			txt.shared_handle				= _texture_shared_handles.add();
-			texture_shared_handle_t& handle = _texture_shared_handles.get(txt.shared_handle);
+			txt.shared_handle					 = _state->texture_shared_handles.add();
+			dx12_texture_shared_handle_t& handle = _state->texture_shared_handles.get(txt.shared_handle);
 
 			HANDLE sharedHandle = nullptr;
 
-			ID3D12Resource* resource_t = txt.ptr->GetResource();
+			ID3D12Resource* resource = txt.ptr->GetResource();
 
-			HRESULT hr = _device->CreateSharedHandle(resource_t, NULL, GENERIC_ALL, NULL, &sharedHandle);
+			HRESULT hr = _state->device->CreateSharedHandle(resource, NULL, GENERIC_ALL, NULL, &sharedHandle);
 
 			if (SUCCEEDED(hr))
 			{
@@ -1262,7 +1259,7 @@ namespace brc
 				srv_desc.Texture3D.MostDetailedMip = baseMipLevel;
 			}
 
-			_device->CreateShaderResourceView(txt.ptr->GetResource(), &srv_desc, {targetDescriptor.cpu});
+			_state->device->CreateShaderResourceView(txt.ptr->GetResource(), &srv_desc, {targetDescriptor.cpu});
 		};
 
 		auto create_rtv = [&](DXGI_FORMAT format, u32 baseArrayLayer, u32 layerCount, u32 baseMipLevel, u32 mipLevels, const descriptor_handle_t& targetDescriptor) {
@@ -1299,7 +1296,7 @@ namespace brc
 				rtv_desc.Texture3D.MipSlice = baseMipLevel;
 			}
 
-			_device->CreateRenderTargetView(txt.ptr->GetResource(), &rtv_desc, {targetDescriptor.cpu});
+			_state->device->CreateRenderTargetView(txt.ptr->GetResource(), &rtv_desc, {targetDescriptor.cpu});
 		};
 
 		auto create_dsv = [&](DXGI_FORMAT format, u32 baseArrayLayer, u32 layerCount, u32 baseMipLevel, u32 mipLevels, const descriptor_handle_t& targetDescriptor, bool read_only) {
@@ -1336,7 +1333,7 @@ namespace brc
 				BRC_ASSERT(false, "Can't create a depth Texture 3D!");
 			}
 
-			_device->CreateDepthStencilView(txt.ptr->GetResource(), &depthStencilDesc, {targetDescriptor.cpu});
+			_state->device->CreateDepthStencilView(txt.ptr->GetResource(), &depthStencilDesc, {targetDescriptor.cpu});
 		};
 
 		auto create_uav = [&](DXGI_FORMAT format, u32 baseArrayLayer, u32 layerCount, u32 baseMipLevel, u32 mipLevels, const descriptor_handle_t& targetDescriptor) {
@@ -1373,43 +1370,43 @@ namespace brc
 				uav_desc.Texture3D.MipSlice = baseMipLevel;
 			}
 
-			_device->CreateUnorderedAccessView(txt.ptr->GetResource(), NULL, &uav_desc, {targetDescriptor.cpu});
+			_state->device->CreateUnorderedAccessView(txt.ptr->GetResource(), NULL, &uav_desc, {targetDescriptor.cpu});
 		};
 
 		txt.view_count = desc.view_count;
 
 		for (u8 i = 0; i < txt.view_count; i++)
 		{
-			const view_desc_t& view = desc.views[i];
-			texture_view_t&	   v	= txt.views[i];
-			v.type					= static_cast<u8>(view.type);
-			v.handle				= _descriptors.add();
+			const view_desc_t&	 view = desc.views[i];
+			dx12_texture_view_t& v	  = txt.views[i];
+			v.type					  = static_cast<u8>(view.type);
+			v.handle				  = _state->descriptors.add();
 
 			const u32 base_level	  = view.base_arr_level;
 			const u32 remaining_level = view.level_count == 0 ? (desc.array_length - base_level) : view.level_count;
 			const u32 base_mip		  = view.base_mip_level;
 			const u32 remaining_mip	  = view.mip_count == 0 ? (desc.mip_levels - base_mip) : view.mip_count;
 
-			descriptor_handle_t& dh = _descriptors.get(v.handle);
+			descriptor_handle_t& dh = _state->descriptors.get(v.handle);
 
 			if (view.type == view_type_e::sampled)
 			{
-				dh = _heap_gpu_buffer.get_heap_handle_block(1);
+				dh = _state->heap_gpu_buffer.get_heap_handle_block(1);
 				create_srv(color_format, view.is_cubemap, base_level, remaining_level, base_mip, remaining_mip, dh);
 			}
 			else if (view.type == view_type_e::depth_stencil)
 			{
-				dh = _heap_dsv.get_heap_handle_block(1);
+				dh = _state->heap_dsv.get_heap_handle_block(1);
 				create_dsv(depth_format, base_level, remaining_level, base_mip, remaining_mip, dh, view.read_only);
 			}
 			else if (view.type == view_type_e::render_target)
 			{
-				dh = _heap_rtv.get_heap_handle_block(1);
+				dh = _state->heap_rtv.get_heap_handle_block(1);
 				create_rtv(color_format, base_level, remaining_level, base_mip, remaining_mip, dh);
 			}
 			else if (view.type == view_type_e::gpu_write)
 			{
-				dh = _heap_gpu_buffer.get_heap_handle_block(1);
+				dh = _state->heap_gpu_buffer.get_heap_handle_block(1);
 				create_uav(color_format, base_level, remaining_level, base_mip, remaining_mip, dh);
 			}
 		}
@@ -1421,46 +1418,46 @@ namespace brc
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		texture_t& txt = _textures.get(id);
+		dx12_texture_t& txt = _state->textures.get(id);
 
 		BRC_MEMTRACE_DEALLOC(txt.ptr);
 		perf_metrics_t::get().subtract_vram_usage_bytes(txt.ptr->GetSize());
 
 		if (!txt.shared_handle.is_null())
 		{
-			texture_shared_handle_t& handle = _texture_shared_handles.get(txt.shared_handle);
+			dx12_texture_shared_handle_t& handle = _state->texture_shared_handles.get(txt.shared_handle);
 
 			if (handle.handle != 0)
 				CloseHandle(handle.handle);
 
 			handle.handle = 0;
-			_texture_shared_handles.remove(txt.shared_handle);
+			_state->texture_shared_handles.remove(txt.shared_handle);
 			txt.shared_handle = {};
 		}
 
 		for (u8 i = 0; i < txt.view_count; i++)
 		{
-			texture_view_t&			   v  = txt.views[i];
-			const descriptor_handle_t& dh = _descriptors.get(v.handle);
+			dx12_texture_view_t&	   v  = txt.views[i];
+			const descriptor_handle_t& dh = _state->descriptors.get(v.handle);
 			const view_type_e		   vt = static_cast<view_type_e>(v.type);
 
 			if (vt == view_type_e::render_target)
-				_heap_rtv.remove_handle(dh);
+				_state->heap_rtv.remove_handle(dh);
 			else if (vt == view_type_e::sampled || vt == view_type_e::gpu_write)
-				_heap_gpu_buffer.remove_handle(dh);
+				_state->heap_gpu_buffer.remove_handle(dh);
 			else if (vt == view_type_e::depth_stencil)
-				_heap_dsv.remove_handle(dh);
+				_state->heap_dsv.remove_handle(dh);
 			else
 			{
 				BRC_ASSERT(false);
 			}
 
-			_descriptors.remove(v.handle);
+			_state->descriptors.remove(v.handle);
 		}
 
 		txt.ptr->Release();
 		txt.ptr = NULL;
-		_textures.remove(id);
+		_state->textures.remove(id);
 	}
 
 	gfx_handle_t dx12_backend_t::create_sampler(const sampler_desc_t& desc)
@@ -1478,16 +1475,17 @@ namespace brc
 			.MinLOD			= desc.min_lod,
 			.MaxLOD			= desc.max_lod,
 		};
+
 		border_color(desc.border, samplerDesc.BorderColor);
 
-		const gfx_handle_t id  = _samplers.add();
-		sampler_t&		   smp = _samplers.get(id);
+		const gfx_handle_t id  = _state->samplers.add();
+		dx12_sampler_t&	   smp = _state->samplers.get(id);
 
-		smp.descriptor_index	= _descriptors.add();
-		descriptor_handle_t& dh = _descriptors.get(smp.descriptor_index);
-		dh						= _heap_gpu_sampler.get_heap_handle_block(1);
+		smp.descriptor_index	= _state->descriptors.add();
+		descriptor_handle_t& dh = _state->descriptors.get(smp.descriptor_index);
+		dh						= _state->heap_gpu_sampler.get_heap_handle_block(1);
 
-		_device->CreateSampler(&samplerDesc, {dh.cpu});
+		_state->device->CreateSampler(&samplerDesc, {dh.cpu});
 		return id;
 	}
 
@@ -1495,19 +1493,19 @@ namespace brc
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		sampler_t&			 smp = _samplers.get(id);
-		descriptor_handle_t& dh	 = _descriptors.get(smp.descriptor_index);
-		_heap_gpu_sampler.remove_handle(dh);
-		_descriptors.remove(smp.descriptor_index);
-		_samplers.remove(id);
+		dx12_sampler_t&		 smp = _state->samplers.get(id);
+		descriptor_handle_t& dh	 = _state->descriptors.get(smp.descriptor_index);
+		_state->heap_gpu_sampler.remove_handle(dh);
+		_state->descriptors.remove(smp.descriptor_index);
+		_state->samplers.remove(id);
 	}
 
 	gfx_handle_t dx12_backend_t::create_swapchain(const swapchain_desc_t& desc)
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		const gfx_handle_t id  = _swapchains.add();
-		swapchain_t&	   swp = _swapchains.get(id);
+		const gfx_handle_t id  = _state->swapchains.add();
+		dx12_swapchain_t&  swp = _state->swapchains.get(id);
 
 		if (desc.flags.is_set(swapchain_flags_e::sf_vsync_every_v_blank))
 			swp.vsync = 1;
@@ -1535,7 +1533,7 @@ namespace brc
 		swp.format = static_cast<u8>(get_format(desc.format));
 
 		const bool vsync_on = desc.flags.is_set(swapchain_flags_e::sf_vsync_every_v_blank) || desc.flags.is_set(swapchain_flags_e::sf_vsync_every_2v_blank);
-		const bool tearing	= _tearing_supported && !vsync_on && desc.flags.is_set(swapchain_flags_e::sf_allow_tearing);
+		const bool tearing	= _state->tearing_supported && !vsync_on && desc.flags.is_set(swapchain_flags_e::sf_allow_tearing);
 		swp.tearing			= tearing;
 
 #ifdef USE_WAITABLE_SWAPCHAIN
@@ -1558,10 +1556,10 @@ namespace brc
 			.Flags		 = swapchain_flags_t,
 		};
 
-		ComPtr<IDXGISwapChain1> swapchain_t = {};
-		throw_if_failed(_factory->CreateSwapChainForHwnd(_queues.get(_queue_graphics).ptr.Get(), (HWND)desc.window, &swapchain_desc_t, nullptr, nullptr, &swapchain_t));
-		throw_if_failed(_factory->MakeWindowAssociation((HWND)desc.window, DXGI_MWA_NO_ALT_ENTER));
-		throw_if_failed(swapchain_t.As(&swp.ptr));
+		ComPtr<IDXGISwapChain1> swapchain = {};
+		throw_if_failed(_state->factory->CreateSwapChainForHwnd(_state->queues.get(_queue_graphics).ptr.Get(), (HWND)desc.window, &swapchain_desc_t, nullptr, nullptr, &swapchain));
+		throw_if_failed(_state->factory->MakeWindowAssociation((HWND)desc.window, DXGI_MWA_NO_ALT_ENTER));
+		throw_if_failed(swapchain.As(&swp.ptr));
 
 #ifdef USE_WAITABLE_SWAPCHAIN
 		Microsoft::WRL::ComPtr<IDXGISwapChain2> sc2 = {};
@@ -1577,22 +1575,22 @@ namespace brc
 			for (u32 i = 0; i < BACK_BUFFER_COUNT; i++)
 			{
 				throw_if_failed(swp.ptr->GetBuffer(i, IID_PPV_ARGS(&swp.textures[i])));
-				swp.rtv_indices[i]		= _descriptors.add();
-				descriptor_handle_t& dh = _descriptors.get(swp.rtv_indices[i]);
-				dh						= _heap_rtv.get_heap_handle_block(1);
+				swp.rtv_indices[i]		= _state->descriptors.add();
+				descriptor_handle_t& dh = _state->descriptors.get(swp.rtv_indices[i]);
+				dh						= _state->heap_rtv.get_heap_handle_block(1);
 
 				const D3D12_RENDER_TARGET_VIEW_DESC rtv_desc = {
 					.Format		   = static_cast<DXGI_FORMAT>(swp.format),
 					.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D,
 				};
 
-				_device->CreateRenderTargetView(swp.textures[i].Get(), &rtv_desc, {dh.cpu});
+				_state->device->CreateRenderTargetView(swp.textures[i].Get(), &rtv_desc, {dh.cpu});
 				NAME_DX12_OBJECT_CSTR(swp.textures[i], "Swapchain RTV");
 			}
 		}
 
 		const D3D12_RESOURCE_DESC back_buffer_desc = swp.textures[0]->GetDesc();
-		swp.size								   = _device->GetResourceAllocationInfo(0, 1, &back_buffer_desc).SizeInBytes * BACK_BUFFER_COUNT;
+		swp.size								   = _state->device->GetResourceAllocationInfo(0, 1, &back_buffer_desc).SizeInBytes * BACK_BUFFER_COUNT;
 		BRC_MEMTRACE_ALLOC(swp.ptr.Get(), swp.size);
 		perf_metrics_t::get().add_vram_usage_bytes(swp.size);
 
@@ -1604,7 +1602,7 @@ namespace brc
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		swapchain_t& swp = _swapchains.get(desc.swapchain);
+		dx12_swapchain_t& swp = _state->swapchains.get(desc.swapchain);
 
 		DXGI_SWAP_CHAIN_DESC swp_desc = {};
 		throw_if_failed(swp.ptr->GetDesc(&swp_desc));
@@ -1618,7 +1616,7 @@ namespace brc
 		}
 
 		const bool vsync_on = desc.flags.is_set(swapchain_flags_e::sf_vsync_every_v_blank) || desc.flags.is_set(swapchain_flags_e::sf_vsync_every_2v_blank);
-		const bool tearing	= _tearing_supported && !vsync_on && desc.flags.is_set(swapchain_flags_e::sf_allow_tearing);
+		const bool tearing	= _state->tearing_supported && !vsync_on && desc.flags.is_set(swapchain_flags_e::sf_allow_tearing);
 		swp.tearing			= tearing;
 
 		if (desc.flags.is_set(swapchain_flags_e::sf_vsync_every_v_blank))
@@ -1652,7 +1650,7 @@ namespace brc
 
 		for (u32 i = 0; i < BACK_BUFFER_COUNT; i++)
 		{
-			descriptor_handle_t& dh = _descriptors.get(swp.rtv_indices[i]);
+			descriptor_handle_t& dh = _state->descriptors.get(swp.rtv_indices[i]);
 
 			throw_if_failed(swp.ptr->GetBuffer(i, IID_PPV_ARGS(&swp.textures[i])));
 
@@ -1661,12 +1659,12 @@ namespace brc
 				.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D,
 			};
 
-			_device->CreateRenderTargetView(swp.textures[i].Get(), &rtv_desc, {dh.cpu});
+			_state->device->CreateRenderTargetView(swp.textures[i].Get(), &rtv_desc, {dh.cpu});
 			NAME_DX12_OBJECT_CSTR(swp.textures[i], "Swapchain RTV");
 		}
 
 		const D3D12_RESOURCE_DESC back_buffer_desc = swp.textures[0]->GetDesc();
-		swp.size								   = _device->GetResourceAllocationInfo(0, 1, &back_buffer_desc).SizeInBytes * BACK_BUFFER_COUNT;
+		swp.size								   = _state->device->GetResourceAllocationInfo(0, 1, &back_buffer_desc).SizeInBytes * BACK_BUFFER_COUNT;
 		BRC_MEMTRACE_ALLOC(swp.ptr.Get(), swp.size);
 		perf_metrics_t::get().add_vram_usage_bytes(swp.size);
 
@@ -1677,42 +1675,42 @@ namespace brc
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		swapchain_t& swp = _swapchains.get(id);
+		dx12_swapchain_t& swp = _state->swapchains.get(id);
 
 		BRC_MEMTRACE_DEALLOC(swp.ptr.Get());
 		perf_metrics_t::get().subtract_vram_usage_bytes(swp.size);
 
 		for (u32 i = 0; i < BACK_BUFFER_COUNT; i++)
 		{
-			descriptor_handle_t& dh = _descriptors.get(swp.rtv_indices[i]);
-			_heap_rtv.remove_handle(dh);
-			_descriptors.remove(swp.rtv_indices[i]);
+			descriptor_handle_t& dh = _state->descriptors.get(swp.rtv_indices[i]);
+			_state->heap_rtv.remove_handle(dh);
+			_state->descriptors.remove(swp.rtv_indices[i]);
 			swp.textures[i].Reset();
 		}
 
 		swp.ptr.Reset();
-		_swapchains.remove(id);
+		_state->swapchains.remove(id);
 	}
 
 	gfx_handle_t dx12_backend_t::create_semaphore()
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		const gfx_handle_t id  = _semaphores.add();
-		semaphore_t&	   sem = _semaphores.get(id);
-		throw_if_failed(_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&sem.ptr)));
+		const gfx_handle_t id  = _state->semaphores.add();
+		dx12_semaphore_t&  sem = _state->semaphores.get(id);
+		throw_if_failed(_state->device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&sem.ptr)));
 		return id;
 	}
 
 	u64 dx12_backend_t::get_completed_semaphore_value(gfx_handle_t id) const
 	{
-		const semaphore_t& sem		 = _semaphores.get(id);
-		const u64		   completed = sem.ptr->GetCompletedValue();
+		const dx12_semaphore_t& sem		  = _state->semaphores.get(id);
+		const u64				completed = sem.ptr->GetCompletedValue();
 
 		if (completed == UINT64_MAX)
 		{
 			BRC_ERR("failed to query GPU completion: device removed");
-			throw_if_failed(_device->GetDeviceRemovedReason());
+			throw_if_failed(_state->device->GetDeviceRemovedReason());
 			throw_if_failed(DXGI_ERROR_DEVICE_REMOVED);
 		}
 
@@ -1721,361 +1719,102 @@ namespace brc
 
 	void dx12_backend_t::wait_semaphore(gfx_handle_t id, u64 value) const
 	{
-		const semaphore_t& sem = _semaphores.get(id);
-		wait_for_fence(sem.ptr.Get(), value);
+		const dx12_semaphore_t& sem		   = _state->semaphores.get(id);
+		ID3D12Fence*			fence	   = sem.ptr.Get();
+		const UINT64			last_fence = fence->GetCompletedValue();
+
+		if (last_fence < value)
+		{
+			try
+			{
+				HANDLE event_handle = CreateEvent(nullptr, FALSE, FALSE, nullptr);
+
+				if (event_handle == nullptr)
+					throw_if_failed(HRESULT_FROM_WIN32(GetLastError()));
+				else
+				{
+					throw_if_failed(fence->SetEventOnCompletion(value, event_handle));
+					WaitForSingleObject(event_handle, INFINITE);
+					CloseHandle(event_handle);
+				}
+			}
+			catch (const hr_exception_t& e)
+			{
+				BRC_ERR("Error while waiting for fence! {0}", e.what());
+			}
+		}
 	}
 
 	void dx12_backend_t::destroy_semaphore(gfx_handle_t id)
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		semaphore_t& sem = _semaphores.get(id);
+		dx12_semaphore_t& sem = _state->semaphores.get(id);
 		sem.ptr.Reset();
-		_semaphores.remove(id);
+		_state->semaphores.remove(id);
 	}
 
-	bool dx12_backend_t::ensure_idxc_lib()
+	ID3D12Device* dx12_backend_t::get_device() const
 	{
-		if (s_idxcLib)
-			return true;
-
-		const HRESULT hr = DxcCreateInstance(CLSID_DxcLibrary, IID_PPV_ARGS(&s_idxcLib));
-		if (FAILED(hr))
-		{
-			BRC_ERR("failed to create DXC library!");
-			return false;
-		}
-		return true;
+		return _state ? _state->device.Get() : nullptr;
 	}
 
-	bool dx12_backend_t::compile_shader_vertex_pixel(u8 stage, const string_t& source, const vector_t<string_t>& defines, const vector_t<string_t>& source_paths, const char* entry_t, span_t<u8>& out, bool compile_root_sig, span_t<u8>& out_signature_data)
+	D3D12MA::Allocator* dx12_backend_t::get_allocator() const
 	{
-		if (!ensure_idxc_lib())
-			return false;
-
-		Microsoft::WRL::ComPtr<IDxcCompiler3> idxc_compiler = {};
-		throw_if_failed(DxcCreateInstance(CLSID_DxcCompiler, IID_PPV_ARGS(&idxc_compiler)));
-
-		ComPtr<IDxcUtils> utils = {};
-		throw_if_failed(DxcCreateInstance(CLSID_DxcUtils, IID_PPV_ARGS(utils.GetAddressOf())));
-
-		UINT32					 code_page	   = CP_UTF8;
-		ComPtr<IDxcBlobEncoding> source_blob   = {};
-		const char*				 shader_source = source.c_str();
-		s_idxcLib->CreateBlobWithEncodingFromPinned((const BYTE*)shader_source, static_cast<UINT>(source.size()), code_page, &source_blob);
-
-		DxcBuffer source_buffer = {};
-		source_buffer.Ptr		= source_blob->GetBufferPointer();
-		source_buffer.Size		= source_blob->GetBufferSize();
-		source_buffer.Encoding	= 0;
-
-		vector_t<wstring_t> include_paths = {};
-		include_paths.reserve(source_paths.size());
-
-		for (const string_t& src_path : source_paths)
-		{
-			include_paths.push_back(string_util::to_wstr(src_path));
-		}
-
-		auto compile = [&](const wchar_t* target_profile, const wchar_t* target_entry, span_t<u8>& out, bool root_sig) -> bool {
-			std::vector<std::wstring> arg_storage = {};
-			std::vector<LPCWSTR>	  arguments	  = {L"-T",
-													 target_profile,
-													 L"-E",
-													 target_entry,
-													 DXC_ARG_WARNINGS_ARE_ERRORS,
-													 L"-HV",
-													 L"2021",
-#ifdef BRC_PROFILE
-											  DXC_ARG_DEBUG,
-#endif
-#ifdef BRC_DEBUG
-											  DXC_ARG_PREFER_FLOW_CONTROL,
-											  DXC_ARG_SKIP_OPTIMIZATIONS
-#else
-											  L"-Qstrip_debug",
-											  L"-Qstrip_reflect",
-											  DXC_ARG_OPTIMIZATION_LEVEL3
-#endif
-			};
-
-			for (const auto& def : defines)
-			{
-				arg_storage.emplace_back(L"-D" + string_util::to_wstr(def));
-				arguments.push_back(arg_storage.back().c_str());
-			}
-
-			for (const wstring_t& include : include_paths)
-			{
-				arguments.push_back(L"-I");
-				arguments.push_back(include.c_str());
-			}
-
-			ComPtr<IDxcIncludeHandler> include_handler = {};
-			throw_if_failed(utils->CreateDefaultIncludeHandler(&include_handler));
-
-			ComPtr<IDxcResult> result = {};
-			throw_if_failed(idxc_compiler->Compile(&source_buffer, arguments.data(), static_cast<u32>(arguments.size()), include_handler.Get(), IID_PPV_ARGS(result.GetAddressOf())));
-
-			ComPtr<IDxcBlobUtf8> errors = {};
-			result->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(errors.GetAddressOf()), nullptr);
-
-			if (errors && errors->GetStringLength() > 0)
-			{
-				BRC_ERR("{0}", (char*)errors->GetStringPointer());
-				return false;
-			}
-
-			HRESULT hr = {};
-			result->GetStatus(&hr);
-
-			if (FAILED(hr))
-			{
-				if (result)
-				{
-					ComPtr<IDxcBlobEncoding> errorsBlob = {};
-					hr									= result->GetErrorBuffer(&errorsBlob);
-
-					if (SUCCEEDED(hr) && errorsBlob)
-					{
-						BRC_THROW("Shader compilation failed:{0}", (const char*)errorsBlob->GetBufferPointer());
-					}
-				}
-			}
-
-#ifdef BRC_PROFILE
-			ComPtr<IDxcBlob>	  debug_data	  = {};
-			ComPtr<IDxcBlobUtf16> debug_data_path = {};
-			result->GetOutput(DXC_OUT_PDB, IID_PPV_ARGS(debug_data.GetAddressOf()), debug_data_path.GetAddressOf());
-
-			if (debug_data != NULL && debug_data_path != NULL)
-			{
-				const wchar_t* path = reinterpret_cast<const wchar_t*>(debug_data_path->GetBufferPointer());
-
-				wstring_t str = L"/_shaders_pdb/";
-				str += path;
-
-				if (debug_data && path)
-				{
-					std::ofstream out_file(path, std::ios::binary);
-					out_file.write(reinterpret_cast<const char*>(debug_data->GetBufferPointer()), debug_data->GetBufferSize());
-					out_file.close();
-				}
-			}
-
-#endif
-
-			if (root_sig)
-			{
-				ComPtr<IDxcBlob> root_sig_blob = {};
-				result->GetOutput(DXC_OUT_ROOT_SIGNATURE, IID_PPV_ARGS(&root_sig_blob), nullptr);
-
-				if (root_sig_blob && root_sig_blob->GetBufferSize() > 0)
-				{
-					out_signature_data.size = root_sig_blob->GetBufferSize();
-					out_signature_data.data = new u8[out_signature_data.size];
-					BRC_MEMCPY(out_signature_data.data, root_sig_blob->GetBufferPointer(), out_signature_data.size);
-				}
-			}
-
-			ComPtr<IDxcBlob> code = {};
-			result->GetResult(&code);
-
-			if (code.Get() != NULL)
-			{
-				const SIZE_T sz = code->GetBufferSize();
-				out.size		= code->GetBufferSize();
-				out.data		= new u8[sz];
-				BRC_MEMCPY(out.data, code->GetBufferPointer(), out.size);
-			}
-			else
-			{
-				BRC_THROW("Failed compiling IDXC blob!");
-			}
-
-			return true;
-		};
-
-		const wstring_t target_entry = string_util::to_wstr(entry_t);
-
-		const wchar_t* t = stage == shader_stage_e::vertex ? L"vs_6_6" : L"ps_6_6";
-
-		if (!compile(t, target_entry.c_str(), out, compile_root_sig))
-		{
-			return false;
-		}
-
-		return true;
+		return _state ? _state->allocator.Get() : nullptr;
 	}
 
-	bool dx12_backend_t::compile_shader_compute(const string_t& source, const vector_t<string_t>& source_paths, const char* entry_t, span_t<u8>& out, bool compile_layout, span_t<u8>& out_layout)
+	D3D12MA::Allocation* dx12_backend_t::get_resource_allocation(gfx_handle_t handle) const
 	{
-		if (!ensure_idxc_lib())
-			return false;
-
-		Microsoft::WRL::ComPtr<IDxcCompiler3> idxc_compiler = {};
-		throw_if_failed(DxcCreateInstance(CLSID_DxcCompiler, IID_PPV_ARGS(&idxc_compiler)));
-
-		ComPtr<IDxcUtils> utils = {};
-		throw_if_failed(DxcCreateInstance(CLSID_DxcUtils, IID_PPV_ARGS(utils.GetAddressOf())));
-
-		UINT32					 code_page	   = CP_UTF8;
-		ComPtr<IDxcBlobEncoding> source_blob   = {};
-		const char*				 shader_source = source.c_str();
-		s_idxcLib->CreateBlobWithEncodingFromPinned((const BYTE*)shader_source, static_cast<UINT>(source.size()), code_page, &source_blob);
-
-		DxcBuffer source_buffer = {};
-		source_buffer.Ptr		= source_blob->GetBufferPointer();
-		source_buffer.Size		= source_blob->GetBufferSize();
-		source_buffer.Encoding	= 0;
-
-		const wstring_t entry_point = string_util::to_wstr(entry_t);
-
-		vector_t<LPCWSTR> arguments = {L"-T", L"cs_6_6", L"-E", entry_point.c_str(), DXC_ARG_WARNINGS_ARE_ERRORS, L"-HV 2021"};
-
-		vector_t<wstring_t> include_paths = {};
-		include_paths.reserve(source_paths.size());
-
-		for (const string_t& src_path : source_paths)
-			include_paths.push_back(string_util::to_wstr(src_path));
-
-		for (const wstring_t& include : include_paths)
-		{
-			arguments.push_back(L"-I");
-			arguments.push_back(include.c_str());
-		}
-
-#ifdef BRC_PROFILE
-		arguments.push_back(DXC_ARG_DEBUG);
-#endif
-#ifdef BRC_DEBUG
-		arguments.push_back(DXC_ARG_PREFER_FLOW_CONTROL);
-		arguments.push_back(DXC_ARG_SKIP_OPTIMIZATIONS);
-#else
-		arguments.push_back(L"-Qstrip_debug");
-		arguments.push_back(L"-Qstrip_reflect");
-		arguments.push_back(DXC_ARG_OPTIMIZATION_LEVEL3);
-#endif
-
-		ComPtr<IDxcIncludeHandler> include_handler = {};
-		throw_if_failed(utils->CreateDefaultIncludeHandler(&include_handler));
-
-		ComPtr<IDxcResult> result = {};
-		throw_if_failed(idxc_compiler->Compile(&source_buffer, arguments.data(), static_cast<u32>(arguments.size()), include_handler.Get(), IID_PPV_ARGS(result.GetAddressOf())));
-
-		ComPtr<IDxcBlobUtf8> errors = {};
-		result->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(errors.GetAddressOf()), nullptr);
-
-		if (errors && errors->GetStringLength() > 0)
-		{
-			BRC_ERR("{0}", (char*)errors->GetStringPointer());
-			return false;
-		}
-
-		HRESULT hr = {};
-		result->GetStatus(&hr);
-
-		if (FAILED(hr))
-		{
-			if (result)
-			{
-				ComPtr<IDxcBlobEncoding> errorsBlob = {};
-				hr									= result->GetErrorBuffer(&errorsBlob);
-
-				if (SUCCEEDED(hr) && errorsBlob)
-				{
-					BRC_THROW("Shader compilation failed:{0}", (const char*)errorsBlob->GetBufferPointer());
-				}
-			}
-		}
-
-#ifdef BRC_PROFILE
-		ComPtr<IDxcBlob>	  debug_data	  = {};
-		ComPtr<IDxcBlobUtf16> debug_data_path = {};
-		result->GetOutput(DXC_OUT_PDB, IID_PPV_ARGS(debug_data.GetAddressOf()), debug_data_path.GetAddressOf());
-
-		if (debug_data != NULL && debug_data_path != NULL)
-		{
-			const wchar_t* path = reinterpret_cast<const wchar_t*>(debug_data_path->GetBufferPointer());
-
-			if (debug_data && path)
-			{
-				std::ofstream out_file(path, std::ios::binary);
-				out_file.write(reinterpret_cast<const char*>(debug_data->GetBufferPointer()), debug_data->GetBufferSize());
-				out_file.close();
-			}
-		}
-
-#endif
-
-		if (compile_layout)
-		{
-			ComPtr<IDxcBlob> root_sig_blob = {};
-			result->GetOutput(DXC_OUT_ROOT_SIGNATURE, IID_PPV_ARGS(&root_sig_blob), nullptr);
-
-			if (root_sig_blob && root_sig_blob->GetBufferSize() > 0)
-			{
-				out_layout.size = root_sig_blob->GetBufferSize();
-				out_layout.data = new u8[out_layout.size];
-				BRC_MEMCPY(out_layout.data, root_sig_blob->GetBufferPointer(), out_layout.size);
-			}
-		}
-
-		ComPtr<IDxcBlob> code = {};
-		result->GetResult(&code);
-
-		if (code.Get() != NULL)
-		{
-			const SIZE_T sz = code->GetBufferSize();
-			out.size		= code->GetBufferSize();
-			out.data		= new u8[sz];
-			BRC_MEMCPY(out.data, code->GetBufferPointer(), out.size);
-		}
-		else
-		{
-			BRC_THROW("Failed compiling IDXC blob!");
-		}
-
-		source_blob.Reset();
-
-		return true;
+		return _state->resources.get(handle).ptr;
 	}
 
-	u32 dx12_backend_t::get_resource_gpu_index(gfx_handle_t id, bool use_secondary)
+	D3D12MA::Allocation* dx12_backend_t::get_texture_allocation(gfx_handle_t handle) const
 	{
-		const resource_t& r = _resources.get(id);
+		return _state->textures.get(handle).ptr;
+	}
+
+	ID3D12GraphicsCommandList4* dx12_backend_t::get_gfx_cmd_list(gfx_handle_t list)
+	{
+		return _state->command_buffers.get(list).ptr.Get();
+	}
+
+	gpu_index_t dx12_backend_t::get_resource_gpu_index(gfx_handle_t id, bool use_secondary)
+	{
+		const dx12_resource_t& r = _state->resources.get(id);
+
 		if (r.descriptor_index.is_null())
 			return UINT32_MAX;
 
 		if (use_secondary)
-			return _descriptors.get(r.descriptor_index_secondary).index;
+			return _state->descriptors.get(r.descriptor_index_secondary).index;
 
-		return _descriptors.get(r.descriptor_index).index;
+		return _state->descriptors.get(r.descriptor_index).index;
 	}
 
-	u32 dx12_backend_t::get_texture_gpu_index(gfx_handle_t id, u8 view_index)
+	gpu_index_t dx12_backend_t::get_texture_gpu_index(gfx_handle_t id, u8 view_index)
 	{
-		const texture_t& t = _textures.get(id);
+		const dx12_texture_t& t = _state->textures.get(id);
 		BRC_ASSERT(t.view_count > view_index);
-		return _descriptors.get(t.views[view_index].handle).index;
+		return _state->descriptors.get(t.views[view_index].handle).index;
 	}
 
 	u32 dx12_backend_t::get_texture_state(gfx_handle_t id) const
 	{
-		const texture_t& t = _textures.get(id);
+		const dx12_texture_t& t = _state->textures.get(id);
 		return t.state;
 	}
 
 	void dx12_backend_t::set_texture_state(gfx_handle_t id, u32 state)
 	{
-		texture_t& t = _textures.get(id);
-		t.state		 = state;
+		dx12_texture_t& t = _state->textures.get(id);
+		t.state			  = state;
 	}
 
-	u32 dx12_backend_t::get_sampler_gpu_index(gfx_handle_t id)
+	gpu_index_t dx12_backend_t::get_sampler_gpu_index(gfx_handle_t id)
 	{
-		const sampler_t& s = _samplers.get(id);
-		return _descriptors.get(s.descriptor_index).index;
+		const dx12_sampler_t& s = _state->samplers.get(id);
+		return _state->descriptors.get(s.descriptor_index).index;
 	}
 
 	gfx_handle_t dx12_backend_t::create_shader(const shader_desc_t& desc, span_t<const shader_blob_t> blobs, gfx_handle_t existing_layout)
@@ -2083,11 +1822,11 @@ namespace brc
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 		BRC_ASSERT(!existing_layout.is_null());
 
-		const gfx_handle_t id = _shaders.add();
-		shader_t&		   sh = _shaders.get(id);
+		const gfx_handle_t id = _state->shaders.add();
+		dx12_shader_t&	   sh = _state->shaders.get(id);
 		sh.topology			  = static_cast<u8>(get_topology(desc.topo));
 
-		sh.root_signature = _bind_layouts.get(existing_layout).root_signature;
+		sh.root_signature = _state->bind_layouts.get(existing_layout).root_signature;
 
 		/* Early out if compute */
 		const shader_blob_t* compute_blob = nullptr;
@@ -2107,7 +1846,7 @@ namespace brc
 			cpsd.pRootSignature					   = sh.root_signature.Get();
 			cpsd.CS								   = {compute_blob->data.data, compute_blob->data.size};
 			cpsd.NodeMask						   = 0;
-			_device->CreateComputePipelineState(&cpsd, IID_PPV_ARGS(&sh.ptr));
+			_state->device->CreateComputePipelineState(&cpsd, IID_PPV_ARGS(&sh.ptr));
 			NAME_DX12_OBJECT_CSTR(sh.ptr, desc.debug_name);
 			return id;
 		}
@@ -2209,7 +1948,7 @@ namespace brc
 			}
 		}
 
-		throw_if_failed(_device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&sh.ptr)));
+		throw_if_failed(_state->device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&sh.ptr)));
 		NAME_DX12_OBJECT_CSTR(sh.ptr, desc.debug_name);
 		return id;
 	}
@@ -2218,23 +1957,24 @@ namespace brc
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		shader_t& sh = _shaders.get(id);
+		dx12_shader_t& sh = _state->shaders.get(id);
 
 		if (sh.owns_root_sig)
 			sh.root_signature.Reset();
+
 		sh.ptr.Reset();
-		_shaders.remove(id);
+		_state->shaders.remove(id);
 	}
 
 	gfx_handle_t dx12_backend_t::create_command_buffer(const command_buffer_desc_t& desc)
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		const gfx_handle_t	 id		  = _command_buffers.add();
-		const gfx_handle_t	 alloc_id = create_command_allocator(static_cast<u8>(desc.type));
-		command_allocator_t& alloc	  = _command_allocators.get(alloc_id);
-		command_buffer_t&	 cmd	  = _command_buffers.get(id);
-		throw_if_failed(_device->CreateCommandList(0, get_command_type(desc.type), alloc.ptr.Get(), nullptr, IID_PPV_ARGS(cmd.ptr.GetAddressOf())));
+		const gfx_handle_t		  id	   = _state->command_buffers.add();
+		const gfx_handle_t		  alloc_id = create_command_allocator(static_cast<u8>(desc.type));
+		dx12_command_allocator_t& alloc	   = _state->command_allocators.get(alloc_id);
+		dx12_command_buffer_t&	  cmd	   = _state->command_buffers.get(id);
+		throw_if_failed(_state->device->CreateCommandList(0, get_command_type(desc.type), alloc.ptr.Get(), nullptr, IID_PPV_ARGS(cmd.ptr.GetAddressOf())));
 		cmd.allocator = alloc_id;
 		throw_if_failed(cmd.ptr->Close());
 		NAME_DX12_OBJECT_CSTR(cmd.ptr, desc.debug_name);
@@ -2259,7 +1999,7 @@ namespace brc
 		if (desc.type == command_type_e::transfer)
 		{
 			D3D12_FEATURE_DATA_D3D12_OPTIONS3 options = {};
-			const HRESULT					  result  = _device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS3, &options, sizeof(options));
+			const HRESULT					  result  = _state->device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS3, &options, sizeof(options));
 
 			if (FAILED(result))
 			{
@@ -2279,7 +2019,7 @@ namespace brc
 			.Count = 2,
 		};
 
-		const HRESULT result = _device->CreateQueryHeap(&query_desc, IID_PPV_ARGS(cmd.gpu_timing_heap.GetAddressOf()));
+		const HRESULT result = _state->device->CreateQueryHeap(&query_desc, IID_PPV_ARGS(cmd.gpu_timing_heap.GetAddressOf()));
 
 		if (FAILED(result))
 		{
@@ -2302,7 +2042,7 @@ namespace brc
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		command_buffer_t& cmd = _command_buffers.get(id);
+		dx12_command_buffer_t& cmd = _state->command_buffers.get(id);
 		cmd.ptr.Reset();
 
 #if BRC_COLLECT_GPU_TIMINGS
@@ -2311,16 +2051,16 @@ namespace brc
 #endif
 
 		destroy_command_allocator(cmd.allocator);
-		_command_buffers.remove(id);
+		_state->command_buffers.remove(id);
 	}
 
 	gfx_handle_t dx12_backend_t::create_command_allocator(u8 type)
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		const gfx_handle_t	 id	   = _command_allocators.add();
-		command_allocator_t& alloc = _command_allocators.get(id);
-		throw_if_failed(_device->CreateCommandAllocator(get_command_type(static_cast<command_type_e>(type)), IID_PPV_ARGS(alloc.ptr.GetAddressOf())));
+		const gfx_handle_t		  id	= _state->command_allocators.add();
+		dx12_command_allocator_t& alloc = _state->command_allocators.get(id);
+		throw_if_failed(_state->device->CreateCommandAllocator(get_command_type(static_cast<command_type_e>(type)), IID_PPV_ARGS(alloc.ptr.GetAddressOf())));
 		return id;
 	}
 
@@ -2328,24 +2068,22 @@ namespace brc
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		command_allocator_t& alloc = _command_allocators.get(id);
+		dx12_command_allocator_t& alloc = _state->command_allocators.get(id);
 		alloc.ptr.Reset();
-		_command_allocators.remove(id);
+		_state->command_allocators.remove(id);
 	}
 
-	gfx_handle_t dx12_backend_t::create_queue(const queue_desc_t& desc)
+	gfx_handle_t dx12_backend_state_t::create_queue(const queue_desc_t& desc)
 	{
-		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
+		const gfx_handle_t id = queues.add();
+		dx12_queue_t&	   q  = queues.get(id);
 
-		const gfx_handle_t id = _queues.add();
-		queue_t&		   q  = _queues.get(id);
-
-		const D3D12_COMMAND_QUEUE_DESC queue_desc_t = {
+		const D3D12_COMMAND_QUEUE_DESC queue_desc = {
 			.Type  = get_command_type(desc.type),
 			.Flags = D3D12_COMMAND_QUEUE_FLAG_NONE,
 		};
 
-		throw_if_failed(_device->CreateCommandQueue(&queue_desc_t, IID_PPV_ARGS(&q.ptr)));
+		throw_if_failed(device->CreateCommandQueue(&queue_desc, IID_PPV_ARGS(&q.ptr)));
 		NAME_DX12_OBJECT_CSTR(q.ptr, desc.debug_name);
 
 #if BRC_COLLECT_GPU_TIMINGS
@@ -2361,13 +2099,19 @@ namespace brc
 		return id;
 	}
 
+	gfx_handle_t dx12_backend_t::create_queue(const queue_desc_t& desc)
+	{
+		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
+		return _state->create_queue(desc);
+	}
+
 	gfx_handle_t dx12_backend_t::create_empty_bind_layout()
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		const gfx_handle_t id = _bind_layouts.add();
-		_reuse_root_params.resize(0);
-		_reuse_static_samplers.resize(0);
+		const gfx_handle_t id = _state->bind_layouts.add();
+		_state->reuse_root_params.resize(0);
+		_state->reuse_static_samplers.resize(0);
 		return id;
 	}
 
@@ -2377,8 +2121,8 @@ namespace brc
 		BRC_ASSERT(desc.argument_count > 0 && desc.argument_count <= indirect_signature_desc_t::MAX_ARGUMENTS);
 		BRC_ASSERT(desc.byte_stride > 0);
 
-		const gfx_handle_t	  id = _indirect_signatures.add();
-		indirect_signature_t& s	 = _indirect_signatures.get(id);
+		const gfx_handle_t		   id = _state->indirect_signatures.add();
+		dx12_indirect_signature_t& s  = _state->indirect_signatures.get(id);
 
 		D3D12_INDIRECT_ARGUMENT_DESC args[indirect_signature_desc_t::MAX_ARGUMENTS] = {};
 		bool						 needs_root_signature							= false;
@@ -2421,11 +2165,11 @@ namespace brc
 		if (needs_root_signature)
 		{
 			BRC_ASSERT(!desc.bind_layout.is_null());
-			const bind_layout_t& bl = _bind_layouts.get(desc.bind_layout);
-			root					= bl.root_signature.Get();
+			const dx12_bind_layout_t& bl = _state->bind_layouts.get(desc.bind_layout);
+			root						 = bl.root_signature.Get();
 		}
 
-		throw_if_failed(_device->CreateCommandSignature(&command_signature_desc, root, IID_PPV_ARGS(&s.signature)));
+		throw_if_failed(_state->device->CreateCommandSignature(&command_signature_desc, root, IID_PPV_ARGS(&s.signature)));
 		NAME_DX12_OBJECT_CSTR(s.signature.Get(), desc.debug_name);
 
 		return id;
@@ -2435,9 +2179,9 @@ namespace brc
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		indirect_signature_t& s = _indirect_signatures.get(sig);
+		dx12_indirect_signature_t& s = _state->indirect_signatures.get(sig);
 		s.signature.Reset();
-		_indirect_signatures.remove(sig);
+		_state->indirect_signatures.remove(sig);
 	}
 
 	void dx12_backend_t::bind_layout_add_constant(gfx_handle_t layout, u32 count, u32 set, u32 binding, u8 vis)
@@ -2445,8 +2189,8 @@ namespace brc
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
 		const D3D12_SHADER_VISIBILITY visibility = get_visibility(static_cast<shader_stage_e>(vis));
-		_reuse_root_params.push_back({});
-		CD3DX12_ROOT_PARAMETER1& param = _reuse_root_params.back();
+		_state->reuse_root_params.push_back({});
+		CD3DX12_ROOT_PARAMETER1& param = _state->reuse_root_params.back();
 		param.InitAsConstants(count, binding, set, visibility);
 	}
 
@@ -2456,7 +2200,7 @@ namespace brc
 
 		const D3D12_SHADER_VISIBILITY visibility = get_visibility(static_cast<shader_stage_e>(vis));
 
-		_reuse_static_samplers.push_back({
+		_state->reuse_static_samplers.push_back({
 			.Filter			  = get_filter(desc),
 			.AddressU		  = get_address_mode(desc.address_u),
 			.AddressV		  = get_address_mode(desc.address_v),
@@ -2490,8 +2234,8 @@ namespace brc
 			flags |= D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
 		}
 
-		bind_layout_t&								layout = _bind_layouts.get(id);
-		const CD3DX12_VERSIONED_ROOT_SIGNATURE_DESC rootSig(static_cast<u32>(_reuse_root_params.size()), _reuse_root_params.data(), static_cast<u32>(_reuse_static_samplers.size()), _reuse_static_samplers.data(), flags);
+		dx12_bind_layout_t&							layout = _state->bind_layouts.get(id);
+		const CD3DX12_VERSIONED_ROOT_SIGNATURE_DESC rootSig(static_cast<u32>(_state->reuse_root_params.size()), _state->reuse_root_params.data(), static_cast<u32>(_state->reuse_static_samplers.size()), _state->reuse_static_samplers.data(), flags);
 		ComPtr<ID3DBlob>							signature = nullptr;
 		ComPtr<ID3DBlob>							error	  = nullptr;
 		const HRESULT								res		  = D3D12SerializeVersionedRootSignature(&rootSig, &signature, &error);
@@ -2503,82 +2247,55 @@ namespace brc
 			throw_if_failed(res);
 		}
 
-		throw_if_failed(_device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&layout.root_signature)));
+		throw_if_failed(_state->device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&layout.root_signature)));
 		NAME_DX12_OBJECT_CSTR(layout.root_signature, name);
 		signature.Reset();
 		error.Reset();
-		_reuse_root_params.resize(0);
-		_reuse_static_samplers.resize(0);
+		_state->reuse_root_params.resize(0);
+		_state->reuse_static_samplers.resize(0);
 	}
 
 	void dx12_backend_t::destroy_bind_layout(gfx_handle_t id)
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		bind_layout_t& layout = _bind_layouts.get(id);
+		dx12_bind_layout_t& layout = _state->bind_layouts.get(id);
 		layout.root_signature.Reset();
-		_bind_layouts.remove(id);
+		_state->bind_layouts.remove(id);
 	}
 
 	void dx12_backend_t::destroy_queue(gfx_handle_t id)
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 
-		queue_t& q = _queues.get(id);
+		dx12_queue_t& q = _state->queues.get(id);
 		q.ptr.Reset();
-		_queues.remove(id);
-	}
-
-	void dx12_backend_t::wait_for_fence(ID3D12Fence* fence, u64 value) const
-	{
-		const UINT64 last_fence = fence->GetCompletedValue();
-
-		if (last_fence < value)
-		{
-			try
-			{
-				HANDLE event_handle = CreateEvent(nullptr, FALSE, FALSE, nullptr);
-				if (event_handle == nullptr)
-				{
-					throw_if_failed(HRESULT_FROM_WIN32(GetLastError()));
-				}
-				else
-				{
-					throw_if_failed(fence->SetEventOnCompletion(value, event_handle));
-					WaitForSingleObject(event_handle, INFINITE);
-					CloseHandle(event_handle);
-				}
-			}
-			catch (const hr_exception_t& e)
-			{
-				BRC_ERR("Error while waiting for fence! {0}", e.what());
-			}
-		}
+		_state->queues.remove(id);
 	}
 
 	void dx12_backend_t::cmd_begin_render_pass(gfx_handle_t cmd_id, const command_begin_render_pass_t& cmd)
 	{
-		command_buffer_t&			buffer_t = _command_buffers.get(cmd_id);
+		dx12_command_buffer_t&		buffer_t = _state->command_buffers.get(cmd_id);
 		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
 
-		inplace_vector_t<D3D12_RENDER_PASS_RENDER_TARGET_DESC, 8> color_attachments;
+		inplace_vector_t<D3D12_RENDER_PASS_RENDER_TARGET_DESC, 8> color_attachments = {};
 		color_attachments.resize(cmd.color_attachment_count);
 
 		for (u32 i = 0; i < cmd.color_attachment_count; i++)
 		{
 			const render_pass_color_attachment_t& att = cmd.color_attachments[i];
-			const texture_t&					  txt = _textures.get(att.texture);
+			const dx12_texture_t&				  txt = _state->textures.get(att.texture);
 
-			const texture_view_t& view = txt.views[att.view_index];
+			const dx12_texture_view_t& view = txt.views[att.view_index];
 			BRC_ASSERT(view.type == static_cast<u8>(view_type_e::render_target));
-			const descriptor_handle_t& dh = _descriptors.get(view.handle);
+			const descriptor_handle_t& dh = _state->descriptors.get(view.handle);
 
-			CD3DX12_CLEAR_VALUE cv;
-			cv.Format	= static_cast<DXGI_FORMAT>(txt.format);
-			cv.Color[0] = att.clear_color.x;
-			cv.Color[1] = att.clear_color.y;
-			cv.Color[2] = att.clear_color.z;
-			cv.Color[3] = att.clear_color.w;
+			CD3DX12_CLEAR_VALUE cv = {};
+			cv.Format			   = static_cast<DXGI_FORMAT>(txt.format);
+			cv.Color[0]			   = att.clear_color.x;
+			cv.Color[1]			   = att.clear_color.y;
+			cv.Color[2]			   = att.clear_color.z;
+			cv.Color[3]			   = att.clear_color.w;
 			const D3D12_RENDER_PASS_BEGINNING_ACCESS color_begin{get_load_op(att.load_op), {cv}};
 			const D3D12_RENDER_PASS_ENDING_ACCESS	 color_end{get_store_op(att.store_op), {}};
 
@@ -2590,37 +2307,37 @@ namespace brc
 
 	void dx12_backend_t::cmd_begin_render_pass_depth(gfx_handle_t cmd_id, const command_begin_render_pass_depth_t& cmd)
 	{
-		command_buffer_t&										  buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4*								  cmd_list = buffer_t.ptr.Get();
-		inplace_vector_t<D3D12_RENDER_PASS_RENDER_TARGET_DESC, 8> color_attachments;
+		dx12_command_buffer_t&									  buffer_t			= _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*								  cmd_list			= buffer_t.ptr.Get();
+		inplace_vector_t<D3D12_RENDER_PASS_RENDER_TARGET_DESC, 8> color_attachments = {};
 		color_attachments.resize(cmd.color_attachment_count);
 
 		for (u32 i = 0; i < cmd.color_attachment_count; i++)
 		{
 			const render_pass_color_attachment_t& att = cmd.color_attachments[i];
-			const texture_t&					  txt = _textures.get(att.texture);
+			const dx12_texture_t&				  txt = _state->textures.get(att.texture);
 
-			const texture_view_t& view = txt.views[att.view_index];
+			const dx12_texture_view_t& view = txt.views[att.view_index];
 			BRC_ASSERT(view.type == static_cast<u8>(view_type_e::render_target));
-			const descriptor_handle_t& dh = _descriptors.get(view.handle);
+			const descriptor_handle_t& dh = _state->descriptors.get(view.handle);
 
-			CD3DX12_CLEAR_VALUE cv;
-			cv.Format	= static_cast<DXGI_FORMAT>(txt.format);
-			cv.Color[0] = att.clear_color.x;
-			cv.Color[1] = att.clear_color.y;
-			cv.Color[2] = att.clear_color.z;
-			cv.Color[3] = att.clear_color.w;
+			CD3DX12_CLEAR_VALUE cv = {};
+			cv.Format			   = static_cast<DXGI_FORMAT>(txt.format);
+			cv.Color[0]			   = att.clear_color.x;
+			cv.Color[1]			   = att.clear_color.y;
+			cv.Color[2]			   = att.clear_color.z;
+			cv.Color[3]			   = att.clear_color.w;
 			const D3D12_RENDER_PASS_BEGINNING_ACCESS color_begin{get_load_op(att.load_op), {cv}};
 			const D3D12_RENDER_PASS_ENDING_ACCESS	 color_end{get_store_op(att.store_op), {}};
 
 			color_attachments[i] = {dh.cpu, color_begin, color_end};
 		}
 
-		const texture_t& depth_txt = _textures.get(cmd.depth_stencil_attachment.texture);
+		const dx12_texture_t& depth_txt = _state->textures.get(cmd.depth_stencil_attachment.texture);
 
-		const texture_view_t& depth_view = depth_txt.views[cmd.depth_stencil_attachment.view_index];
+		const dx12_texture_view_t& depth_view = depth_txt.views[cmd.depth_stencil_attachment.view_index];
 		BRC_ASSERT(depth_view.type == static_cast<u8>(view_type_e::depth_stencil));
-		const descriptor_handle_t& depth_dh = _descriptors.get(depth_view.handle);
+		const descriptor_handle_t& depth_dh = _state->descriptors.get(depth_view.handle);
 
 		const CD3DX12_CLEAR_VALUE				   clear_depth_stencil{static_cast<DXGI_FORMAT>(depth_txt.format), cmd.depth_stencil_attachment.clear_depth, cmd.depth_stencil_attachment.clear_stencil};
 		const D3D12_RENDER_PASS_BEGINNING_ACCESS   depth_begin{get_load_op(cmd.depth_stencil_attachment.depth_load_op), {clear_depth_stencil}};
@@ -2633,34 +2350,34 @@ namespace brc
 
 	void dx12_backend_t::cmd_begin_render_pass_depth_read_only(gfx_handle_t cmd_id, const command_begin_render_pass_depth_t& cmd)
 	{
-		command_buffer_t&										  buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4*								  cmd_list = buffer_t.ptr.Get();
-		inplace_vector_t<D3D12_RENDER_PASS_RENDER_TARGET_DESC, 8> color_attachments;
+		dx12_command_buffer_t&									  buffer_t			= _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*								  cmd_list			= buffer_t.ptr.Get();
+		inplace_vector_t<D3D12_RENDER_PASS_RENDER_TARGET_DESC, 8> color_attachments = {};
 		color_attachments.resize(cmd.color_attachment_count);
 
 		for (u32 i = 0; i < cmd.color_attachment_count; i++)
 		{
 			const render_pass_color_attachment_t& att = cmd.color_attachments[i];
-			const texture_t&					  txt = _textures.get(att.texture);
-			const descriptor_handle_t&			  dh  = _descriptors.get(txt.views[att.view_index].handle);
+			const dx12_texture_t&				  txt = _state->textures.get(att.texture);
+			const descriptor_handle_t&			  dh  = _state->descriptors.get(txt.views[att.view_index].handle);
 
-			CD3DX12_CLEAR_VALUE cv;
-			cv.Format	= static_cast<DXGI_FORMAT>(txt.format);
-			cv.Color[0] = att.clear_color.x;
-			cv.Color[1] = att.clear_color.y;
-			cv.Color[2] = att.clear_color.z;
-			cv.Color[3] = att.clear_color.w;
+			CD3DX12_CLEAR_VALUE cv = {};
+			cv.Format			   = static_cast<DXGI_FORMAT>(txt.format);
+			cv.Color[0]			   = att.clear_color.x;
+			cv.Color[1]			   = att.clear_color.y;
+			cv.Color[2]			   = att.clear_color.z;
+			cv.Color[3]			   = att.clear_color.w;
 			const D3D12_RENDER_PASS_BEGINNING_ACCESS color_begin{get_load_op(att.load_op), {cv}};
 			const D3D12_RENDER_PASS_ENDING_ACCESS	 color_end{get_store_op(att.store_op), {}};
 
 			color_attachments[i] = {dh.cpu, color_begin, color_end};
 		}
 
-		D3D12_RENDER_PASS_FLAGS flags	   = D3D12_RENDER_PASS_FLAG_NONE;
-		const texture_t&		depth_txt  = _textures.get(cmd.depth_stencil_attachment.texture);
-		const texture_view_t&	depth_view = depth_txt.views[cmd.depth_stencil_attachment.view_index];
+		D3D12_RENDER_PASS_FLAGS	   flags	  = D3D12_RENDER_PASS_FLAG_NONE;
+		const dx12_texture_t&	   depth_txt  = _state->textures.get(cmd.depth_stencil_attachment.texture);
+		const dx12_texture_view_t& depth_view = depth_txt.views[cmd.depth_stencil_attachment.view_index];
 		BRC_ASSERT(depth_view.type == static_cast<u8>(view_type_e::depth_stencil));
-		const descriptor_handle_t& depth_dh = _descriptors.get(depth_view.handle);
+		const descriptor_handle_t& depth_dh = _state->descriptors.get(depth_view.handle);
 
 		const CD3DX12_CLEAR_VALUE				   clear_depth_stencil{static_cast<DXGI_FORMAT>(depth_txt.format), cmd.depth_stencil_attachment.clear_depth, cmd.depth_stencil_attachment.clear_stencil};
 		const D3D12_RENDER_PASS_BEGINNING_ACCESS   depth_begin{get_load_op(cmd.depth_stencil_attachment.depth_load_op), {clear_depth_stencil}};
@@ -2673,13 +2390,13 @@ namespace brc
 
 	void dx12_backend_t::cmd_begin_render_pass_depth_only(gfx_handle_t cmd_id, const command_begin_render_pass_depth_only_t& cmd)
 	{
-		command_buffer_t&			buffer_t = _command_buffers.get(cmd_id);
+		dx12_command_buffer_t&		buffer_t = _state->command_buffers.get(cmd_id);
 		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
 
-		const texture_t&	  depth_txt	 = _textures.get(cmd.depth_stencil_attachment.texture);
-		const texture_view_t& depth_view = depth_txt.views[cmd.depth_stencil_attachment.view_index];
+		const dx12_texture_t&	   depth_txt  = _state->textures.get(cmd.depth_stencil_attachment.texture);
+		const dx12_texture_view_t& depth_view = depth_txt.views[cmd.depth_stencil_attachment.view_index];
 		BRC_ASSERT(depth_view.type == static_cast<u8>(view_type_e::depth_stencil));
-		const descriptor_handle_t& depth_dh = _descriptors.get(depth_view.handle);
+		const descriptor_handle_t& depth_dh = _state->descriptors.get(depth_view.handle);
 
 		const CD3DX12_CLEAR_VALUE				   clear_depth_stencil{static_cast<DXGI_FORMAT>(depth_txt.format), cmd.depth_stencil_attachment.clear_depth, cmd.depth_stencil_attachment.clear_stencil};
 		const D3D12_RENDER_PASS_BEGINNING_ACCESS   depth_begin{get_load_op(cmd.depth_stencil_attachment.depth_load_op), {clear_depth_stencil}};
@@ -2692,24 +2409,24 @@ namespace brc
 
 	void dx12_backend_t::cmd_begin_render_pass_swapchain(gfx_handle_t cmd_id, const command_begin_render_pass_swapchain_t& cmd)
 	{
-		command_buffer_t&										  buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4*								  cmd_list = buffer_t.ptr.Get();
-		inplace_vector_t<D3D12_RENDER_PASS_RENDER_TARGET_DESC, 8> color_attachments;
+		dx12_command_buffer_t&									  buffer_t			= _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*								  cmd_list			= buffer_t.ptr.Get();
+		inplace_vector_t<D3D12_RENDER_PASS_RENDER_TARGET_DESC, 8> color_attachments = {};
 
 		color_attachments.resize(cmd.color_attachment_count);
 
 		for (u32 i = 0; i < cmd.color_attachment_count; i++)
 		{
 			const render_pass_swapchain_attachment_t& att = cmd.color_attachments[i];
-			const swapchain_t&						  swp = _swapchains.get(att.swapchain);
-			const descriptor_handle_t&				  dh  = _descriptors.get(swp.rtv_indices[swp.image_index]);
+			const dx12_swapchain_t&					  swp = _state->swapchains.get(att.swapchain);
+			const descriptor_handle_t&				  dh  = _state->descriptors.get(swp.rtv_indices[swp.image_index]);
 
-			CD3DX12_CLEAR_VALUE cv;
-			cv.Format	= static_cast<DXGI_FORMAT>(swp.format);
-			cv.Color[0] = att.clear_color.x;
-			cv.Color[1] = att.clear_color.y;
-			cv.Color[2] = att.clear_color.z;
-			cv.Color[3] = att.clear_color.w;
+			CD3DX12_CLEAR_VALUE cv = {};
+			cv.Format			   = static_cast<DXGI_FORMAT>(swp.format);
+			cv.Color[0]			   = att.clear_color.x;
+			cv.Color[1]			   = att.clear_color.y;
+			cv.Color[2]			   = att.clear_color.z;
+			cv.Color[3]			   = att.clear_color.w;
 			const D3D12_RENDER_PASS_BEGINNING_ACCESS color_begin{get_load_op(att.load_op), {cv}};
 			const D3D12_RENDER_PASS_ENDING_ACCESS	 color_end{get_store_op(att.store_op), {}};
 
@@ -2721,34 +2438,34 @@ namespace brc
 
 	void dx12_backend_t::cmd_begin_render_pass_swapchain_depth(gfx_handle_t cmd_id, const command_begin_render_pass_swapchain_depth_t& cmd)
 	{
-		command_buffer_t&										  buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4*								  cmd_list = buffer_t.ptr.Get();
-		inplace_vector_t<D3D12_RENDER_PASS_RENDER_TARGET_DESC, 8> color_attachments;
+		dx12_command_buffer_t&									  buffer_t			= _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*								  cmd_list			= buffer_t.ptr.Get();
+		inplace_vector_t<D3D12_RENDER_PASS_RENDER_TARGET_DESC, 8> color_attachments = {};
 
 		color_attachments.resize(cmd.color_attachment_count);
 
 		for (u32 i = 0; i < cmd.color_attachment_count; i++)
 		{
 			const render_pass_swapchain_attachment_t& att = cmd.color_attachments[i];
-			const swapchain_t&						  swp = _swapchains.get(att.swapchain);
-			const descriptor_handle_t&				  dh  = _descriptors.get(swp.rtv_indices[swp.image_index]);
+			const dx12_swapchain_t&					  swp = _state->swapchains.get(att.swapchain);
+			const descriptor_handle_t&				  dh  = _state->descriptors.get(swp.rtv_indices[swp.image_index]);
 
-			CD3DX12_CLEAR_VALUE cv;
-			cv.Format	= static_cast<DXGI_FORMAT>(swp.format);
-			cv.Color[0] = att.clear_color.x;
-			cv.Color[1] = att.clear_color.y;
-			cv.Color[2] = att.clear_color.z;
-			cv.Color[3] = att.clear_color.w;
+			CD3DX12_CLEAR_VALUE cv = {};
+			cv.Format			   = static_cast<DXGI_FORMAT>(swp.format);
+			cv.Color[0]			   = att.clear_color.x;
+			cv.Color[1]			   = att.clear_color.y;
+			cv.Color[2]			   = att.clear_color.z;
+			cv.Color[3]			   = att.clear_color.w;
 			const D3D12_RENDER_PASS_BEGINNING_ACCESS color_begin{get_load_op(att.load_op), {cv}};
 			const D3D12_RENDER_PASS_ENDING_ACCESS	 color_end{get_store_op(att.store_op), {}};
 
 			color_attachments[i] = {dh.cpu, color_begin, color_end};
 		}
 
-		const texture_t&	  depth_txt	 = _textures.get(cmd.depth_stencil_attachment.texture);
-		const texture_view_t& depth_view = depth_txt.views[cmd.depth_stencil_attachment.view_index];
+		const dx12_texture_t&	   depth_txt  = _state->textures.get(cmd.depth_stencil_attachment.texture);
+		const dx12_texture_view_t& depth_view = depth_txt.views[cmd.depth_stencil_attachment.view_index];
 		BRC_ASSERT(depth_view.type == static_cast<u8>(view_type_e::depth_stencil));
-		const descriptor_handle_t& depth_dh = _descriptors.get(depth_view.handle);
+		const descriptor_handle_t& depth_dh = _state->descriptors.get(depth_view.handle);
 
 		const CD3DX12_CLEAR_VALUE				   clear_depth_stencil{static_cast<DXGI_FORMAT>(depth_txt.format), cmd.depth_stencil_attachment.clear_depth, cmd.depth_stencil_attachment.clear_stencil};
 		const D3D12_RENDER_PASS_BEGINNING_ACCESS   depth_begin{get_load_op(cmd.depth_stencil_attachment.depth_load_op), {clear_depth_stencil}};
@@ -2761,42 +2478,42 @@ namespace brc
 
 	void dx12_backend_t::cmd_end_render_pass(gfx_handle_t cmd_id, const command_end_render_pass_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
 		cmd_list->EndRenderPass();
 	}
 
 	void dx12_backend_t::cmd_set_scissors(gfx_handle_t cmd_id, const command_set_scissors_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
-		D3D12_RECT					sc;
-		sc.left	  = static_cast<LONG>(cmd.x);
-		sc.top	  = static_cast<LONG>(cmd.y);
-		sc.right  = static_cast<LONG>(cmd.x + cmd.width);
-		sc.bottom = static_cast<LONG>(cmd.y + cmd.height);
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
+		D3D12_RECT					 sc		  = {};
+		sc.left								  = static_cast<LONG>(cmd.x);
+		sc.top								  = static_cast<LONG>(cmd.y);
+		sc.right							  = static_cast<LONG>(cmd.x + cmd.width);
+		sc.bottom							  = static_cast<LONG>(cmd.y + cmd.height);
 		cmd_list->RSSetScissorRects(1, &sc);
 	}
 
 	void dx12_backend_t::cmd_set_viewport(gfx_handle_t cmd_id, const command_set_viewport_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
-		D3D12_VIEWPORT				vp;
-		vp.MinDepth = cmd.min_depth;
-		vp.MaxDepth = cmd.max_depth;
-		vp.Height	= static_cast<float>(cmd.height);
-		vp.Width	= static_cast<float>(cmd.width);
-		vp.TopLeftX = cmd.x;
-		vp.TopLeftY = cmd.y;
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
+		D3D12_VIEWPORT				 vp		  = {};
+		vp.MinDepth							  = cmd.min_depth;
+		vp.MaxDepth							  = cmd.max_depth;
+		vp.Height							  = static_cast<float>(cmd.height);
+		vp.Width							  = static_cast<float>(cmd.width);
+		vp.TopLeftX							  = cmd.x;
+		vp.TopLeftY							  = cmd.y;
 		cmd_list->RSSetViewports(1, &vp);
 	}
 
 	void dx12_backend_t::cmd_bind_pipeline(gfx_handle_t cmd_id, const command_bind_pipeline_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
-		const shader_t&				sh		 = _shaders.get(cmd.pipeline);
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
+		const dx12_shader_t&		 sh		  = _state->shaders.get(cmd.pipeline);
 
 		cmd_list->SetPipelineState(sh.ptr.Get());
 		cmd_list->IASetPrimitiveTopology(static_cast<D3D12_PRIMITIVE_TOPOLOGY>(sh.topology));
@@ -2804,23 +2521,23 @@ namespace brc
 
 	void dx12_backend_t::cmd_bind_pipeline_compute(gfx_handle_t cmd_id, const command_bind_pipeline_compute_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
-		const shader_t&				sh		 = _shaders.get(cmd.pipeline);
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
+		const dx12_shader_t&		 sh		  = _state->shaders.get(cmd.pipeline);
 		cmd_list->SetPipelineState(sh.ptr.Get());
 	}
 
 	void dx12_backend_t::cmd_draw_instanced(gfx_handle_t cmd_id, const command_draw_instanced_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
 		cmd_list->DrawInstanced(cmd.vertex_count_per_instance, cmd.instance_count, cmd.start_vertex_location, cmd.start_instance_location);
 	}
 
 	void dx12_backend_t::cmd_draw_indexed_instanced(gfx_handle_t cmd_id, const command_draw_indexed_instanced_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
 		cmd_list->DrawIndexedInstanced(cmd.index_count_per_instance, cmd.instance_count, cmd.start_index_location, cmd.base_vertex_location, cmd.start_instance_location);
 	}
 
@@ -2829,11 +2546,11 @@ namespace brc
 		if (cmd.max_command_count == 0)
 			return;
 
-		const command_buffer_t&		buffer_t   = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list   = buffer_t.ptr.Get();
-		ID3D12CommandSignature*		signature  = _indirect_signatures.get(cmd.indirect_signature).signature.Get();
-		const resource_t&			arg_res	   = _resources.get(cmd.indirect_buffer);
-		ID3D12Resource*				arg_buffer = arg_res.ptr->GetResource();
+		const dx12_command_buffer_t& buffer_t	= _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list	= buffer_t.ptr.Get();
+		ID3D12CommandSignature*		 signature	= _state->indirect_signatures.get(cmd.indirect_signature).signature.Get();
+		const dx12_resource_t&		 arg_res	= _state->resources.get(cmd.indirect_buffer);
+		ID3D12Resource*				 arg_buffer = arg_res.ptr->GetResource();
 
 		BRC_ASSERT(cmd.indirect_buffer_offset <= arg_res.size);
 
@@ -2842,7 +2559,7 @@ namespace brc
 
 		if (!cmd.count_buffer.is_null())
 		{
-			const resource_t& count_res = _resources.get(cmd.count_buffer);
+			const dx12_resource_t& count_res = _state->resources.get(cmd.count_buffer);
 			BRC_ASSERT(cmd.count_buffer_offset + sizeof(u32) <= count_res.size);
 			count_buffer		= count_res.ptr->GetResource();
 			count_buffer_offset = cmd.count_buffer_offset;
@@ -2853,10 +2570,11 @@ namespace brc
 
 	void dx12_backend_t::cmd_bind_vertex_buffers(gfx_handle_t cmd_id, const command_bind_vertex_buffers_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
-		const resource_t&			res		 = _resources.get(cmd.buffer);
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
+		const dx12_resource_t&		 res	  = _state->resources.get(cmd.buffer);
 		BRC_ASSERT(cmd.offset <= res.size);
+
 		const D3D12_VERTEX_BUFFER_VIEW view = {
 			.BufferLocation = res.ptr->GetResource()->GetGPUVirtualAddress() + cmd.offset,
 			.SizeInBytes	= static_cast<u32>(res.size - cmd.offset),
@@ -2868,9 +2586,9 @@ namespace brc
 
 	void dx12_backend_t::cmd_bind_index_buffers(gfx_handle_t cmd_id, const command_bind_index_buffers_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
-		const resource_t&			res		 = _resources.get(cmd.buffer);
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
+		const dx12_resource_t&		 res	  = _state->resources.get(cmd.buffer);
 		BRC_ASSERT(cmd.offset <= res.size);
 
 		const D3D12_INDEX_BUFFER_VIEW view = {
@@ -2884,19 +2602,19 @@ namespace brc
 
 	void dx12_backend_t::cmd_copy_resource(gfx_handle_t cmd_id, const command_copy_resource_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
-		const resource_t&			src_res	 = _resources.get(cmd.source);
-		const resource_t&			dest_res = _resources.get(cmd.destination);
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
+		const dx12_resource_t&		 src_res  = _state->resources.get(cmd.source);
+		const dx12_resource_t&		 dest_res = _state->resources.get(cmd.destination);
 		cmd_list->CopyResource(dest_res.ptr->GetResource(), src_res.ptr->GetResource());
 	}
 
 	void dx12_backend_t::cmd_copy_resource_region(gfx_handle_t cmd_id, const command_copy_resource_region_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
-		const resource_t&			src_res	 = _resources.get(cmd.source);
-		const resource_t&			dest_res = _resources.get(cmd.destination);
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
+		const dx12_resource_t&		 src_res  = _state->resources.get(cmd.source);
+		const dx12_resource_t&		 dest_res = _state->resources.get(cmd.destination);
 		cmd_list->CopyBufferRegion(dest_res.ptr->GetResource(), cmd.dst_offset, src_res.ptr->GetResource(), cmd.src_offset, cmd.size);
 	}
 
@@ -2913,7 +2631,7 @@ namespace brc
 	bool dx12_backend_t::get_timing(gfx_handle_t cmd_buffer, perf_metric_t& metric)
 	{
 #if BRC_COLLECT_GPU_TIMINGS
-		command_buffer_t& cmd = _command_buffers.get(cmd_buffer);
+		dx12_command_buffer_t& cmd = _state->command_buffers.get(cmd_buffer);
 
 		if (cmd.gpu_timing_heap == nullptr || cmd.timings_collected)
 			return false;
@@ -2921,7 +2639,7 @@ namespace brc
 		if (cmd.gpu_timing_frequency == 0)
 			return false;
 
-		ID3D12Resource*	  readback = _resources.get(cmd.gpu_timing_readback).ptr->GetResource();
+		ID3D12Resource*	  readback = _state->resources.get(cmd.gpu_timing_readback).ptr->GetResource();
 		const D3D12_RANGE read_range{.Begin = 0, .End = 2 * sizeof(u64)};
 		void*			  mapped = nullptr;
 		const HRESULT	  result = readback->Map(0, &read_range, &mapped);
@@ -2947,7 +2665,7 @@ namespace brc
 
 	void dx12_backend_t::cmd_begin_event(gfx_handle_t cmd_id, const char* label)
 	{
-		command_buffer_t&			buffer_t = _command_buffers.get(cmd_id);
+		dx12_command_buffer_t&		buffer_t = _state->command_buffers.get(cmd_id);
 		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
 #ifdef BRC_PROFILE
 		PIXBeginEvent(cmd_list, PIX_COLOR(120, 255, 100), "%s", label);
@@ -2956,7 +2674,7 @@ namespace brc
 
 	void dx12_backend_t::cmd_end_event(gfx_handle_t cmd_id)
 	{
-		command_buffer_t&			buffer_t = _command_buffers.get(cmd_id);
+		dx12_command_buffer_t&		buffer_t = _state->command_buffers.get(cmd_id);
 		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
 #ifdef BRC_PROFILE
 		PIXEndEvent(cmd_list);
@@ -2965,10 +2683,10 @@ namespace brc
 
 	void dx12_backend_t::cmd_copy_buffer_to_texture(gfx_handle_t cmd_id, const command_copy_buffer_to_texture_t& cmd)
 	{
-		command_buffer_t&			buffer_t = _command_buffers.get(cmd_id);
+		dx12_command_buffer_t&		buffer_t = _state->command_buffers.get(cmd_id);
 		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
 
-		inplace_vector_t<D3D12_SUBRESOURCE_DATA, 16> subresource_data;
+		inplace_vector_t<D3D12_SUBRESOURCE_DATA, 16> subresource_data = {};
 
 		for (u8 i = 0; i < cmd.mip_levels; i++)
 		{
@@ -2985,17 +2703,17 @@ namespace brc
 			subresource_data.push_back(texture_data);
 		}
 
-		resource_t& res = _resources.get(cmd.intermediate_buffer);
-		texture_t&	txt = _textures.get(cmd.destination_texture);
+		dx12_resource_t& res = _state->resources.get(cmd.intermediate_buffer);
+		dx12_texture_t&	 txt = _state->textures.get(cmd.destination_texture);
 		UpdateSubresources(cmd_list, txt.ptr->GetResource(), res.ptr->GetResource(), 0, cmd.mip_levels * cmd.destination_slice, cmd.mip_levels, subresource_data.data());
 	}
 
 	void dx12_backend_t::cmd_copy_buffer_region_to_texture(gfx_handle_t cmd_id, const command_copy_buffer_region_to_texture_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
-		const resource_t&			res		 = _resources.get(cmd.src_buffer);
-		const texture_t&			txt		 = _textures.get(cmd.dst_texture);
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
+		const dx12_resource_t&		 res	  = _state->resources.get(cmd.src_buffer);
+		const dx12_texture_t&		 txt	  = _state->textures.get(cmd.dst_texture);
 
 		const D3D12_TEXTURE_COPY_LOCATION src_location = {
 			.pResource = res.ptr->GetResource(),
@@ -3025,11 +2743,11 @@ namespace brc
 
 	void dx12_backend_t::cmd_copy_texture_to_buffer(gfx_handle_t cmd_id, const command_copy_texture_to_buffer_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t  = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list  = buffer_t.ptr.Get();
-		const texture_t&			txt		  = _textures.get(cmd.src_texture);
-		const resource_t&			res		  = _resources.get(cmd.dest_buffer);
-		const u32					row_pitch = static_cast<UINT>((cmd.size.x * cmd.bpp + (D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1)) & ~(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1));
+		const dx12_command_buffer_t& buffer_t  = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list  = buffer_t.ptr.Get();
+		const dx12_texture_t&		 txt	   = _state->textures.get(cmd.src_texture);
+		const dx12_resource_t&		 res	   = _state->resources.get(cmd.dest_buffer);
+		const u32					 row_pitch = static_cast<UINT>((cmd.size.x * cmd.bpp + (D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1)) & ~(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1));
 
 		const D3D12_TEXTURE_COPY_LOCATION dest_location = {
 			.pResource = res.ptr->GetResource(),
@@ -3059,10 +2777,10 @@ namespace brc
 
 	void dx12_backend_t::cmd_copy_texture_to_texture(gfx_handle_t cmd_id, const command_copy_texture_to_texture_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
-		const texture_t&			src		 = _textures.get(cmd.source);
-		const texture_t&			dst		 = _textures.get(cmd.destination);
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
+		const dx12_texture_t&		 src	  = _state->textures.get(cmd.source);
+		const dx12_texture_t&		 dst	  = _state->textures.get(cmd.destination);
 
 		const D3D12_TEXTURE_COPY_LOCATION src_location = {
 			.pResource		  = src.ptr->GetResource(),
@@ -3081,67 +2799,67 @@ namespace brc
 
 	void dx12_backend_t::cmd_bind_constants(gfx_handle_t cmd_id, const command_bind_constants_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
 		cmd_list->SetGraphicsRoot32BitConstants(static_cast<u32>(cmd.param_index), static_cast<u32>(cmd.count), cmd.data, cmd.offset);
 	}
 
 	void dx12_backend_t::cmd_bind_constants_compute(gfx_handle_t cmd_id, const command_bind_constants_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
 		cmd_list->SetComputeRoot32BitConstants(static_cast<u32>(cmd.param_index), static_cast<u32>(cmd.count), cmd.data, cmd.offset);
 	}
 
 	void dx12_backend_t::cmd_bind_layout(gfx_handle_t cmd_id, const command_bind_layout_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
-		const bind_layout_t&		layout	 = _bind_layouts.get(cmd.layout);
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
+		const dx12_bind_layout_t&	 layout	  = _state->bind_layouts.get(cmd.layout);
 		cmd_list->SetGraphicsRootSignature(layout.root_signature.Get());
 	}
 
 	void dx12_backend_t::cmd_bind_layout_compute(gfx_handle_t cmd_id, const command_bind_layout_compute_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
-		const bind_layout_t&		layout	 = _bind_layouts.get(cmd.layout);
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
+		const dx12_bind_layout_t&	 layout	  = _state->bind_layouts.get(cmd.layout);
 		cmd_list->SetComputeRootSignature(layout.root_signature.Get());
 	}
 
 	void dx12_backend_t::cmd_dispatch(gfx_handle_t cmd_id, const command_dispatch_t& cmd) const
 	{
-		const command_buffer_t&		buffer_t = _command_buffers.get(cmd_id);
-		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
+		const dx12_command_buffer_t& buffer_t = _state->command_buffers.get(cmd_id);
+		ID3D12GraphicsCommandList4*	 cmd_list = buffer_t.ptr.Get();
 		cmd_list->Dispatch(cmd.group_size_x, cmd.group_size_y, cmd.group_size_z);
 	}
 
 	void dx12_backend_t::cmd_barrier(gfx_handle_t cmd_id, const command_barrier_t& cmd)
 	{
-		command_buffer_t&			buffer_t = _command_buffers.get(cmd_id);
+		dx12_command_buffer_t&		buffer_t = _state->command_buffers.get(cmd_id);
 		ID3D12GraphicsCommandList4* cmd_list = buffer_t.ptr.Get();
 
-		inplace_vector_t<CD3DX12_RESOURCE_BARRIER, 256> barriers;
+		inplace_vector_t<CD3DX12_RESOURCE_BARRIER, 256> barriers = {};
 
 		for (u16 i = 0; i < cmd.barrier_count; i++)
 		{
 			const barrier_t& bar = cmd.barriers[i];
 
 			ID3D12Resource* res		= nullptr;
-			texture_t*		texture = nullptr;
+			dx12_texture_t* texture = nullptr;
 
 			if (bar.flags.is_set(barrier_flags_e::baf_is_resource))
 			{
-				res = _resources.get(bar.resource).ptr->GetResource();
+				res = _state->resources.get(bar.resource).ptr->GetResource();
 			}
 			else if (bar.flags.is_set(barrier_flags_e::baf_is_swapchain))
 			{
-				swapchain_t& swp = _swapchains.get(bar.swapchain);
-				res				 = swp.textures[swp.image_index].Get();
+				dx12_swapchain_t& swp = _state->swapchains.get(bar.swapchain);
+				res					  = swp.textures[swp.image_index].Get();
 			}
 			else
 			{
-				texture = &_textures.get(bar.texture);
+				texture = &_state->textures.get(bar.texture);
 				res		= texture->ptr->GetResource();
 			}
 
@@ -3159,6 +2877,7 @@ namespace brc
 				{
 					BRC_ASSERT(texture != nullptr);
 					BRC_ASSERT(static_cast<u32>(bar.base_mip_level) + bar.mip_count <= texture->mip_levels);
+
 					for (u32 array_level = 0; array_level < texture->array_length; ++array_level)
 					{
 						for (u32 mip_level = bar.base_mip_level; mip_level < static_cast<u32>(bar.base_mip_level) + bar.mip_count; ++mip_level)
@@ -3168,6 +2887,7 @@ namespace brc
 						}
 					}
 				}
+
 				if (bar.flags.is_set(barrier_flags_e::baf_is_texture) && bar.mip_count == 0)
 					set_texture_state(bar.texture, bar.to_states);
 			}

@@ -22,21 +22,13 @@ in GAME-LINKING-EXCEPTION.md.
 #pragma once
 
 #include "core/common/brc_exports.hpp"
-
-#include "core/gfx/backend/dx12/dx12_backend_config.hpp"
-#include "core/gfx/backend/dx12/dx12_heap.hpp"
-#include "core/gfx/backend/dx12/sdk/d3dx12.h"
-#include "core/common/size_definitions.hpp"
-#include "core/gfx/common/gfx_constants.hpp"
 #include "core/common/perf_metric.hpp"
-#include "core/gfx/common/descriptor_handle.hpp"
-#include "core/gfx/common/barrier_description.hpp"
-#include "core/data/vector.hpp"
-#include "core/data/span.hpp"
+#include "core/common/size_definitions.hpp"
 #include "core/data/string.hpp"
-#include "core/memory/dynamic_gen_pool.hpp"
-#include <wrl/client.h>
-#include <dxgi1_6.h>
+#include "core/data/span.hpp"
+#include "core/data/vector.hpp"
+#include "core/gfx/backend/dx12/dx12_backend_config.hpp"
+#include "core/gfx/common/gfx_constants.hpp"
 
 namespace D3D12MA
 {
@@ -44,9 +36,8 @@ namespace D3D12MA
 	class Allocation;
 } // namespace D3D12MA
 
-struct IDxcLibrary;
-struct IDXGISwapChain3;
-struct IDXGIAdapter1;
+struct ID3D12Device;
+struct ID3D12GraphicsCommandList4;
 
 namespace brc
 {
@@ -86,6 +77,7 @@ namespace brc
 	struct command_bind_layout_compute_t;
 	struct command_dispatch_t;
 	struct command_barrier_t;
+	struct dx12_backend_state_t;
 
 #ifndef BEGIN_DEBUG_EVENT
 #ifdef BRC_PROFILE
@@ -103,112 +95,19 @@ namespace brc
 	/// </summary>
 	class BRC_API dx12_backend_t final
 	{
-	private:
-		struct resource_t
-		{
-			D3D12MA::Allocation* ptr						= nullptr;
-			gfx_handle_t		 descriptor_index			= {};
-			gfx_handle_t		 descriptor_index_secondary = {};
-			u32					 size						= 0;
-			bool				 is_vram					= false;
-		};
-
-		struct texture_view_t
-		{
-			gfx_handle_t handle = {};
-			u8			 type	= 0;
-		};
-
-		struct texture_t
-		{
-			D3D12MA::Allocation* ptr = nullptr;
-			texture_view_t		 views[TEXTURE_MAX_VIEWS];
-			gfx_handle_t		 shared_handle = {};
-			u32					 state		   = resource_state_common;
-			u8					 format		   = 0;
-			u8					 view_count	   = 0;
-			u8					 mip_levels	   = 1;
-			u8					 array_length  = 1;
-		};
-
-		struct texture_shared_handle_t
-		{
-			HANDLE handle = 0;
-		};
-
-		struct sampler_t
-		{
-			gfx_handle_t descriptor_index = {};
-		};
-
-		struct swapchain_t
-		{
-			Microsoft::WRL::ComPtr<IDXGISwapChain3> ptr = NULL;
-			Microsoft::WRL::ComPtr<ID3D12Resource>	textures[BACK_BUFFER_COUNT];
-			u64										size						   = 0;
-			gfx_handle_t							rtv_indices[BACK_BUFFER_COUNT] = {};
-			u8										format						   = 0;
-			u8										image_index					   = 0;
-			u8										vsync						   = 0;
-			u8										tearing						   = 0;
-			HANDLE									frame_latency_waitable		   = NULL;
-		};
-
-		struct semaphore_t
-		{
-			Microsoft::WRL::ComPtr<ID3D12Fence> ptr = nullptr;
-		};
-
-		struct shader_t
-		{
-			Microsoft::WRL::ComPtr<ID3D12PipelineState> ptr			   = nullptr;
-			Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature = nullptr;
-			u8											topology	   = 0;
-			u8											owns_root_sig  = 0;
-		};
-
-		struct indirect_signature_t
-		{
-			Microsoft::WRL::ComPtr<ID3D12CommandSignature> signature = nullptr;
-		};
-
-		struct command_buffer_t
-		{
-			Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList4> ptr;
-			Microsoft::WRL::ComPtr<ID3D12QueryHeap>			   gpu_timing_heap		= nullptr;
-			u64												   gpu_timing_frequency = 0;
-			gfx_handle_t									   gpu_timing_readback	= {};
-			gpu_timing_queue_e								   gpu_timing_queue		= gpu_timing_queue_e::none;
-			bool											   timings_collected	= true;
-			gfx_handle_t									   allocator			= {};
-		};
-
-		struct command_allocator_t
-		{
-			Microsoft::WRL::ComPtr<ID3D12CommandAllocator> ptr;
-		};
-
-		struct queue_t
-		{
-			Microsoft::WRL::ComPtr<ID3D12CommandQueue> ptr;
-			u64										   timestamp_frequency = 0;
-		};
-
-		struct bind_layout_t
-		{
-			Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature = nullptr;
-		};
-
 	public:
 		dx12_backend_t()								 = default;
 		~dx12_backend_t()								 = default;
 		dx12_backend_t(const dx12_backend_t&)			 = delete;
 		dx12_backend_t& operator=(const dx12_backend_t&) = delete;
 
+#pragma region lifetime
+
 		/// <summary>Returns the process-wide <see cref="dx12_backend_t"/> singleton instance.</summary>
 		inline static dx12_backend_t& get()
 		{
-			static dx12_backend_t instance;
+			static dx12_backend_t instance = {};
+
 			return instance;
 		}
 
@@ -217,6 +116,10 @@ namespace brc
 
 		/// <summary>[Engine Internal] Releases all queues, descriptor heaps, allocator, device, and pools. Caller must wait for GPU idle first.</summary>
 		void uninit();
+
+#pragma endregion
+
+#pragma region command submission
 
 		/// <summary>Resets a graphics or compute command buffer and its backing allocator, and binds the global shader-visible descriptor heaps.</summary>
 		void reset_command_buffer(gfx_handle_t cmd_buffer);
@@ -245,6 +148,10 @@ namespace brc
 		/// <summary>Blocks the calling CPU thread until the swapchain's frame-latency waitable object signals (no-op unless waitable swapchains are enabled).</summary>
 		void wait_for_swapchain_latency(gfx_handle_t swapchain_t);
 
+#pragma endregion
+
+#pragma region shaders
+
 		/// <summary>
 		/// Compiles HLSL (SM 6.6, HLSL 2021) vertex or pixel shader source via DXC into <paramref name="out"/> (and optional embedded root signature into <paramref name="out_layout"/>).
 		/// Allocates output buffers with <c>new u8[]</c>; caller must release them with <c>delete[]</c>.
@@ -257,11 +164,15 @@ namespace brc
 		/// </summary>
 		static bool compile_shader_compute(const string_t& source, const vector_t<string_t>& source_paths, const char* entry_t, span_t<u8>& out, bool compile_layout, span_t<u8>& out_layout);
 
+#pragma endregion
+
+#pragma region resources
+
 		/// <summary>Returns the bindless descriptor heap index of a buffer resource (or its secondary UAV descriptor when <paramref name="use_secondary"/> is true).</summary>
-		u32 get_resource_gpu_index(gfx_handle_t resource_t, bool use_secondary = false);
+		gpu_index_t get_resource_gpu_index(gfx_handle_t resource_t, bool use_secondary = false);
 
 		/// <summary>Returns the bindless descriptor heap index of view <paramref name="view_index"/> on <paramref name="texture_t"/>.</summary>
-		u32 get_texture_gpu_index(gfx_handle_t texture_t, u8 view_index);
+		gpu_index_t get_texture_gpu_index(gfx_handle_t texture_t, u8 view_index);
 
 		/// <summary>Returns the backend's currently tracked <see cref="resource_state"/> bitmask for <paramref name="texture_t"/>.</summary>
 		u32 get_texture_state(gfx_handle_t texture_t) const;
@@ -270,7 +181,7 @@ namespace brc
 		void set_texture_state(gfx_handle_t texture_t, u32 state);
 
 		/// <summary>Returns the bindless sampler descriptor heap index for <paramref name="sampler_t"/>.</summary>
-		u32 get_sampler_gpu_index(gfx_handle_t sampler_t);
+		gpu_index_t get_sampler_gpu_index(gfx_handle_t sampler_t);
 
 		/// <summary>Creates a GPU buffer resource and its bindless descriptor(s). Caller must destroy it via <see cref="destroy_resource"/>.</summary>
 		gfx_handle_t create_resource(const resource_desc_t& desc);
@@ -282,7 +193,7 @@ namespace brc
 		gfx_handle_t create_sampler(const sampler_desc_t& desc);
 
 		/// <summary>Creates a DXGI swapchain and its back-buffer RTVs. Caller must destroy it via <see cref="destroy_swapchain"/>.</summary>
-		gfx_handle_t create_swapchain(const swapchain_desc_t&);
+		gfx_handle_t create_swapchain(const swapchain_desc_t& desc);
 
 		/// <summary>Resizes/reconfigures an existing swapchain and recreates its back-buffer RTVs. Caller must ensure GPU idle on the swapchain first.</summary>
 		gfx_handle_t recreate_swapchain(const swapchain_recreate_desc_t& desc);
@@ -370,6 +281,10 @@ namespace brc
 		/// Call only after the submitted command buffer has completed on the GPU. Returns false if timings are disabled, unavailable, or already collected.
 		/// </summary>
 		bool get_timing(gfx_handle_t cmd_buffer, perf_metric_t& metric);
+
+#pragma endregion
+
+#pragma region commands
 
 		/// <summary>Begins a PIX/profiler GPU debug marker region on <paramref name="cmd_list"/> (active when <c>BRC_PROFILE</c> is defined).</summary>
 		void cmd_begin_event(gfx_handle_t cmd_list, const char* label);
@@ -461,6 +376,10 @@ namespace brc
 		/// <summary>Records resource state transition and UAV barriers on <paramref name="cmd_list"/> and updates tracked texture states.</summary>
 		void cmd_barrier(gfx_handle_t cmd_list, const command_barrier_t& command);
 
+#pragma endregion
+
+#pragma region accessors
+
 		/// <summary>Returns the handle of the engine's primary graphics command queue.</summary>
 		inline gfx_handle_t get_queue_gfx() const
 		{
@@ -480,77 +399,29 @@ namespace brc
 		}
 
 		/// <summary>[Engine Internal] Returns the native <c>ID3D12Device</c> pointer for low-level SDK interop (e.g., FidelityFX).</summary>
-		inline ID3D12Device* get_device() const
-		{
-			return _device.Get();
-		}
+		ID3D12Device* get_device() const;
 
 		/// <summary>[Engine Internal] Returns the native <c>D3D12MA::Allocator</c> pointer for low-level SDK interop.</summary>
-		inline D3D12MA::Allocator* get_allocator() const
-		{
-			return _allocator;
-		}
+		D3D12MA::Allocator* get_allocator() const;
 
 		/// <summary>[Engine Internal] Returns the underlying <c>D3D12MA::Allocation</c> for buffer resource <paramref name="handle"/>.</summary>
-		inline D3D12MA::Allocation* get_resource_allocation(gfx_handle_t handle) const
-		{
-			return _resources.get(handle).ptr;
-		}
+		D3D12MA::Allocation* get_resource_allocation(gfx_handle_t handle) const;
 
 		/// <summary>[Engine Internal] Returns the underlying <c>D3D12MA::Allocation</c> for texture <paramref name="handle"/>.</summary>
-		inline D3D12MA::Allocation* get_texture_allocation(gfx_handle_t handle) const
-		{
-			return _textures.get(handle).ptr;
-		}
+		D3D12MA::Allocation* get_texture_allocation(gfx_handle_t handle) const;
 
 		/// <summary>[Engine Internal] Returns the native <c>ID3D12GraphicsCommandList4</c> pointer for command buffer <paramref name="list"/>.</summary>
-		inline ID3D12GraphicsCommandList4* get_gfx_cmd_list(gfx_handle_t list)
-		{
-			return _command_buffers.get(list).ptr.Get();
-		}
+		ID3D12GraphicsCommandList4* get_gfx_cmd_list(gfx_handle_t list);
+
+#pragma endregion
 
 	private:
 		gfx_handle_t create_command_allocator(u8 ctype);
 		void		 destroy_command_allocator(gfx_handle_t id);
-		void		 wait_for_fence(ID3D12Fence* fence, u64 value) const;
 
-	private:
-		dynamic_gen_pool_t<resource_t, gfx_id_t, gfx_handle_tag>			  _resources;
-		dynamic_gen_pool_t<texture_t, gfx_id_t, gfx_handle_tag>				  _textures;
-		dynamic_gen_pool_t<texture_shared_handle_t, gfx_id_t, gfx_handle_tag> _texture_shared_handles;
-		dynamic_gen_pool_t<sampler_t, gfx_id_t, gfx_handle_tag>				  _samplers;
-		dynamic_gen_pool_t<swapchain_t, gfx_id_t, gfx_handle_tag>			  _swapchains;
-		dynamic_gen_pool_t<semaphore_t, gfx_id_t, gfx_handle_tag>			  _semaphores;
-		dynamic_gen_pool_t<shader_t, gfx_id_t, gfx_handle_tag>				  _shaders;
-		dynamic_gen_pool_t<command_buffer_t, gfx_id_t, gfx_handle_tag>		  _command_buffers;
-		dynamic_gen_pool_t<command_allocator_t, gfx_id_t, gfx_handle_tag>	  _command_allocators;
-		dynamic_gen_pool_t<queue_t, gfx_id_t, gfx_handle_tag>				  _queues;
-		dynamic_gen_pool_t<indirect_signature_t, gfx_id_t, gfx_handle_tag>	  _indirect_signatures;
-		dynamic_gen_pool_t<descriptor_handle_t, gfx_id_t, gfx_handle_tag>	  _descriptors;
-		dynamic_gen_pool_t<bind_layout_t, gfx_id_t, gfx_handle_tag>			  _bind_layouts;
-
-		dx12_heap_t _heap_rtv		  = {};
-		dx12_heap_t _heap_dsv		  = {};
-		dx12_heap_t _heap_gpu_buffer  = {};
-		dx12_heap_t _heap_gpu_sampler = {};
-
-		D3D12MA::Allocator*						   _allocator = nullptr;
-		Microsoft::WRL::ComPtr<IDXGIAdapter1>	   _adapter	  = nullptr;
-		Microsoft::WRL::ComPtr<ID3D12Device>	   _device	  = nullptr;
-		Microsoft::WRL::ComPtr<IDXGIFactory4>	   _factory	  = nullptr;
-		static Microsoft::WRL::ComPtr<IDxcLibrary> s_idxcLib;
-
-		static bool ensure_idxc_lib();
-
-		gfx_handle_t _queue_graphics	= {};
-		gfx_handle_t _queue_transfer	= {};
-		gfx_handle_t _queue_compute		= {};
-		bool		 _tearing_supported = false;
-
-		vector_t<CD3DX12_ROOT_PARAMETER1>	_reuse_root_params	   = {};
-		vector_t<D3D12_STATIC_SAMPLER_DESC> _reuse_static_samplers = {};
-
-		friend class app;
-		friend class renderer_t;
+		dx12_backend_state_t* _state		  = nullptr;
+		gfx_handle_t		  _queue_graphics = {};
+		gfx_handle_t		  _queue_transfer = {};
+		gfx_handle_t		  _queue_compute  = {};
 	};
 }
