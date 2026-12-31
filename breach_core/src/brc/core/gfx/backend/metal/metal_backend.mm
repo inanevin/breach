@@ -840,13 +840,55 @@ namespace brc
 			}
 		}
 
-		void flush_gfx_constants(metal_command_buffer_t& cb)
+		id<MTLSamplerState> create_metal_sampler_state(id<MTLDevice> device, const sampler_desc_t& desc, const char* fallback_label)
+		{
+			const bool		 is_aniso  = desc.min_filter == sampler_filter_e::anisotropic || desc.mag_filter == sampler_filter_e::anisotropic;
+			const NSUInteger max_aniso = is_aniso ? std::clamp<NSUInteger>(desc.anisotropy == 0 ? 1u : desc.anisotropy, 1u, 16u) : 1u;
+
+			MTLSamplerDescriptor* smp_desc	= [[MTLSamplerDescriptor alloc] init];
+			smp_desc.minFilter				= get_sampler_min_mag_filter(desc.min_filter);
+			smp_desc.magFilter				= get_sampler_min_mag_filter(desc.mag_filter);
+			smp_desc.mipFilter				= get_sampler_mip_filter(desc.mip_filter);
+			smp_desc.sAddressMode			= get_sampler_address_mode(desc.address_u);
+			smp_desc.tAddressMode			= get_sampler_address_mode(desc.address_v);
+			smp_desc.rAddressMode			= get_sampler_address_mode(desc.address_w);
+			smp_desc.borderColor			= get_sampler_border_color(desc.border);
+			smp_desc.maxAnisotropy			= max_aniso;
+			smp_desc.lodMinClamp			= desc.min_lod;
+			smp_desc.lodMaxClamp			= desc.max_lod;
+			smp_desc.normalizedCoordinates	= YES;
+			smp_desc.compareFunction		= desc.use_compare ? get_compare_function(desc.compare) : MTLCompareFunctionNever;
+			smp_desc.supportArgumentBuffers = YES;
+
+			const char* label = desc.debug_name[0] != '\0' ? desc.debug_name : fallback_label;
+			if (label != nullptr)
+				smp_desc.label = [NSString stringWithUTF8String:label];
+
+			return [device newSamplerStateWithDescriptor:smp_desc];
+		}
+
+		struct metal_top_level_ab_t
+		{
+			u32 constants[constant_max] = {};
+			u64 static_sampler_table_va = 0;
+		};
+
+		static_assert(offsetof(metal_top_level_ab_t, static_sampler_table_va) == sizeof(u32) * constant_max);
+		static_assert(sizeof(metal_top_level_ab_t) == sizeof(u32) * constant_max + sizeof(u64));
+
+		void flush_gfx_constants(const metal_backend_state_t& state, metal_command_buffer_t& cb)
 		{
 			if (!cb.gfx_constants_dirty || cb.render_enc == nil)
 				return;
 
-			[cb.render_enc setVertexBytes:cb.gfx_root_constants length:sizeof(cb.gfx_root_constants) atIndex:kIRArgumentBufferBindPoint];
-			[cb.render_enc setFragmentBytes:cb.gfx_root_constants length:sizeof(cb.gfx_root_constants) atIndex:kIRArgumentBufferBindPoint];
+			metal_top_level_ab_t ab = {};
+			BRC_MEMCPY(ab.constants, cb.gfx_root_constants, sizeof(ab.constants));
+
+			if (!cb.bound_gfx_layout.is_null())
+				ab.static_sampler_table_va = state.bind_layouts.get(cb.bound_gfx_layout).static_sampler_table_gpu_va;
+
+			[cb.render_enc setVertexBytes:&ab length:sizeof(ab) atIndex:kIRArgumentBufferBindPoint];
+			[cb.render_enc setFragmentBytes:&ab length:sizeof(ab) atIndex:kIRArgumentBufferBindPoint];
 			cb.gfx_constants_dirty = false;
 		}
 	}
@@ -1664,26 +1706,7 @@ namespace brc
 
 		@autoreleasepool
 		{
-			const bool		 is_aniso  = desc.min_filter == sampler_filter_e::anisotropic || desc.mag_filter == sampler_filter_e::anisotropic;
-			const NSUInteger max_aniso = is_aniso ? std::clamp<NSUInteger>(desc.anisotropy == 0 ? 1u : desc.anisotropy, 1u, 16u) : 1u;
-
-			MTLSamplerDescriptor* smp_desc	= [[MTLSamplerDescriptor alloc] init];
-			smp_desc.minFilter				= get_sampler_min_mag_filter(desc.min_filter);
-			smp_desc.magFilter				= get_sampler_min_mag_filter(desc.mag_filter);
-			smp_desc.mipFilter				= get_sampler_mip_filter(desc.mip_filter);
-			smp_desc.sAddressMode			= get_sampler_address_mode(desc.address_u);
-			smp_desc.tAddressMode			= get_sampler_address_mode(desc.address_v);
-			smp_desc.rAddressMode			= get_sampler_address_mode(desc.address_w);
-			smp_desc.borderColor			= get_sampler_border_color(desc.border);
-			smp_desc.maxAnisotropy			= max_aniso;
-			smp_desc.lodMinClamp			= desc.min_lod;
-			smp_desc.lodMaxClamp			= desc.max_lod;
-			smp_desc.normalizedCoordinates	= YES;
-			smp_desc.compareFunction		= desc.use_compare ? get_compare_function(desc.compare) : MTLCompareFunctionNever;
-			smp_desc.supportArgumentBuffers = YES;
-			smp_desc.label					= [NSString stringWithUTF8String:desc.debug_name];
-
-			id<MTLSamplerState> sampler = [_state->device newSamplerStateWithDescriptor:smp_desc];
+			id<MTLSamplerState> sampler = create_metal_sampler_state(_state->device, desc, "sampler");
 			BRC_ASSERT(sampler != nil);
 
 			if (sampler == nil)
@@ -2186,19 +2209,63 @@ namespace brc
 		BRC_ASSERT(_state != nullptr);
 		BRC_ASSERT(set == 0);
 
-		metal_bind_layout_t& bl = _state->bind_layouts.get(layout);
-		bl.static_sampler_count++;
+		@autoreleasepool
+		{
+			metal_bind_layout_t& bl = _state->bind_layouts.get(layout);
+			BRC_ASSERT(!bl.finalized);
+			BRC_ASSERT(bl.static_sampler_count < metal_bind_layout_t::MAX_STATIC_SAMPLERS);
+			BRC_ASSERT(binding == bl.static_sampler_count);
+
+			id<MTLSamplerState> sampler = create_metal_sampler_state(_state->device, desc, "static_sampler");
+			BRC_ASSERT(sampler != nil);
+
+			if (sampler == nil)
+			{
+				BRC_ERR("failed to create Metal static sampler at binding {0}", binding);
+				return;
+			}
+
+			bl.static_samplers[bl.static_sampler_count]			= sampler;
+			bl.static_sampler_lod_bias[bl.static_sampler_count] = desc.lod_bias;
+			bl.static_sampler_count++;
+		}
 	}
 
-	void metal_backend_t::finalize_bind_layout(gfx_handle_t id, bool is_compute, bool is_dyn_index, const char* name)
+	void metal_backend_t::finalize_bind_layout(gfx_handle_t layout_id, bool is_compute, bool is_dyn_index, const char* name)
 	{
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 		BRC_ASSERT(_state != nullptr);
 
-		metal_bind_layout_t& bl = _state->bind_layouts.get(id);
-		bl.is_compute			= is_compute;
-		bl.is_dyn_indexed		= is_dyn_index;
-		bl.finalized			= true;
+		@autoreleasepool
+		{
+			metal_bind_layout_t& bl = _state->bind_layouts.get(layout_id);
+			bl.is_compute			= is_compute;
+			bl.is_dyn_indexed		= is_dyn_index;
+
+			if (bl.static_sampler_count > 0)
+			{
+				const NSUInteger table_size = static_cast<NSUInteger>(bl.static_sampler_count) * sizeof(IRDescriptorTableEntry);
+				id<MTLBuffer>	 table		= [_state->device newBufferWithLength:table_size options:MTLResourceStorageModeShared];
+				BRC_ASSERT(table != nil);
+
+				if (table != nil)
+				{
+					table.label = [NSString stringWithFormat:@"%s_static_samplers", name != nullptr ? name : "bind_layout"];
+
+					auto* entries = static_cast<IRDescriptorTableEntry*>(table.contents);
+					BRC_MEMSET(entries, 0, table_size);
+
+					for (u8 i = 0; i < bl.static_sampler_count; i++)
+						IRDescriptorTableSetSampler(&entries[i], bl.static_samplers[i], bl.static_sampler_lod_bias[i]);
+
+					bl.static_sampler_table		   = table;
+					bl.static_sampler_table_gpu_va = table.gpuAddress;
+					_state->add_residency_allocation(bl.static_sampler_table);
+				}
+			}
+
+			bl.finalized = true;
+		}
 	}
 
 	void metal_backend_t::destroy_resource(gfx_handle_t id)
@@ -2352,6 +2419,19 @@ namespace brc
 		BRC_ASSERT(!BRC_IS_RENDER_RUNNING() || BRC_IS_RENDER_THREAD());
 		BRC_ASSERT(_state != nullptr);
 
+		metal_bind_layout_t& bl = _state->bind_layouts.get(id);
+
+		if (bl.static_sampler_table != nil)
+		{
+			_state->remove_residency_allocation(bl.static_sampler_table);
+			bl.static_sampler_table		   = nil;
+			bl.static_sampler_table_gpu_va = 0;
+		}
+
+		for (u8 i = 0; i < bl.static_sampler_count; i++)
+			bl.static_samplers[i] = nil;
+
+		bl.static_sampler_count = 0;
 		_state->bind_layouts.remove(id);
 	}
 
@@ -2815,7 +2895,7 @@ namespace brc
 		if (cb.render_pass_skipped || cb.render_enc == nil || command.vertex_count_per_instance == 0 || command.instance_count == 0)
 			return;
 
-		flush_gfx_constants(cb);
+		flush_gfx_constants(*_state, cb);
 
 		const metal_shader_t& sh = _state->shaders.get(cb.bound_gfx_pipeline);
 
@@ -2842,7 +2922,7 @@ namespace brc
 		if (cb.render_pass_skipped || cb.render_enc == nil || command.index_count_per_instance == 0 || command.instance_count == 0)
 			return;
 
-		flush_gfx_constants(cb);
+		flush_gfx_constants(*_state, cb);
 
 		const metal_shader_t&	sh			= _state->shaders.get(cb.bound_gfx_pipeline);
 		const metal_resource_t& idx_res		= _state->resources.get(cb.index_buffer);
@@ -3099,7 +3179,12 @@ namespace brc
 		BRC_ASSERT(_state != nullptr);
 
 		metal_command_buffer_t& cb = _state->command_buffers.get(cmd_list);
-		cb.bound_gfx_layout		   = command.layout;
+
+		if (cb.bound_gfx_layout != command.layout)
+		{
+			cb.bound_gfx_layout	   = command.layout;
+			cb.gfx_constants_dirty = true;
+		}
 	}
 
 	void metal_backend_t::cmd_bind_layout_compute(gfx_handle_t cmd_list, const command_bind_layout_compute_t& command) const
@@ -3107,7 +3192,12 @@ namespace brc
 		BRC_ASSERT(_state != nullptr);
 
 		metal_command_buffer_t& cb = _state->command_buffers.get(cmd_list);
-		cb.bound_compute_layout	   = command.layout;
+
+		if (cb.bound_compute_layout != command.layout)
+		{
+			cb.bound_compute_layout	   = command.layout;
+			cb.compute_constants_dirty = true;
+		}
 	}
 
 	void metal_backend_t::cmd_dispatch(gfx_handle_t cmd_list, const command_dispatch_t& command) const
@@ -3133,7 +3223,13 @@ namespace brc
 
 			if (cb.compute_constants_dirty)
 			{
-				[enc setBytes:cb.compute_root_constants length:sizeof(cb.compute_root_constants) atIndex:kIRArgumentBufferBindPoint];
+				metal_top_level_ab_t ab = {};
+				BRC_MEMCPY(ab.constants, cb.compute_root_constants, sizeof(ab.constants));
+
+				if (!cb.bound_compute_layout.is_null())
+					ab.static_sampler_table_va = _state->bind_layouts.get(cb.bound_compute_layout).static_sampler_table_gpu_va;
+
+				[enc setBytes:&ab length:sizeof(ab) atIndex:kIRArgumentBufferBindPoint];
 				cb.compute_constants_dirty = false;
 			}
 

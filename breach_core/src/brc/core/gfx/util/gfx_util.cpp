@@ -26,6 +26,24 @@ in GAME-LINKING-EXCEPTION.md.
 
 namespace brc
 {
+	u8 gfx_util_t::get_global_static_samplers(bool is_compute, global_static_sampler_binding_t out_samplers[GLOBAL_STATIC_SAMPLER_MAX])
+	{
+		const shader_stage_e stg   = is_compute ? shader_stage_e::compute : shader_stage_e::fragment;
+		u8					 count = 0;
+
+		out_samplers[count++] = {.desc = gfx_util_t::get_sampler_desc_linear(), .set = 0, .binding = 0, .visibility = stg};
+		out_samplers[count++] = {.desc = gfx_util_t::get_sampler_desc_nearest(), .set = 0, .binding = 1, .visibility = stg};
+		out_samplers[count++] = {.desc = gfx_util_t::get_sampler_desc_nearest_repeat(), .set = 0, .binding = 2, .visibility = stg};
+
+		if (!is_compute)
+		{
+			out_samplers[count++] = {.desc = gfx_util_t::get_sampler_desc_shadow_2d(), .set = 0, .binding = 3, .visibility = stg};
+			out_samplers[count++] = {.desc = gfx_util_t::get_sampler_desc_shadow_cube(), .set = 0, .binding = 4, .visibility = stg};
+		}
+
+		return count;
+	}
+
 	gfx_handle_t gfx_util_t::create_bind_layout_global(bool is_compute)
 	{
 		gfx_backend_t& backend = gfx_backend_t::get();
@@ -34,17 +52,11 @@ namespace brc
 
 		backend.bind_layout_add_constant(layout, constant_max, 0, 0, shader_stage_e::all);
 
-		const shader_stage_e stg = is_compute ? shader_stage_e::compute : shader_stage_e::fragment;
+		global_static_sampler_binding_t samplers[GLOBAL_STATIC_SAMPLER_MAX] = {};
+		const u8						sampler_count						= gfx_util_t::get_global_static_samplers(is_compute, samplers);
 
-		backend.bind_layout_add_immutable_sampler(layout, 0, 0, gfx_util_t::get_sampler_desc_linear(), stg);
-		backend.bind_layout_add_immutable_sampler(layout, 0, 1, gfx_util_t::get_sampler_desc_nearest(), stg);
-		backend.bind_layout_add_immutable_sampler(layout, 0, 2, gfx_util_t::get_sampler_desc_nearest_repeat(), stg);
-
-		if (!is_compute)
-		{
-			backend.bind_layout_add_immutable_sampler(layout, 0, 3, gfx_util_t::get_sampler_desc_shadow_2d(), stg);
-			backend.bind_layout_add_immutable_sampler(layout, 0, 4, gfx_util_t::get_sampler_desc_shadow_cube(), stg);
-		}
+		for (u8 i = 0; i < sampler_count; ++i)
+			backend.bind_layout_add_immutable_sampler(layout, samplers[i].set, samplers[i].binding, samplers[i].desc, samplers[i].visibility);
 
 		backend.finalize_bind_layout(layout, is_compute, true, "global_layout");
 

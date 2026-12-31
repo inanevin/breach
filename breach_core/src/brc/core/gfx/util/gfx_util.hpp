@@ -25,6 +25,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 #include "core/common/size_definitions.hpp"
 #include "core/gfx/common/descriptions.hpp"
+#include "core/gfx/common/shader_description.hpp"
 
 namespace brc
 {
@@ -42,15 +43,32 @@ namespace brc
 		constant_max,
 	};
 
+	/// <summary>Describes an immutable static sampler entry in the engine's global bindless layout.</summary>
+	struct global_static_sampler_binding_t
+	{
+		sampler_desc_t desc		  = {};
+		u32			   set		  = 0;
+		u32			   binding	  = 0;
+		shader_stage_e visibility = shader_stage_e::fragment;
+	};
+
 	/// <summary>Factory helpers for creating the global bindless root layout and standard sampler descriptors.</summary>
 	class BRC_API gfx_util_t
 	{
 	public:
+		static constexpr u8 GLOBAL_STATIC_SAMPLER_MAX = 8;
+
 		/// <summary>
 		/// Creates and finalizes the engine's standard bindless root layout containing <c>constant_max</c> root constants and immutable samplers (linear, nearest, nearest-repeat, plus 2D/cube shadow comparison samplers for graphics layouts).
-		/// Caller owns the returned handle and must destroy it with <see cref="dx12_backend_t::destroy_bind_layout"/>.
+		/// Caller owns the returned handle and must destroy it via <c>gfx_backend_t::destroy_bind_layout</c>.
 		/// </summary>
 		static gfx_handle_t create_bind_layout_global(bool is_compute);
+
+		/// <summary>
+		/// Populates <paramref name="out_samplers"/> with the canonical immutable static samplers for the global bindless layout and returns the entry count.
+		/// Shared by both runtime bind-layout creation and shader compilation backends (e.g., Metal IR root-signature generation) so static sampler bindings cannot drift.
+		/// </summary>
+		static u8 get_global_static_samplers(bool is_compute, global_static_sampler_binding_t out_samplers[GLOBAL_STATIC_SAMPLER_MAX]);
 
 		/// <summary>Returns a clamped trilinear sampler descriptor (LOD 0..16).</summary>
 		static sampler_desc_t get_sampler_desc_linear();

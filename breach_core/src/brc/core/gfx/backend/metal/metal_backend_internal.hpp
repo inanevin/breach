@@ -181,15 +181,21 @@ namespace brc
 		id<MTLSharedEvent> ptr = nil;
 	};
 
-	/// <summary>[Engine Internal] Metal bind layout pool entry tracking root constant and static sampler metadata.</summary>
+	/// <summary>[Engine Internal] Metal bind layout pool entry owning immutable static samplers and their GPU descriptor table.</summary>
 	struct metal_bind_layout_t
 	{
-		u32	 constant_count		  = 0;
-		u8	 constant_visibility  = 0;
-		u8	 static_sampler_count = 0;
-		bool is_compute			  = false;
-		bool is_dyn_indexed		  = false;
-		bool finalized			  = false;
+		static constexpr u8 MAX_STATIC_SAMPLERS = gfx_util_t::GLOBAL_STATIC_SAMPLER_MAX;
+
+		id<MTLSamplerState> static_samplers[MAX_STATIC_SAMPLERS]		 = {};
+		f32					static_sampler_lod_bias[MAX_STATIC_SAMPLERS] = {};
+		id<MTLBuffer>		static_sampler_table						 = nil;
+		u64					static_sampler_table_gpu_va					 = 0;
+		u32					constant_count								 = 0;
+		u8					constant_visibility							 = 0;
+		u8					static_sampler_count						 = 0;
+		bool				is_compute									 = false;
+		bool				is_dyn_indexed								 = false;
+		bool				finalized									 = false;
 	};
 
 	/// <summary>[Engine Internal] Compiled Metal graphics or compute pipeline state plus fixed-function rasterizer and depth-stencil states.</summary>

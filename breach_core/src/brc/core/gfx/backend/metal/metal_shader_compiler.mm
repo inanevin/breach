@@ -38,6 +38,102 @@ namespace brc
 {
 	namespace
 	{
+		IRFilter to_ir_filter(const sampler_desc_t& desc)
+		{
+			const bool compare = desc.use_compare;
+
+			if (desc.min_filter == sampler_filter_e::anisotropic || desc.mag_filter == sampler_filter_e::anisotropic)
+				return compare ? IRFilterComparisonAnisotropic : IRFilterAnisotropic;
+			if (desc.mip_filter == sampler_filter_e::linear && desc.min_filter == sampler_filter_e::linear && desc.mag_filter == sampler_filter_e::linear)
+				return compare ? IRFilterComparisonMinMagMipLinear : IRFilterMinMagMipLinear;
+			if (desc.mip_filter == sampler_filter_e::nearest && desc.min_filter == sampler_filter_e::linear && desc.mag_filter == sampler_filter_e::linear)
+				return compare ? IRFilterComparisonMinMagLinearMipPoint : IRFilterMinMagLinearMipPoint;
+			if (desc.mip_filter == sampler_filter_e::linear && desc.min_filter == sampler_filter_e::linear && desc.mag_filter == sampler_filter_e::nearest)
+				return compare ? IRFilterComparisonMinLinearMagPointMipLinear : IRFilterMinLinearMagPointMipLinear;
+			if (desc.mip_filter == sampler_filter_e::nearest && desc.min_filter == sampler_filter_e::linear && desc.mag_filter == sampler_filter_e::nearest)
+				return compare ? IRFilterComparisonMinLinearMagMipPoint : IRFilterMinLinearMagMipPoint;
+			if (desc.mip_filter == sampler_filter_e::linear && desc.min_filter == sampler_filter_e::nearest && desc.mag_filter == sampler_filter_e::linear)
+				return compare ? IRFilterComparisonMinPointMagMipLinear : IRFilterMinPointMagMipLinear;
+			if (desc.mip_filter == sampler_filter_e::nearest && desc.min_filter == sampler_filter_e::nearest && desc.mag_filter == sampler_filter_e::linear)
+				return compare ? IRFilterComparisonMinPointMagLinearMipPoint : IRFilterMinPointMagLinearMipPoint;
+			if (desc.mip_filter == sampler_filter_e::linear && desc.min_filter == sampler_filter_e::nearest && desc.mag_filter == sampler_filter_e::nearest)
+				return compare ? IRFilterComparisonMinMagPointMipLinear : IRFilterMinMagPointMipLinear;
+			if (desc.mip_filter == sampler_filter_e::nearest && desc.min_filter == sampler_filter_e::nearest && desc.mag_filter == sampler_filter_e::nearest)
+				return compare ? IRFilterComparisonMinMagMipPoint : IRFilterMinMagMipPoint;
+
+			return compare ? IRFilterComparisonMinMagMipLinear : IRFilterMinMagMipLinear;
+		}
+
+		IRTextureAddressMode to_ir_address_mode(address_mode_e mode)
+		{
+			switch (mode)
+			{
+			case address_mode_e::repeat:
+				return IRTextureAddressModeWrap;
+			case address_mode_e::border:
+				return IRTextureAddressModeBorder;
+			case address_mode_e::clamp:
+				return IRTextureAddressModeClamp;
+			case address_mode_e::mirrored_repeat:
+				return IRTextureAddressModeMirror;
+			case address_mode_e::mirrored_clamp:
+				return IRTextureAddressModeMirrorOnce;
+			default:
+				return IRTextureAddressModeClamp;
+			}
+		}
+
+		IRComparisonFunction to_ir_compare_func(const sampler_desc_t& desc)
+		{
+			if (!desc.use_compare)
+				return IRComparisonFunctionNever;
+
+			switch (desc.compare)
+			{
+			case compare_op_e::never:
+				return IRComparisonFunctionNever;
+			case compare_op_e::less:
+				return IRComparisonFunctionLess;
+			case compare_op_e::equal:
+				return IRComparisonFunctionEqual;
+			case compare_op_e::lequal:
+				return IRComparisonFunctionLessEqual;
+			case compare_op_e::greater:
+				return IRComparisonFunctionGreater;
+			case compare_op_e::nequal:
+				return IRComparisonFunctionNotEqual;
+			case compare_op_e::gequal:
+				return IRComparisonFunctionGreaterEqual;
+			case compare_op_e::always:
+				return IRComparisonFunctionAlways;
+			default:
+				return IRComparisonFunctionNever;
+			}
+		}
+
+		IRStaticBorderColor to_ir_border_color(sampler_border_e border)
+		{
+			if (border == sampler_border_e::white)
+				return IRStaticBorderColorOpaqueWhite;
+
+			return IRStaticBorderColorTransparentBlack;
+		}
+
+		IRShaderVisibility to_ir_visibility(shader_stage_e stage)
+		{
+			switch (stage)
+			{
+			case shader_stage_e::vertex:
+				return IRShaderVisibilityVertex;
+			case shader_stage_e::fragment:
+				return IRShaderVisibilityPixel;
+			case shader_stage_e::compute:
+			case shader_stage_e::all:
+			default:
+				return IRShaderVisibilityAll;
+			}
+		}
+
 		IRRootSignature* create_global_root_signature(bool is_compute)
 		{
 			IRRootParameter1 root_param			= {};
@@ -47,89 +143,30 @@ namespace brc
 			root_param.Constants.Num32BitValues = constant_max;
 			root_param.ShaderVisibility			= IRShaderVisibilityAll;
 
-			const IRShaderVisibility sampler_vis = is_compute ? IRShaderVisibilityAll : IRShaderVisibilityPixel;
+			global_static_sampler_binding_t sampler_bindings[gfx_util_t::GLOBAL_STATIC_SAMPLER_MAX] = {};
+			const u8						sampler_count											= gfx_util_t::get_global_static_samplers(is_compute, sampler_bindings);
 
-			IRStaticSamplerDescriptor static_samplers[5] = {};
+			IRStaticSamplerDescriptor static_samplers[gfx_util_t::GLOBAL_STATIC_SAMPLER_MAX] = {};
 
-			static_samplers[0] = {
-				.Filter			  = IRFilterMinMagMipLinear,
-				.AddressU		  = IRTextureAddressModeClamp,
-				.AddressV		  = IRTextureAddressModeClamp,
-				.AddressW		  = IRTextureAddressModeClamp,
-				.MipLODBias		  = 0.0f,
-				.MaxAnisotropy	  = 0,
-				.ComparisonFunc	  = IRComparisonFunctionNever,
-				.BorderColor	  = IRStaticBorderColorTransparentBlack,
-				.MinLOD			  = 0.0f,
-				.MaxLOD			  = 16.0f,
-				.ShaderRegister	  = 0,
-				.RegisterSpace	  = 0,
-				.ShaderVisibility = sampler_vis,
-			};
-
-			static_samplers[1] = {
-				.Filter			  = IRFilterMinMagMipPoint,
-				.AddressU		  = IRTextureAddressModeClamp,
-				.AddressV		  = IRTextureAddressModeClamp,
-				.AddressW		  = IRTextureAddressModeClamp,
-				.MipLODBias		  = 0.0f,
-				.MaxAnisotropy	  = 0,
-				.ComparisonFunc	  = IRComparisonFunctionNever,
-				.BorderColor	  = IRStaticBorderColorTransparentBlack,
-				.MinLOD			  = 0.0f,
-				.MaxLOD			  = 16.0f,
-				.ShaderRegister	  = 1,
-				.RegisterSpace	  = 0,
-				.ShaderVisibility = sampler_vis,
-			};
-
-			static_samplers[2] = {
-				.Filter			  = IRFilterMinMagMipPoint,
-				.AddressU		  = IRTextureAddressModeWrap,
-				.AddressV		  = IRTextureAddressModeWrap,
-				.AddressW		  = IRTextureAddressModeWrap,
-				.MipLODBias		  = 0.0f,
-				.MaxAnisotropy	  = 0,
-				.ComparisonFunc	  = IRComparisonFunctionNever,
-				.BorderColor	  = IRStaticBorderColorTransparentBlack,
-				.MinLOD			  = 0.0f,
-				.MaxLOD			  = 16.0f,
-				.ShaderRegister	  = 2,
-				.RegisterSpace	  = 0,
-				.ShaderVisibility = sampler_vis,
-			};
-
-			static_samplers[3] = {
-				.Filter			  = IRFilterComparisonMinMagLinearMipPoint,
-				.AddressU		  = IRTextureAddressModeClamp,
-				.AddressV		  = IRTextureAddressModeClamp,
-				.AddressW		  = IRTextureAddressModeClamp,
-				.MipLODBias		  = 0.0f,
-				.MaxAnisotropy	  = 0,
-				.ComparisonFunc	  = IRComparisonFunctionLessEqual,
-				.BorderColor	  = IRStaticBorderColorOpaqueWhite,
-				.MinLOD			  = 0.0f,
-				.MaxLOD			  = 0.0f,
-				.ShaderRegister	  = 3,
-				.RegisterSpace	  = 0,
-				.ShaderVisibility = IRShaderVisibilityPixel,
-			};
-
-			static_samplers[4] = {
-				.Filter			  = IRFilterComparisonMinMagLinearMipPoint,
-				.AddressU		  = IRTextureAddressModeClamp,
-				.AddressV		  = IRTextureAddressModeClamp,
-				.AddressW		  = IRTextureAddressModeClamp,
-				.MipLODBias		  = 0.0f,
-				.MaxAnisotropy	  = 0,
-				.ComparisonFunc	  = IRComparisonFunctionLessEqual,
-				.BorderColor	  = IRStaticBorderColorOpaqueWhite,
-				.MinLOD			  = 0.0f,
-				.MaxLOD			  = 0.0f,
-				.ShaderRegister	  = 4,
-				.RegisterSpace	  = 0,
-				.ShaderVisibility = IRShaderVisibilityPixel,
-			};
+			for (u8 i = 0; i < sampler_count; ++i)
+			{
+				const global_static_sampler_binding_t& entry = sampler_bindings[i];
+				static_samplers[i]							 = {
+					.Filter			  = to_ir_filter(entry.desc),
+					.AddressU		  = to_ir_address_mode(entry.desc.address_u),
+					.AddressV		  = to_ir_address_mode(entry.desc.address_v),
+					.AddressW		  = to_ir_address_mode(entry.desc.address_w),
+					.MipLODBias		  = entry.desc.lod_bias,
+					.MaxAnisotropy	  = entry.desc.anisotropy,
+					.ComparisonFunc	  = to_ir_compare_func(entry.desc),
+					.BorderColor	  = to_ir_border_color(entry.desc.border),
+					.MinLOD			  = entry.desc.min_lod,
+					.MaxLOD			  = entry.desc.max_lod,
+					.ShaderRegister	  = entry.binding,
+					.RegisterSpace	  = entry.set,
+					.ShaderVisibility = to_ir_visibility(entry.visibility),
+				};
+			}
 
 			u32 flags = static_cast<u32>(IRRootSignatureFlagCBVSRVUAVHeapDirectlyIndexed) | static_cast<u32>(IRRootSignatureFlagSamplerHeapDirectlyIndexed);
 
@@ -140,7 +177,7 @@ namespace brc
 			desc.version							= IRRootSignatureVersion_1_1;
 			desc.desc_1_1.NumParameters				= 1;
 			desc.desc_1_1.pParameters				= &root_param;
-			desc.desc_1_1.NumStaticSamplers			= is_compute ? 3u : 5u;
+			desc.desc_1_1.NumStaticSamplers			= sampler_count;
 			desc.desc_1_1.pStaticSamplers			= static_samplers;
 			desc.desc_1_1.Flags						= static_cast<IRRootSignatureFlags>(flags);
 
