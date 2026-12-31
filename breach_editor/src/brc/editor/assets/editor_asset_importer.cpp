@@ -646,20 +646,7 @@ namespace brc
 			return false;
 
 		editor_notification_controller_t& notifications = editor_notification_controller_t::get();
-		const string_t&					  raw_cache_dir = editor_project_t::get()._runtime.cache_path;
-
-		if (raw_cache_dir.empty())
-		{
-			BRC_ERR("cannot cook assets: project cache path is empty");
-			notifications.push_log_notification({
-				.message  = "Cannot cook assets: project cache path is unavailable.",
-				.severity = editor_notification_severity_e::error,
-			});
-			return false;
-		}
-
-		const string_t cache_dir	= normalize_directory(raw_cache_dir.c_str());
-		u32			   queued_count = 0;
+		u32								  queued_count	= 0;
 
 		for (size_t i = 0; i < asset_guids.size; ++i)
 		{
@@ -675,6 +662,20 @@ namespace brc
 				});
 				continue;
 			}
+
+			const string_t& raw_cache_dir = editor_asset_io_t::get_cache_dir(*asset);
+
+			if (raw_cache_dir.empty())
+			{
+				BRC_ERR("cannot cook asset {0}: cache path is empty", asset_guid);
+				notifications.push_log_notification({
+					.message  = "Cannot cook asset: cache path is unavailable.",
+					.severity = editor_notification_severity_e::error,
+				});
+				continue;
+			}
+
+			const string_t cache_dir = normalize_directory(raw_cache_dir.c_str());
 
 			const string_t					 asset_name = !asset->runtime.relative_path.empty() ? file_system_t::get_filename_from_path(asset->runtime.relative_path) : string_t("asset");
 			const editor_asset_descriptor_t* descriptor = _manager->find_descriptor(asset->descriptor);

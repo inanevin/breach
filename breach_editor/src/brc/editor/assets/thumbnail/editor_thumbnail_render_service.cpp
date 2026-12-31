@@ -23,8 +23,8 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/assets/thumbnail/editor_thumbnail_render_service.hpp"
 #include "editor/assets/thumbnail/editor_asset_thumbnail_manager.hpp"
 #include "editor/assets/thumbnail/editor_asset_thumbnailer.hpp"
+#include "editor/assets/editor_asset_io.hpp"
 #include "editor/editor_app.hpp"
-#include "editor/editor_project.hpp"
 
 #include <cstdio>
 
@@ -245,7 +245,7 @@ namespace brc
 		_mapped_readback = nullptr;
 	}
 
-	void editor_thumbnail_render_service_t::request_thumbnail(sid_t asset_guid, sid_t thumbnail_guid, sid_t descriptor, u64 fingerprint, const char* display_name)
+	void editor_thumbnail_render_service_t::request_thumbnail(sid_t asset_guid, sid_t thumbnail_guid, sid_t descriptor, u64 fingerprint, bool is_engine_asset, const char* display_name)
 	{
 		if (asset_guid == NULL_SID || thumbnail_guid == NULL_SID || descriptor == NULL_SID)
 			return;
@@ -261,6 +261,7 @@ namespace brc
 		request.thumbnail_guid		= thumbnail_guid;
 		request.descriptor			= descriptor;
 		request.fingerprint			= fingerprint;
+		request.is_engine_asset		= is_engine_asset;
 
 		if (display_name != nullptr && display_name[0] != '\0')
 			std::snprintf(request.display_name, sizeof(request.display_name), "%s", display_name);
@@ -560,7 +561,8 @@ namespace brc
 
 	bool editor_thumbnail_render_service_t::save_rendered_thumbnail(const thumbnail_request_t& request)
 	{
-		const bool saved = editor_asset_thumbnailer_t::save_thumbnail(request.thumbnail_guid, request.fingerprint, {.data = _readback_pixels.data(), .size = _readback_pixels.size()}, request.display_name, editor_project_t::get()._runtime.cache_path.c_str());
+		const string_t& cache_dir = editor_asset_io_t::get_cache_dir(request.is_engine_asset);
+		const bool		saved	  = editor_asset_thumbnailer_t::save_thumbnail(request.thumbnail_guid, request.fingerprint, {.data = _readback_pixels.data(), .size = _readback_pixels.size()}, request.display_name, cache_dir.c_str());
 
 		if (saved)
 			editor_asset_thumbnail_manager_t::get().on_thumbnail_regenerated(request.thumbnail_guid);

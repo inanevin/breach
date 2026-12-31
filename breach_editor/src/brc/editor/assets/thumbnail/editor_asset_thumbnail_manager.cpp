@@ -23,10 +23,10 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/assets/thumbnail/editor_asset_thumbnail_manager.hpp"
 #include "editor/assets/thumbnail/editor_asset_thumbnailer.hpp"
 #include "editor/assets/thumbnail/editor_thumbnail_render_service.hpp"
+#include "editor/assets/editor_asset_io.hpp"
 #include "editor/assets/editor_asset_manager.hpp"
 #include "editor/assets/editor_asset_validator.hpp"
 #include "editor/editor_app.hpp"
-#include "editor/editor_project.hpp"
 
 #include <brc/core/data/char_util.hpp>
 #include <brc/core/io/file_system.hpp>
@@ -67,10 +67,6 @@ namespace brc
 	void editor_asset_thumbnail_manager_t::enqueue_stale_render_thumbnails()
 	{
 		_render_requests.resize(0);
-		const string_t& cache_path = editor_project_t::get()._runtime.cache_path;
-
-		if (cache_path.empty())
-			return;
 
 		const editor_asset_manager_t& asset_manager = editor_asset_manager_t::get();
 		_render_requests.reserve(asset_manager.get_assets().size());
@@ -87,7 +83,12 @@ namespace brc
 			if (descriptor == nullptr || descriptor->thumbnail_mode != editor_asset_thumbnail_mode_e::gpu_rendered)
 				continue;
 
-			const u64 thumb_fingerprint = editor_asset_validator_t::read_cached_fingerprint(cache_path, asset.thumbnail_guid, texture_loader_t::WIRE_VERSION);
+			const string_t& asset_cache_dir = editor_asset_io_t::get_cache_dir(asset);
+
+			if (asset_cache_dir.empty())
+				continue;
+
+			const u64 thumb_fingerprint = editor_asset_validator_t::read_cached_fingerprint(asset_cache_dir, asset.thumbnail_guid, texture_loader_t::WIRE_VERSION);
 
 			if (thumb_fingerprint != editor_asset_thumbnailer_t::make_thumbnail_fingerprint(asset.runtime.fingerprint))
 				_render_requests.push_back(asset.guid);
@@ -114,7 +115,7 @@ namespace brc
 			if (descriptor == nullptr || descriptor->thumbnail_mode != editor_asset_thumbnail_mode_e::gpu_rendered)
 				continue;
 
-			render_service.request_thumbnail(asset->guid, asset->thumbnail_guid, asset->descriptor, asset->runtime.fingerprint, file_system_t::get_filename_from_path(asset->runtime.relative_path).c_str());
+			render_service.request_thumbnail(asset->guid, asset->thumbnail_guid, asset->descriptor, asset->runtime.fingerprint, asset->runtime.is_engine_asset, file_system_t::get_filename_from_path(asset->runtime.relative_path).c_str());
 		}
 
 		render_service.tick();
@@ -161,11 +162,30 @@ namespace brc
 		char* guid_cur		= guid_text;
 		char_util::append_u64(guid_cur, guid_text + sizeof(guid_text), thumbnail_guid);
 
-		_cache_path = editor_project_t::get()._runtime.cache_path;
-		_cache_path += guid_text;
-		_cache_path += ".brc_bin";
+		const string_t* const cache_dirs[] = {
+			&editor_asset_io_t::get_cache_dir(true),
+			&editor_asset_io_t::get_cache_dir(false),
+		};
 
-		if (!file_system_t::exists(_cache_path.c_str()))
+		bool found = false;
+
+		for (const string_t* cache_dir : cache_dirs)
+		{
+			if (cache_dir->empty())
+				continue;
+
+			_cache_path = *cache_dir;
+			_cache_path += guid_text;
+			_cache_path += ".brc_bin";
+
+			if (file_system_t::exists(_cache_path.c_str()))
+			{
+				found = true;
+				break;
+			}
+		}
+
+		if (!found)
 			return;
 
 		resource_manager_t& resource_manager = resource_manager_t::get();

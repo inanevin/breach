@@ -698,7 +698,7 @@ namespace brc
 		for (const editor_asset_dependency_t& resource : project_resources)
 		{
 			const editor_asset_t* asset		  = asset_manager.find_asset(resource.sid);
-			const string_t		  cache_path  = (asset != nullptr && asset->runtime.is_engine_asset ? editor_directories_t::get_editor_resource_cache() : project_cache_path) + std::to_string(resource.sid) + ".brc_bin";
+			const string_t		  cache_path  = editor_asset_io_t::get_cache_dir(asset != nullptr && asset->runtime.is_engine_asset) + std::to_string(resource.sid) + ".brc_bin";
 			istream_t			  cached_file = serializer_t::load_from_file(cache_path.c_str());
 
 			if (cached_file.empty())

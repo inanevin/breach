@@ -77,7 +77,7 @@ namespace brc
 
 #pragma region impl
 
-		void request_thumbnail(sid_t asset_guid, sid_t thumbnail_guid, sid_t descriptor, u64 fingerprint, const char* display_name = nullptr);
+		void request_thumbnail(sid_t asset_guid, sid_t thumbnail_guid, sid_t descriptor, u64 fingerprint, bool is_engine_asset, const char* display_name = nullptr);
 		void cancel_asset(sid_t asset_guid);
 		void tick();
 
@@ -98,6 +98,7 @@ namespace brc
 			sid_t thumbnail_guid	= NULL_SID;
 			sid_t descriptor		= NULL_SID;
 			u64	  fingerprint		= 0;
+			bool  is_engine_asset	= false;
 		};
 
 		struct pending_render_t

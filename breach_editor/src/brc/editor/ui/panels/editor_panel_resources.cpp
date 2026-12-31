@@ -20,6 +20,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 */
 #include "editor/ui/panels/editor_panel_resources.hpp"
+#include "editor/assets/editor_asset_io.hpp"
 #include "editor/assets/editor_asset_manager.hpp"
 #include "editor/editor_directories.hpp"
 #include "editor/editor_project.hpp"
@@ -277,7 +278,7 @@ namespace brc
 		const char*					  name			= !display_name.empty() ? display_name.c_str() : (debug_name != nullptr && debug_name[0] != '\0' ? debug_name : hash_text.c_str());
 
 		const editor_asset_descriptor_t* descriptor = asset != nullptr ? asset_manager.find_descriptor(asset->descriptor) : nullptr;
-		string_t						 cache_path = (asset != nullptr && asset->runtime.is_engine_asset ? editor_directories_t::get_editor_resource_cache() : editor_project_t::get()._runtime.cache_path) + hash_text + ".brc_bin";
+		string_t						 cache_path = editor_asset_io_t::get_cache_dir(asset != nullptr && asset->runtime.is_engine_asset) + hash_text + ".brc_bin";
 
 		if (asset == nullptr && !file_system_t::exists(cache_path.c_str()))
 			cache_path = editor_directories_t::get_editor_resource_cache() + hash_text + ".brc_bin";

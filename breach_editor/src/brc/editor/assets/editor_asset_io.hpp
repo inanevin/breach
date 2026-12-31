@@ -95,24 +95,26 @@ namespace brc
 	public:
 		editor_asset_io_t() = delete;
 
-		static void			  register_descriptors(editor_asset_manager_t& manager);
-		static string_t		  file_path(const editor_asset_t& asset);
-		static bool			  read_ids(const string_t& path, sid_t& guid, sid_t& thumbnail_guid);
-		static bool			  read_index(const string_t& path, editor_asset_t& out, u64 skip_hash = 0);
-		static bool			  read_file(const string_t& path, nlohmann::json& out, u64* hash = nullptr, u64 skip_hash = 0);
-		static bool			  read(const editor_asset_t& asset, nlohmann::json& out);
-		static u64			  payload_fingerprint(u32 wire_version, u32 raw_blob_version, const nlohmann::json& doc);
-		static nlohmann::json read_source(const editor_asset_t& asset);
-		static nlohmann::json read_options(const editor_asset_t& asset);
-		static nlohmann::json read_metadata(const editor_asset_t& asset);
-		static bool			  create(editor_asset_t& asset, const editor_asset_update_t& update);
-		static bool			  save(editor_asset_t& asset, const editor_asset_update_t& update, bool& needs_cook, bool& metadata_changed);
-		static bool			  rewrite_ids(editor_asset_t& asset, const string_t& path);
-		static bool			  write_import(const string_t& path, const editor_asset_t& asset, const editor_asset_update_t& update);
-		static bool			  load_mesh_def(sid_t mesh_guid, mesh_def_t& out_def);
-		static sid_t		  resolve_mesh_preview_skeleton(sid_t mesh_guid, const editor_mesh_preview_t* preview = nullptr);
-		static bool			  load_animation_def(sid_t animation_guid, animation_def_t& out_def);
-		static bool			  load_skeleton_def(sid_t skeleton_guid, skeleton_def_t& out_def);
+		static void			   register_descriptors(editor_asset_manager_t& manager);
+		static string_t		   file_path(const editor_asset_t& asset);
+		static const string_t& get_cache_dir(const editor_asset_t& asset);
+		static const string_t& get_cache_dir(bool is_engine_asset);
+		static bool			   read_ids(const string_t& path, sid_t& guid, sid_t& thumbnail_guid);
+		static bool			   read_index(const string_t& path, editor_asset_t& out, u64 skip_hash = 0);
+		static bool			   read_file(const string_t& path, nlohmann::json& out, u64* hash = nullptr, u64 skip_hash = 0);
+		static bool			   read(const editor_asset_t& asset, nlohmann::json& out);
+		static u64			   payload_fingerprint(u32 wire_version, u32 raw_blob_version, const nlohmann::json& doc);
+		static nlohmann::json  read_source(const editor_asset_t& asset);
+		static nlohmann::json  read_options(const editor_asset_t& asset);
+		static nlohmann::json  read_metadata(const editor_asset_t& asset);
+		static bool			   create(editor_asset_t& asset, const editor_asset_update_t& update);
+		static bool			   save(editor_asset_t& asset, const editor_asset_update_t& update, bool& needs_cook, bool& metadata_changed);
+		static bool			   rewrite_ids(editor_asset_t& asset, const string_t& path);
+		static bool			   write_import(const string_t& path, const editor_asset_t& asset, const editor_asset_update_t& update);
+		static bool			   load_mesh_def(sid_t mesh_guid, mesh_def_t& out_def);
+		static sid_t		   resolve_mesh_preview_skeleton(sid_t mesh_guid, const editor_mesh_preview_t* preview = nullptr);
+		static bool			   load_animation_def(sid_t animation_guid, animation_def_t& out_def);
+		static bool			   load_skeleton_def(sid_t skeleton_guid, skeleton_def_t& out_def);
 
 		template <typename T> static bool load_source(sid_t guid, T& out)
 		{

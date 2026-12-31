@@ -396,6 +396,16 @@ namespace brc
 		return root + asset.runtime.relative_path;
 	}
 
+	const string_t& editor_asset_io_t::get_cache_dir(const editor_asset_t& asset)
+	{
+		return get_cache_dir(asset.runtime.is_engine_asset);
+	}
+
+	const string_t& editor_asset_io_t::get_cache_dir(bool is_engine_asset)
+	{
+		return is_engine_asset ? editor_directories_t::get_editor_resource_cache() : editor_project_t::get()._runtime.cache_path;
+	}
+
 	bool editor_asset_io_t::read_file(const string_t& path, nlohmann::json& out, u64* hash, u64 skip_hash)
 	{
 		vector_t<u8> bytes = {};

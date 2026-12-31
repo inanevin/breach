@@ -362,7 +362,6 @@ namespace brc
 
 	u32 editor_asset_validator_t::validate_project_assets(editor_asset_manager_t& manager)
 	{
-		const string_t&						   cache_path	= editor_project_t::get()._runtime.cache_path;
 		hash_map_t<sid_t, cached_shader_def_t> shader_cache = {};
 		u32									   broken_count = 0;
 
@@ -536,12 +535,13 @@ namespace brc
 
 			if (asset.runtime.is_broken())
 			{
+				const string_t& asset_cache_dir = editor_asset_io_t::get_cache_dir(asset);
 				++broken_count;
 				asset.runtime.fingerprint = 0;
-				delete_cached_bin_if_exists(cache_path, asset.guid);
+				delete_cached_bin_if_exists(asset_cache_dir, asset.guid);
 
 				if (descriptor != nullptr && descriptor->thumbnail_mode != editor_asset_thumbnail_mode_e::builtin)
-					delete_cached_bin_if_exists(cache_path, asset.thumbnail_guid);
+					delete_cached_bin_if_exists(asset_cache_dir, asset.thumbnail_guid);
 			}
 		}
 
@@ -564,6 +564,9 @@ namespace brc
 		for (const auto& pair : manager._table_assets)
 		{
 			const editor_asset_t& asset = pair.second;
+
+			if (asset.runtime.is_engine_asset)
+				continue;
 
 			if (asset.guid != NULL_SID)
 				valid_guids.emplace(asset.guid, 1);
@@ -669,8 +672,6 @@ namespace brc
 
 	u32 editor_asset_validator_t::cook_stale_project_assets(editor_asset_manager_t& manager, editor_work_context_t& work_context)
 	{
-		const string_t& cache_path = editor_project_t::get()._runtime.cache_path;
-
 		struct startup_cook_entry_t
 		{
 			string_t source_full_path	 = {};
@@ -692,7 +693,12 @@ namespace brc
 			if (asset.runtime.is_broken() || descriptor == nullptr || descriptor->cook_fn == nullptr)
 				continue;
 
-			asset.runtime.fingerprint = read_cached_fingerprint(cache_path, asset.guid, descriptor->wire_version);
+			const string_t& asset_cache_dir = editor_asset_io_t::get_cache_dir(asset);
+
+			if (asset_cache_dir.empty())
+				continue;
+
+			asset.runtime.fingerprint = read_cached_fingerprint(asset_cache_dir, asset.guid, descriptor->wire_version);
 
 			string_t source_full_path = {};
 
@@ -712,7 +718,7 @@ namespace brc
 				if (needs_cook)
 					needs_thumb = true;
 				else
-					needs_thumb = read_cached_fingerprint(cache_path, asset.thumbnail_guid, texture_loader_t::WIRE_VERSION) != editor_asset_thumbnailer_t::make_thumbnail_fingerprint(expected_fp);
+					needs_thumb = read_cached_fingerprint(asset_cache_dir, asset.thumbnail_guid, texture_loader_t::WIRE_VERSION) != editor_asset_thumbnailer_t::make_thumbnail_fingerprint(expected_fp);
 			}
 
 			if (needs_cook || needs_thumb)
@@ -727,7 +733,7 @@ namespace brc
 			}
 		}
 
-		if (stale_assets.empty() || cache_path.empty())
+		if (stale_assets.empty())
 			return 0;
 
 		const u32 total_to_cook = static_cast<u32>(stale_assets.size());
@@ -746,6 +752,11 @@ namespace brc
 			const editor_asset_descriptor_t* descriptor = manager.find_descriptor(asset.descriptor);
 
 			if (descriptor == nullptr || descriptor->cook_fn == nullptr)
+				continue;
+
+			const string_t& asset_cache_dir = editor_asset_io_t::get_cache_dir(asset);
+
+			if (asset_cache_dir.empty())
 				continue;
 
 			const string_t asset_name  = !asset.runtime.relative_path.empty() ? file_system_t::get_filename_from_path(asset.runtime.relative_path) : string_t("asset");
@@ -776,9 +787,9 @@ namespace brc
 
 			if (entry.needs_cook)
 			{
-				make_cache_bin_path(cache_path, asset.guid, asset_cache);
+				make_cache_bin_path(asset_cache_dir, asset.guid, asset_cache);
 
-				if (editor_asset_cooker_t::cook_to_cache(descriptor->cook_fn, ctx, entry.fingerprint, cache_path.c_str(), asset_cache.c_str()))
+				if (editor_asset_cooker_t::cook_to_cache(descriptor->cook_fn, ctx, entry.fingerprint, asset_cache_dir.c_str(), asset_cache.c_str()))
 				{
 					asset.runtime.fingerprint = entry.fingerprint;
 					asset.runtime.issue_flags &= ~editor_asset_issue_cook_failed;
@@ -789,17 +800,17 @@ namespace brc
 					cook_ok					  = false;
 					asset.runtime.fingerprint = 0;
 					asset.runtime.issue_flags |= editor_asset_issue_cook_failed;
-					delete_cached_bin_if_exists(cache_path, asset.guid);
+					delete_cached_bin_if_exists(asset_cache_dir, asset.guid);
 
 					if (descriptor->thumbnail_mode != editor_asset_thumbnail_mode_e::builtin)
-						delete_cached_bin_if_exists(cache_path, asset.thumbnail_guid);
+						delete_cached_bin_if_exists(asset_cache_dir, asset.thumbnail_guid);
 
 					BRC_ERR("failed to cook asset during startup: {0}", asset.runtime.relative_path.c_str());
 				}
 			}
 
 			if (cook_ok && entry.needs_cpu_thumbnail && descriptor->thumbnail_fn != nullptr && asset.thumbnail_guid != NULL_SID)
-				editor_asset_thumbnailer_t::generate_and_save_cpu_thumbnail(descriptor->thumbnail_fn, ctx, asset.thumbnail_guid, entry.fingerprint, cache_path.c_str());
+				editor_asset_thumbnailer_t::generate_and_save_cpu_thumbnail(descriptor->thumbnail_fn, ctx, asset.thumbnail_guid, entry.fingerprint, asset_cache_dir.c_str());
 
 			frame_allocator_tls_t::reset();
 		}
