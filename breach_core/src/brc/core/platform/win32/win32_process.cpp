@@ -32,6 +32,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
+#include <algorithm>
 #include <psapi.h>
 #include <cstdio>
 #include <shellapi.h>
@@ -43,11 +44,21 @@ in GAME-LINKING-EXCEPTION.md.
 
 namespace
 {
-	u8						   g_key_down_map[512]		 = {};
-	brc::window_cursor_state_e g_cursor_state			 = brc::window_cursor_state_e::arrow;
-	HWND					   g_raw_input_target		 = nullptr;
-	HWND					   g_activation_mouse_target = nullptr;
-	UINT					   g_activation_mouse_msg	 = 0;
+	struct win32_fullscreen_restore_t
+	{
+		HWND				hwnd	  = nullptr;
+		WINDOWPLACEMENT		placement = {};
+		LONG_PTR			style	  = 0;
+		LONG_PTR			ex_style  = 0;
+		brc::window_style_e brc_style = brc::window_style_e::app_window;
+	};
+
+	u8										  g_key_down_map[512]		= {};
+	brc::window_cursor_state_e				  g_cursor_state			= brc::window_cursor_state_e::arrow;
+	HWND									  g_raw_input_target		= nullptr;
+	HWND									  g_activation_mouse_target = nullptr;
+	UINT									  g_activation_mouse_msg	= 0;
+	brc::vector_t<win32_fullscreen_restore_t> g_fullscreen_restores		= {};
 
 	void set_key_down(u32 key, bool down)
 	{
@@ -423,7 +434,7 @@ namespace
 			}
 			break;
 		case WM_NCCALCSIZE:
-			if (runtime->style == brc::window_style_e::borderless)
+			if (runtime->style == brc::window_style_e::borderless && !runtime->has_flag(brc::window_runtime_flags_e::fullscreen))
 			{
 				if (w_param == TRUE)
 				{
@@ -434,11 +445,11 @@ namespace
 			}
 			break;
 		case WM_NCPAINT:
-			if (runtime->style == brc::window_style_e::borderless)
+			if (runtime->style == brc::window_style_e::borderless && !runtime->has_flag(brc::window_runtime_flags_e::fullscreen))
 				return 0;
 			break;
 		case WM_NCACTIVATE:
-			if (runtime->style == brc::window_style_e::borderless)
+			if (runtime->style == brc::window_style_e::borderless && !runtime->has_flag(brc::window_runtime_flags_e::fullscreen))
 				return TRUE;
 			break;
 		case WM_MOUSEACTIVATE: {
@@ -451,7 +462,7 @@ namespace
 			return MA_ACTIVATE;
 		}
 		case WM_GETMINMAXINFO:
-			if (runtime->style == brc::window_style_e::borderless)
+			if (runtime->style == brc::window_style_e::borderless && !runtime->has_flag(brc::window_runtime_flags_e::fullscreen))
 			{
 				MINMAXINFO* min_max_info = reinterpret_cast<MINMAXINFO*>(l_param);
 				apply_borderless_min_max_info(hwnd, *min_max_info);
@@ -461,7 +472,7 @@ namespace
 		case WM_NCHITTEST: {
 			const LRESULT result = DefWindowProcA(hwnd, msg, w_param, l_param);
 
-			if (result != HTCLIENT || runtime->style != brc::window_style_e::borderless)
+			if (result != HTCLIENT || runtime->style != brc::window_style_e::borderless || runtime->has_flag(brc::window_runtime_flags_e::fullscreen))
 				return result;
 
 			POINT		  pt	 = {GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param)};
@@ -1719,6 +1730,11 @@ namespace brc
 		if (g_raw_input_target == hwnd)
 			g_raw_input_target = nullptr;
 
+		const auto restore_it = std::find_if(g_fullscreen_restores.begin(), g_fullscreen_restores.end(), [&](const win32_fullscreen_restore_t& entry) { return entry.hwnd == hwnd; });
+
+		if (restore_it != g_fullscreen_restores.end())
+			g_fullscreen_restores.erase(restore_it);
+
 		const HICON icons[] = {
 			reinterpret_cast<HICON>(SendMessageW(hwnd, WM_SETICON, ICON_BIG, 0)),
 			reinterpret_cast<HICON>(SendMessageW(hwnd, WM_SETICON, ICON_SMALL, 0)),
@@ -1812,10 +1828,76 @@ namespace brc
 	{
 		HWND hwnd = static_cast<HWND>(window_handle);
 		BRC_ASSERT(hwnd != nullptr);
+
+		window_runtime_t* const runtime = reinterpret_cast<window_runtime_t*>(GetWindowLongPtr(hwnd, GWLP_USERDATA));
+
+		if (runtime != nullptr && runtime->has_flag(window_runtime_flags_e::fullscreen))
+			return;
+
 		const bool is_maximized = IsZoomed(hwnd) != FALSE;
 
 		if (is_maximized != maximized)
 			ShowWindow(hwnd, maximized ? SW_MAXIMIZE : SW_RESTORE);
+	}
+
+	void process_t::set_window_fullscreen(void* window_handle, bool fullscreen)
+	{
+		HWND hwnd = static_cast<HWND>(window_handle);
+		BRC_ASSERT(hwnd != nullptr);
+
+		window_runtime_t* const runtime = reinterpret_cast<window_runtime_t*>(GetWindowLongPtr(hwnd, GWLP_USERDATA));
+		BRC_ASSERT(runtime != nullptr);
+
+		if (runtime->has_flag(window_runtime_flags_e::fullscreen) == fullscreen)
+			return;
+
+		if (fullscreen)
+		{
+			MONITORINFO monitor_info = {};
+
+			if (!get_monitor_info(hwnd, monitor_info))
+				return;
+
+			win32_fullscreen_restore_t restore = {};
+			restore.hwnd					   = hwnd;
+			restore.placement.length		   = sizeof(WINDOWPLACEMENT);
+			restore.style					   = GetWindowLongPtr(hwnd, GWL_STYLE);
+			restore.ex_style				   = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+			restore.brc_style				   = runtime->style;
+			GetWindowPlacement(hwnd, &restore.placement);
+
+			const auto existing_it = std::find_if(g_fullscreen_restores.begin(), g_fullscreen_restores.end(), [&](const win32_fullscreen_restore_t& entry) { return entry.hwnd == hwnd; });
+
+			if (existing_it != g_fullscreen_restores.end())
+				*existing_it = restore;
+			else
+				g_fullscreen_restores.push_back(restore);
+
+			runtime->set_flag(window_runtime_flags_e::fullscreen, true);
+			runtime->style = window_style_e::borderless;
+
+			const RECT& monitor_rect = monitor_info.rcMonitor;
+			SetWindowLongPtr(hwnd, GWL_STYLE, static_cast<LONG_PTR>(WS_POPUP | WS_VISIBLE));
+			SetWindowPos(hwnd, HWND_TOP, monitor_rect.left, monitor_rect.top, monitor_rect.right - monitor_rect.left, monitor_rect.bottom - monitor_rect.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+		}
+		else
+		{
+			runtime->set_flag(window_runtime_flags_e::fullscreen, false);
+
+			const auto restore_it = std::find_if(g_fullscreen_restores.begin(), g_fullscreen_restores.end(), [&](const win32_fullscreen_restore_t& entry) { return entry.hwnd == hwnd; });
+
+			if (restore_it == g_fullscreen_restores.end())
+				return;
+
+			const win32_fullscreen_restore_t restore = *restore_it;
+			g_fullscreen_restores.erase(restore_it);
+
+			runtime->style = restore.brc_style;
+			SetWindowLongPtr(hwnd, GWL_STYLE, restore.style);
+			SetWindowLongPtr(hwnd, GWL_EXSTYLE, restore.ex_style);
+			SetWindowPlacement(hwnd, &restore.placement);
+			SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+		}
 	}
 
 	void process_t::bring_to_front(void* window_handle)

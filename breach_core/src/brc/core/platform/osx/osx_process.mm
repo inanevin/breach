@@ -318,7 +318,7 @@ namespace
 
 	border_hit_e hit_test_border(const brc::window_runtime_t& runtime, brc::vec2i16_t client_px)
 	{
-		if (runtime.style != brc::window_style_e::borderless || runtime.has_flag(brc::window_runtime_flags_e::maximized))
+		if (runtime.style != brc::window_style_e::borderless || runtime.has_flag(brc::window_runtime_flags_e::maximized) || runtime.has_flag(brc::window_runtime_flags_e::fullscreen))
 			return border_hit_e::none;
 
 		const i32 border = std::max<i32>(static_cast<i32>(runtime.resize_border_width), static_cast<i32>(std::round(6.0f * runtime.monitor_info.dpi_scale)));
@@ -418,6 +418,9 @@ namespace
 @property(nonatomic, strong) BrcWindowDelegate*		brcDelegate;
 @property(nonatomic, assign) BOOL					brcIsAlpha;
 @property(nonatomic, assign) BOOL					brcMaximized;
+@property(nonatomic, assign) BOOL					brcFullscreenRequested;
+@property(nonatomic, assign) BOOL					brcRestoreStyleOnExitFullscreen;
+@property(nonatomic, assign) NSWindowStyleMask		brcRestoreStyleMask;
 @property(nonatomic, assign) NSRect					brcRestoreFrame;
 @end
 
@@ -515,7 +518,7 @@ namespace
 
 	[self updateMousePosFromEvent:event];
 
-	if (down && buttonNumber == 0 && runtime->style == brc::window_style_e::borderless)
+	if (down && buttonNumber == 0 && runtime->style == brc::window_style_e::borderless && !runtime->has_flag(brc::window_runtime_flags_e::fullscreen))
 	{
 		const border_hit_e hit = hit_test_border(*runtime, runtime->mouse_position);
 
@@ -868,16 +871,19 @@ namespace
 
 	if (emitResize)
 	{
-		const bool minimized		 = [window isMiniaturized] != NO;
-		BrcWindow* brc_win			 = [window isKindOfClass:[BrcWindow class]] ? (BrcWindow*)window : nil;
-		const bool maximized		 = brc_win != nil ? (brc_win.brcMaximized != NO) : ([window isZoomed] != NO);
-		const bool minimized_changed = runtime->has_flag(brc::window_runtime_flags_e::minimized) != minimized;
-		const bool maximized_changed = runtime->has_flag(brc::window_runtime_flags_e::maximized) != maximized;
+		const bool minimized		  = [window isMiniaturized] != NO;
+		const bool fullscreen		  = ([window styleMask] & NSWindowStyleMaskFullScreen) != 0;
+		BrcWindow* brc_win			  = [window isKindOfClass:[BrcWindow class]] ? (BrcWindow*)window : nil;
+		const bool maximized		  = !fullscreen && (brc_win != nil ? (brc_win.brcMaximized != NO) : ([window isZoomed] != NO));
+		const bool minimized_changed  = runtime->has_flag(brc::window_runtime_flags_e::minimized) != minimized;
+		const bool maximized_changed  = runtime->has_flag(brc::window_runtime_flags_e::maximized) != maximized;
+		const bool fullscreen_changed = runtime->has_flag(brc::window_runtime_flags_e::fullscreen) != fullscreen;
 
 		runtime->set_flag(brc::window_runtime_flags_e::minimized, minimized);
 		runtime->set_flag(brc::window_runtime_flags_e::maximized, maximized);
+		runtime->set_flag(brc::window_runtime_flags_e::fullscreen, fullscreen);
 
-		if (runtime->size.x != new_size.x || runtime->size.y != new_size.y || minimized_changed || maximized_changed)
+		if (runtime->size.x != new_size.x || runtime->size.y != new_size.y || minimized_changed || maximized_changed || fullscreen_changed)
 		{
 			runtime->size	   = new_size;
 			runtime->true_size = true_sz;
@@ -912,6 +918,63 @@ namespace
 - (void)windowDidDeminiaturize:(NSNotification*)notification
 {
 	[self syncGeometry:[notification object] emitResize:YES emitRepos:NO];
+}
+
+- (void)windowDidEnterFullScreen:(NSNotification*)notification
+{
+	NSWindow*  window  = [notification object];
+	BrcWindow* brc_win = [window isKindOfClass:[BrcWindow class]] ? (BrcWindow*)window : nil;
+
+	if (brc_win != nil)
+	{
+		brc_win.brcFullscreenRequested = NO;
+		brc_win.brcMaximized		   = NO;
+	}
+
+	[self syncGeometry:window emitResize:YES emitRepos:YES];
+}
+
+- (void)windowDidExitFullScreen:(NSNotification*)notification
+{
+	NSWindow*  window  = [notification object];
+	BrcWindow* brc_win = [window isKindOfClass:[BrcWindow class]] ? (BrcWindow*)window : nil;
+
+	if (brc_win != nil)
+	{
+		brc_win.brcFullscreenRequested = NO;
+
+		if (brc_win.brcRestoreStyleOnExitFullscreen)
+		{
+			brc_win.brcRestoreStyleOnExitFullscreen = NO;
+			[brc_win setStyleMask:brc_win.brcRestoreStyleMask];
+		}
+	}
+
+	[self syncGeometry:window emitResize:YES emitRepos:YES];
+}
+
+- (void)windowDidFailToEnterFullScreen:(NSWindow*)window
+{
+	BrcWindow* brc_win = [window isKindOfClass:[BrcWindow class]] ? (BrcWindow*)window : nil;
+
+	if (brc_win != nil)
+	{
+		brc_win.brcFullscreenRequested = NO;
+
+		if (brc_win.brcRestoreStyleOnExitFullscreen)
+		{
+			brc_win.brcRestoreStyleOnExitFullscreen = NO;
+			[brc_win setStyleMask:brc_win.brcRestoreStyleMask];
+		}
+	}
+}
+
+- (void)windowDidFailToExitFullScreen:(NSWindow*)window
+{
+	BrcWindow* brc_win = [window isKindOfClass:[BrcWindow class]] ? (BrcWindow*)window : nil;
+
+	if (brc_win != nil)
+		brc_win.brcFullscreenRequested = NO;
 }
 
 - (void)windowDidBecomeKey:(NSNotification*)notification
@@ -1746,6 +1809,9 @@ namespace brc
 				[window setHasShadow:NO];
 			}
 
+			if (window_style == window_style_e::app_window)
+				[window setCollectionBehavior:[window collectionBehavior] | NSWindowCollectionBehaviorFullScreenPrimary];
+
 			if (always_on_top)
 				[window setLevel:NSFloatingWindowLevel];
 
@@ -1835,7 +1901,7 @@ namespace brc
 		{
 			BrcWindow* window = (__bridge BrcWindow*)window_handle;
 
-			if (window.brcMaximized)
+			if (window.brcMaximized || ([window styleMask] & NSWindowStyleMaskFullScreen) != 0)
 				return;
 
 			const CGFloat scale = get_window_scale(window);
@@ -1955,6 +2021,9 @@ namespace brc
 		{
 			BrcWindow* window = (__bridge BrcWindow*)window_handle;
 
+			if (([window styleMask] & NSWindowStyleMaskFullScreen) != 0)
+				return;
+
 			if (window.brcMaximized == (maximized ? YES : NO))
 				return;
 
@@ -1973,6 +2042,52 @@ namespace brc
 
 				if (!NSIsEmptyRect(window.brcRestoreFrame))
 					[window setFrame:window.brcRestoreFrame display:YES];
+			}
+		}
+	}
+
+	void process_t::set_window_fullscreen(void* window_handle, bool fullscreen)
+	{
+		if (window_handle == nullptr)
+			return;
+
+		@autoreleasepool
+		{
+			BrcWindow* window		 = (__bridge BrcWindow*)window_handle;
+			const BOOL is_fullscreen = ([window styleMask] & NSWindowStyleMaskFullScreen) != 0;
+
+			if (fullscreen)
+			{
+				if (is_fullscreen || window.brcFullscreenRequested)
+					return;
+
+				window.brcFullscreenRequested = YES;
+				window.brcMaximized			  = NO;
+
+				if (([window styleMask] & NSWindowStyleMaskTitled) == 0)
+				{
+					NSString* title						   = [window title];
+					window.brcRestoreStyleMask			   = [window styleMask];
+					window.brcRestoreStyleOnExitFullscreen = YES;
+					[window setStyleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable];
+
+					if (title != nil)
+						[window setTitle:title];
+				}
+
+				[window setCollectionBehavior:[window collectionBehavior] | NSWindowCollectionBehaviorFullScreenPrimary];
+				[NSApp activateIgnoringOtherApps:YES];
+				[window makeKeyAndOrderFront:nil];
+				[window toggleFullScreen:nil];
+			}
+			else
+			{
+				window.brcFullscreenRequested = NO;
+
+				if (!is_fullscreen)
+					return;
+
+				[window toggleFullScreen:nil];
 			}
 		}
 	}

@@ -146,6 +146,7 @@ namespace brc
 		high_frequency_input = 1 << 2,
 		minimized			 = 1 << 3,
 		maximized			 = 1 << 4,
+		fullscreen			 = 1 << 5,
 	};
 
 	/// <summary>

@@ -185,23 +185,36 @@ namespace brc
 		process_t::get_all_monitors(monitors);
 		BRC_ASSERT(!monitors.empty());
 
-		const monitor_info_t& monitor		  = process_t::find_primary_monitor(monitors);
-		const vec2u16_t		  window_size	  = _package_meta.is_fullscreen ? monitor.size : _package_meta.window_resolution;
-		const vec2i16_t		  window_position = _package_meta.is_fullscreen ? monitor.position
-																			: vec2i16_t{
-																				  static_cast<i16>(monitor.position.x + (static_cast<i32>(monitor.work_size.x) - static_cast<i32>(window_size.x)) / 2),
-																				  static_cast<i16>(monitor.position.y + (static_cast<i32>(monitor.work_size.y) - static_cast<i32>(window_size.y)) / 2),
-																			  };
-		const window_style_e  window_style	  = _package_meta.is_fullscreen ? window_style_e::borderless : _package_meta.window_style;
+		const monitor_info_t& monitor			 = process_t::find_primary_monitor(monitors);
+		const bool			  is_true_fullscreen = _package_meta.is_fullscreen && _package_meta.window_style == window_style_e::borderless;
+		const bool			  is_maximized		 = _package_meta.is_fullscreen && _package_meta.window_style != window_style_e::borderless;
+
+		const u16 clamped_w = _package_meta.window_resolution.x != 0 && _package_meta.window_resolution.x < monitor.work_size.x ? _package_meta.window_resolution.x : monitor.work_size.x;
+		const u16 clamped_h = _package_meta.window_resolution.y != 0 && _package_meta.window_resolution.y < monitor.work_size.y ? _package_meta.window_resolution.y : monitor.work_size.y;
+
+		const vec2u16_t window_size = {
+			_package_meta.is_fullscreen ? clamped_w : _package_meta.window_resolution.x,
+			_package_meta.is_fullscreen ? clamped_h : _package_meta.window_resolution.y,
+		};
+
+		const vec2i16_t window_position = {
+			static_cast<i16>(monitor.position.x + (static_cast<i32>(monitor.work_size.x) - static_cast<i32>(window_size.x)) / 2),
+			static_cast<i16>(monitor.position.y + (static_cast<i32>(monitor.work_size.y) - static_cast<i32>(window_size.y)) / 2),
+		};
 
 		_window.set_flag(window_runtime_flags_e::high_frequency_input);
 
-		if (!process_t::create_window("Breach Game", window_position, window_size, window_style, 1.0f, false, _window))
+		if (!process_t::create_window("Breach Game", window_position, window_size, _package_meta.window_style, 1.0f, false, _window))
 			return fail_init("Failed to create the game window.");
 
 		_window_initialized				 = true;
 		_window.event_callback			 = &game_t::on_window_event;
 		_window.event_callback_user_data = this;
+
+		if (is_true_fullscreen)
+			process_t::set_window_fullscreen(_window.window_handle, true);
+		else if (is_maximized)
+			process_t::set_window_maximized(_window.window_handle, true);
 
 		if (!_world_controller.init(_window.size, _package_meta))
 			return fail_init("Failed to load the main world.");
@@ -209,7 +222,7 @@ namespace brc
 		_world_controller_initialized = true;
 
 		game_renderer_config_t renderer_config = config.renderer;
-		renderer_config.is_fullscreen		   = _package_meta.is_fullscreen;
+		renderer_config.is_fullscreen		   = is_true_fullscreen;
 
 		if (!_renderer.init(_window, _world_controller, renderer_config))
 			return fail_init("Failed to initialize the game renderer.");

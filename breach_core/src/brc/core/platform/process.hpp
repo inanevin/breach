@@ -238,6 +238,9 @@ namespace brc
 		/// <summary>[Engine Internal] Maximizes or restores <paramref name="window_handle"/>.</summary>
 		static void set_window_maximized(void* window_handle, bool maximized);
 
+		/// <summary>[Engine Internal] Enters or exits native fullscreen mode for <paramref name="window_handle"/>.</summary>
+		static void set_window_fullscreen(void* window_handle, bool fullscreen);
+
 		/// <summary>[Engine Internal] Brings <paramref name="window_handle"/> to the foreground and activates it.</summary>
 		static void bring_to_front(void* window_handle);
 
