@@ -305,6 +305,7 @@ namespace brc
 			{
 				IRCompilerSetStageInGenerationMode(compiler, IRStageInCodeGenerationModeUseMetalVertexFetch);
 				IRCompilerSetInputTopology(compiler, IRInputTopologyTriangle);
+				IRCompilerSetCompatibilityFlags(compiler, IRCompatibilityFlagPositionInvariance);
 			}
 
 			IRObject* dxil_obj = IRObjectCreateFromDXIL(dxil.data(), dxil.size(), IRBytecodeOwnershipNone);

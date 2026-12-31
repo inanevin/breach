@@ -658,17 +658,45 @@ namespace brc
 			IRDescriptorTableSetBufferView(entry, &view);
 		}
 
+		void apply_render_viewport(id<MTLRenderCommandEncoder> enc, const command_set_viewport_t& command)
+		{
+			const MTLViewport vp = {
+				.originX = static_cast<double>(command.x),
+				.originY = static_cast<double>(command.y),
+				.width	 = static_cast<double>(command.width),
+				.height	 = static_cast<double>(command.height),
+				.znear	 = static_cast<double>(command.min_depth),
+				.zfar	 = static_cast<double>(command.max_depth),
+			};
+
+			[enc setViewport:vp];
+		}
+
+		void apply_render_scissor(id<MTLRenderCommandEncoder> enc, NSUInteger max_w, NSUInteger max_h, const command_set_scissors_t& command)
+		{
+			const NSUInteger x = std::min<NSUInteger>(static_cast<NSUInteger>(command.x), max_w);
+			const NSUInteger y = std::min<NSUInteger>(static_cast<NSUInteger>(command.y), max_h);
+			const NSUInteger w = std::min<NSUInteger>(static_cast<NSUInteger>(command.width), max_w - x);
+			const NSUInteger h = std::min<NSUInteger>(static_cast<NSUInteger>(command.height), max_h - y);
+
+			const MTLScissorRect rect = {
+				.x		= x,
+				.y		= y,
+				.width	= w,
+				.height = h,
+			};
+
+			[enc setScissorRect:rect];
+		}
+
 		void end_active_encoder(metal_command_buffer_t& cb)
 		{
 			if (cb.active_encoder == metal_encoder_kind_e::render)
 			{
 				if (cb.render_enc != nil)
 				{
-					if (cb.sync_fence != nil)
-					{
-						[cb.render_enc updateFence:cb.sync_fence afterStages:MTLRenderStageFragment];
-						cb.fence_signaled = true;
-					}
+					if (cb.queue_fence != nil)
+						[cb.render_enc updateFence:cb.queue_fence afterStages:MTLRenderStageFragment];
 
 					[cb.render_enc endEncoding];
 					cb.render_enc = nil;
@@ -678,11 +706,8 @@ namespace brc
 			{
 				if (cb.compute_enc != nil)
 				{
-					if (cb.sync_fence != nil)
-					{
-						[cb.compute_enc updateFence:cb.sync_fence];
-						cb.fence_signaled = true;
-					}
+					if (cb.queue_fence != nil)
+						[cb.compute_enc updateFence:cb.queue_fence];
 
 					[cb.compute_enc endEncoding];
 					cb.compute_enc = nil;
@@ -692,11 +717,8 @@ namespace brc
 			{
 				if (cb.blit_enc != nil)
 				{
-					if (cb.sync_fence != nil)
-					{
-						[cb.blit_enc updateFence:cb.sync_fence];
-						cb.fence_signaled = true;
-					}
+					if (cb.queue_fence != nil)
+						[cb.blit_enc updateFence:cb.queue_fence];
 
 					[cb.blit_enc endEncoding];
 					cb.blit_enc = nil;
@@ -720,8 +742,8 @@ namespace brc
 			cb.active_encoder = metal_encoder_kind_e::blit;
 			BRC_ASSERT(cb.blit_enc != nil);
 
-			if (cb.fence_signaled && cb.sync_fence != nil)
-				[cb.blit_enc waitForFence:cb.sync_fence];
+			if (cb.queue_fence != nil)
+				[cb.blit_enc waitForFence:cb.queue_fence];
 
 			return cb.blit_enc;
 		}
@@ -738,8 +760,8 @@ namespace brc
 			cb.active_encoder = metal_encoder_kind_e::compute;
 			BRC_ASSERT(cb.compute_enc != nil);
 
-			if (cb.fence_signaled && cb.sync_fence != nil)
-				[cb.compute_enc waitForFence:cb.sync_fence];
+			if (cb.queue_fence != nil)
+				[cb.compute_enc waitForFence:cb.queue_fence];
 
 			[cb.compute_enc setBuffer:state.heap_gpu_buffer.get_buffer() offset:0 atIndex:kIRDescriptorHeapBindPoint];
 			[cb.compute_enc setBuffer:state.heap_gpu_sampler.get_buffer() offset:0 atIndex:kIRSamplerHeapBindPoint];
@@ -789,8 +811,14 @@ namespace brc
 			cb.bound_gfx_pipeline  = {};
 			cb.gfx_constants_dirty = true;
 
-			if (cb.fence_signaled && cb.sync_fence != nil)
-				[cb.render_enc waitForFence:cb.sync_fence beforeStages:MTLRenderStageVertex];
+			if (cb.queue_fence != nil)
+				[cb.render_enc waitForFence:cb.queue_fence beforeStages:MTLRenderStageVertex | MTLRenderStageFragment];
+
+			if (cb.has_viewport)
+				apply_render_viewport(cb.render_enc, cb.cached_viewport);
+
+			if (cb.has_scissor)
+				apply_render_scissor(cb.render_enc, width, height, cb.cached_scissor);
 
 			id<MTLBuffer> res_heap = state.heap_gpu_buffer.get_buffer();
 			id<MTLBuffer> smp_heap = state.heap_gpu_sampler.get_buffer();
@@ -947,6 +975,7 @@ namespace brc
 		if (allocation == nil || residency_set == nil)
 			return;
 
+		std::lock_guard<std::mutex> lock(residency_mutex);
 		[residency_set addAllocation:allocation];
 		residency_dirty = true;
 	}
@@ -956,13 +985,19 @@ namespace brc
 		if (allocation == nil || residency_set == nil)
 			return;
 
+		std::lock_guard<std::mutex> lock(residency_mutex);
 		[residency_set removeAllocation:allocation];
 		residency_dirty = true;
 	}
 
 	void metal_backend_state_t::commit_residency_if_dirty()
 	{
-		if (!residency_dirty || residency_set == nil)
+		if (residency_set == nil)
+			return;
+
+		std::lock_guard<std::mutex> lock(residency_mutex);
+
+		if (!residency_dirty)
 			return;
 
 		[residency_set commit];
@@ -1143,8 +1178,8 @@ namespace brc
 			const gfx_handle_t queue_handle = cb.type == command_type_e::compute ? _queue_compute : (cb.type == command_type_e::transfer ? _queue_transfer : _queue_graphics);
 			metal_queue_t&	   q			= _state->queues.get(queue_handle);
 
-			_state->commit_residency_if_dirty();
-			cb.cmd_buf = [q.ptr commandBuffer];
+			cb.cmd_buf	   = [q.ptr commandBuffer];
+			cb.queue_fence = q.sync_fence;
 			BRC_ASSERT(cb.cmd_buf != nil);
 
 			if (cb.debug_name[0] != '\0')
@@ -1160,10 +1195,13 @@ namespace brc
 			cb.bound_compute_layout	   = {};
 			cb.bound_gfx_pipeline	   = {};
 			cb.bound_compute_pipeline  = {};
+			cb.cached_viewport		   = {};
+			cb.cached_scissor		   = {};
 			cb.render_pass_width	   = 0;
 			cb.render_pass_height	   = 0;
 			cb.debug_group_depth	   = 0;
-			cb.fence_signaled		   = false;
+			cb.has_viewport			   = false;
+			cb.has_scissor			   = false;
 			cb.render_pass_skipped	   = false;
 			cb.depth_read_only		   = false;
 			cb.gfx_constants_dirty	   = true;
@@ -1208,12 +1246,17 @@ namespace brc
 		@autoreleasepool
 		{
 			_state->commit_residency_if_dirty();
+			metal_queue_t& q = _state->queues.get(queue);
 
 			for (u8 i = 0; i < commands_count; i++)
 			{
 				metal_command_buffer_t& cb = _state->command_buffers.get(commands[i]);
 				BRC_ASSERT(cb.cmd_buf != nil);
 				BRC_ASSERT(cb.active_encoder == metal_encoder_kind_e::none);
+				BRC_ASSERT(cb.queue_fence == q.sync_fence);
+
+				if (q.serial_event != nil)
+					[cb.cmd_buf encodeSignalEvent:q.serial_event value:++q.serial_value];
 
 				[cb.cmd_buf commit];
 
@@ -1251,6 +1294,19 @@ namespace brc
 				[cb encodeWaitForEvent:sem.ptr value:semaphore_values[i]];
 			}
 
+			if (q.sync_fence != nil && q.sync_scratch != nil)
+			{
+				id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
+				BRC_ASSERT(blit != nil);
+				[blit waitForFence:q.sync_fence];
+				[blit fillBuffer:q.sync_scratch range:NSMakeRange(0, 4) value:0];
+				[blit updateFence:q.sync_fence];
+				[blit endEncoding];
+			}
+
+			if (q.serial_event != nil)
+				[cb encodeSignalEvent:q.serial_event value:++q.serial_value];
+
 			[cb commit];
 		}
 	}
@@ -1267,6 +1323,9 @@ namespace brc
 			metal_queue_t&		 q	= _state->queues.get(queue);
 			id<MTLCommandBuffer> cb = [q.ptr commandBuffer];
 			BRC_ASSERT(cb != nil);
+
+			if (q.serial_event != nil && q.serial_value > 0)
+				[cb encodeWaitForEvent:q.serial_event value:q.serial_value];
 
 			for (u8 i = 0; i < semaphore_count; i++)
 			{
@@ -1290,6 +1349,9 @@ namespace brc
 			metal_queue_t&		 q	= _state->queues.get(_queue_graphics);
 			id<MTLCommandBuffer> cb = [q.ptr commandBuffer];
 			BRC_ASSERT(cb != nil);
+
+			if (q.serial_event != nil && q.serial_value > 0)
+				[cb encodeWaitForEvent:q.serial_event value:q.serial_value];
 
 			for (u8 i = 0; i < swapchain_count; i++)
 			{
@@ -1509,7 +1571,7 @@ namespace brc
 					usage |= MTLTextureUsageShaderAtomic;
 			}
 
-			if (!is_depth && (desc.flags.is_set(texture_flags_e::tf_cubemap) || desc.view_count > 1))
+			if (desc.flags.is_set(texture_flags_e::tf_cubemap) || (!is_depth && desc.view_count > 1))
 				usage |= MTLTextureUsagePixelFormatView;
 
 			MTLTextureDescriptor* mtl_desc = [[MTLTextureDescriptor alloc] init];
@@ -1959,7 +2021,7 @@ namespace brc
 
 				MTLDepthStencilDescriptor* dsd = [[MTLDepthStencilDescriptor alloc] init];
 				dsd.depthCompareFunction	   = depth_test ? get_compare_function(desc.depth_stencil_desc.depth_compare) : MTLCompareFunctionAlways;
-				dsd.depthWriteEnabled		   = depth_write ? YES : NO;
+				dsd.depthWriteEnabled		   = (depth_test && depth_write) ? YES : NO;
 
 				if (enable_stencil)
 				{
@@ -1985,7 +2047,7 @@ namespace brc
 
 				ds_state = [_state->device newDepthStencilStateWithDescriptor:dsd];
 
-				if (depth_write)
+				if (depth_test && depth_write)
 				{
 					dsd.depthWriteEnabled = NO;
 					ds_state_ro			  = [_state->device newDepthStencilStateWithDescriptor:dsd];
@@ -2026,7 +2088,6 @@ namespace brc
 		cb.type					   = desc.type;
 		cb.record_timings		   = desc.record_timings;
 		cb.timings_collected	   = true;
-		cb.sync_fence			   = [_state->device newFence];
 
 		const size_t name_len = std::min<size_t>(std::strlen(desc.debug_name), sizeof(cb.debug_name) - 1);
 		BRC_MEMCPY(cb.debug_name, desc.debug_name, name_len);
@@ -2066,12 +2127,29 @@ namespace brc
 		if (_state->residency_set != nil)
 			[queue addResidencySet:_state->residency_set];
 
-		const gfx_handle_t id = _state->queues.add();
-		metal_queue_t&	   q  = _state->queues.get(id);
-		q.ptr				  = queue;
-		q.type				  = desc.type;
+		const gfx_handle_t queue_id = _state->queues.add();
+		metal_queue_t&	   q		= _state->queues.get(queue_id);
+		q.ptr						= queue;
+		q.sync_fence				= [_state->device newFence];
+		q.sync_scratch				= [_state->device newBufferWithLength:16 options:MTLResourceStorageModePrivate];
+		q.serial_event				= [_state->device newEvent];
+		q.serial_value				= 0;
+		q.type						= desc.type;
 
-		return id;
+		BRC_ASSERT(q.sync_fence != nil && q.sync_scratch != nil && q.serial_event != nil);
+
+		@autoreleasepool
+		{
+			id<MTLCommandBuffer>	  init_cb = [q.ptr commandBuffer];
+			id<MTLBlitCommandEncoder> blit	  = [init_cb blitCommandEncoder];
+			[blit fillBuffer:q.sync_scratch range:NSMakeRange(0, 4) value:0];
+			[blit updateFence:q.sync_fence];
+			[blit endEncoding];
+			[init_cb encodeSignalEvent:q.serial_event value:++q.serial_value];
+			[init_cb commit];
+		}
+
+		return queue_id;
 	}
 
 	gfx_handle_t metal_backend_t::create_empty_bind_layout()
@@ -2247,7 +2325,7 @@ namespace brc
 		end_active_encoder(cb);
 		cb.cmd_buf			 = nil;
 		cb.submitted_cmd_buf = nil;
-		cb.sync_fence		 = nil;
+		cb.queue_fence		 = nil;
 		_state->command_buffers.remove(id);
 	}
 
@@ -2261,7 +2339,11 @@ namespace brc
 		if (q.ptr != nil && _state->residency_set != nil)
 			[q.ptr removeResidencySet:_state->residency_set];
 
-		q.ptr = nil;
+		q.sync_fence   = nil;
+		q.sync_scratch = nil;
+		q.serial_event = nil;
+		q.serial_value = 0;
+		q.ptr		   = nil;
 		_state->queues.remove(id);
 	}
 
@@ -2656,25 +2738,13 @@ namespace brc
 		BRC_ASSERT(_state != nullptr);
 
 		metal_command_buffer_t& cb = _state->command_buffers.get(cmd_list);
+		cb.cached_scissor		   = command;
+		cb.has_scissor			   = true;
 
 		if (cb.render_pass_skipped || cb.render_enc == nil)
 			return;
 
-		const NSUInteger max_w = cb.render_pass_width;
-		const NSUInteger max_h = cb.render_pass_height;
-		const NSUInteger x	   = std::min<NSUInteger>(static_cast<NSUInteger>(command.x), max_w);
-		const NSUInteger y	   = std::min<NSUInteger>(static_cast<NSUInteger>(command.y), max_h);
-		const NSUInteger w	   = std::min<NSUInteger>(static_cast<NSUInteger>(command.width), max_w - x);
-		const NSUInteger h	   = std::min<NSUInteger>(static_cast<NSUInteger>(command.height), max_h - y);
-
-		const MTLScissorRect rect = {
-			.x		= x,
-			.y		= y,
-			.width	= w,
-			.height = h,
-		};
-
-		[cb.render_enc setScissorRect:rect];
+		apply_render_scissor(cb.render_enc, cb.render_pass_width, cb.render_pass_height, command);
 	}
 
 	void metal_backend_t::cmd_set_viewport(gfx_handle_t cmd_list, const command_set_viewport_t& command) const
@@ -2682,20 +2752,13 @@ namespace brc
 		BRC_ASSERT(_state != nullptr);
 
 		metal_command_buffer_t& cb = _state->command_buffers.get(cmd_list);
+		cb.cached_viewport		   = command;
+		cb.has_viewport			   = true;
 
 		if (cb.render_pass_skipped || cb.render_enc == nil)
 			return;
 
-		const MTLViewport vp = {
-			.originX = static_cast<double>(command.x),
-			.originY = static_cast<double>(command.y),
-			.width	 = static_cast<double>(command.width),
-			.height	 = static_cast<double>(command.height),
-			.znear	 = static_cast<double>(command.min_depth),
-			.zfar	 = static_cast<double>(command.max_depth),
-		};
-
-		[cb.render_enc setViewport:vp];
+		apply_render_viewport(cb.render_enc, command);
 	}
 
 	void metal_backend_t::cmd_bind_pipeline(gfx_handle_t cmd_list, const command_bind_pipeline_t& command) const

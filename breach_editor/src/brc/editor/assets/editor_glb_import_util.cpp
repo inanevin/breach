@@ -866,7 +866,13 @@ namespace brc
 			return false;
 		}
 
-		if (tangent_accessor < 0 && normal_accessor >= 0 && uv_accessor >= 0 && !mesh_util_t::generate_tangents(out))
+		if (normal_accessor < 0 && !mesh_util_t::generate_flat_normals(out))
+		{
+			BRC_ERR("failed to generate GLB static primitive flat normals");
+			return false;
+		}
+
+		if (tangent_accessor < 0 && !mesh_util_t::generate_tangents(out))
 		{
 			BRC_ERR("failed to generate GLB static primitive tangents");
 			return false;
@@ -1020,7 +1026,13 @@ namespace brc
 			return false;
 		}
 
-		if (tangent_accessor < 0 && normal_accessor >= 0 && uv_accessor >= 0 && !mesh_util_t::generate_tangents(out))
+		if (normal_accessor < 0 && !mesh_util_t::generate_flat_normals(out))
+		{
+			BRC_ERR("failed to generate GLB skinned primitive flat normals");
+			return false;
+		}
+
+		if (tangent_accessor < 0 && !mesh_util_t::generate_tangents(out))
 		{
 			BRC_ERR("failed to generate GLB skinned primitive tangents");
 			return false;

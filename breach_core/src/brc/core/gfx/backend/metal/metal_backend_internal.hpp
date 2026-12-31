@@ -31,9 +31,11 @@ in GAME-LINKING-EXCEPTION.md.
 #import <QuartzCore/CAMetalLayer.h>
 #import <QuartzCore/CATransaction.h>
 #include <metal_irconverter_runtime/metal_irconverter_runtime.h>
+#include <mutex>
 
 #include "core/common/perf_metric.hpp"
 #include "core/data/vector.hpp"
+#include "core/gfx/common/commands.hpp"
 #include "core/gfx/common/descriptor_handle.hpp"
 #include "core/gfx/common/descriptions.hpp"
 #include "core/gfx/common/gfx_constants.hpp"
@@ -162,11 +164,15 @@ namespace brc
 		u8					vsync			 = 1;
 	};
 
-	/// <summary>[Engine Internal] Metal command queue pool entry.</summary>
+	/// <summary>[Engine Internal] Metal command queue pool entry with per-queue bindless synchronization primitives.</summary>
 	struct metal_queue_t
 	{
-		id<MTLCommandQueue> ptr	 = nil;
-		command_type_e		type = command_type_e::graphics;
+		id<MTLCommandQueue> ptr			 = nil;
+		id<MTLFence>		sync_fence	 = nil;
+		id<MTLBuffer>		sync_scratch = nil;
+		id<MTLEvent>		serial_event = nil;
+		u64					serial_value = 0;
+		command_type_e		type		 = command_type_e::graphics;
 	};
 
 	/// <summary>[Engine Internal] Metal timeline semaphore pool entry backed by <c>MTLSharedEvent</c>.</summary>
@@ -235,7 +241,7 @@ namespace brc
 		id<MTLRenderCommandEncoder>	 render_enc		   = nil;
 		id<MTLComputeCommandEncoder> compute_enc	   = nil;
 		id<MTLBlitCommandEncoder>	 blit_enc		   = nil;
-		id<MTLFence>				 sync_fence		   = nil;
+		id<MTLFence>				 queue_fence	   = nil;
 
 		metal_bound_vertex_buffer_t vertex_buffers[MAX_VERTEX_SLOTS]		   = {};
 		gfx_handle_t				index_buffer							   = {};
@@ -246,6 +252,8 @@ namespace brc
 		gfx_handle_t				bound_compute_pipeline					   = {};
 		u32							gfx_root_constants[constant_max]		   = {};
 		u32							compute_root_constants[constant_max]	   = {};
+		command_set_viewport_t		cached_viewport							   = {};
+		command_set_scissors_t		cached_scissor							   = {};
 		NSUInteger					render_pass_width						   = 0;
 		NSUInteger					render_pass_height						   = 0;
 		u8							debug_group_targets[MAX_DEBUG_GROUP_DEPTH] = {};
@@ -257,7 +265,8 @@ namespace brc
 		u8							debug_group_depth						   = 0;
 		bool						record_timings							   = false;
 		bool						timings_collected						   = true;
-		bool						fence_signaled							   = false;
+		bool						has_viewport							   = false;
+		bool						has_scissor								   = false;
 		bool						render_pass_skipped						   = false;
 		bool						depth_read_only							   = false;
 		bool						gfx_constants_dirty						   = true;
@@ -270,6 +279,7 @@ namespace brc
 	{
 		id<MTLDevice>		device			= nil;
 		id<MTLResidencySet> residency_set	= nil;
+		std::mutex			residency_mutex = {};
 		bool				residency_dirty = false;
 
 		metal_descriptor_heap_t heap_gpu_buffer	 = {};

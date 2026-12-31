@@ -124,7 +124,7 @@ brc_mesh_vertex_result brc_transform_mesh_vertex(uint vertex_id, uint instance_i
 #endif
 
 	const float3 world_pos = mul(entity.model, obj_pos);
-	const float4 clip_pos = mul(view_data.view_proj, float4(world_pos, 1.0));
+	precise float4 clip_pos = mul(view_data.view_proj, float4(world_pos, 1.0));
 
 	brc_mesh_vertex_result result;
 	result.clip_pos = clip_pos;
@@ -144,9 +144,24 @@ brc_mesh_vertex_result brc_transform_mesh_vertex(uint vertex_id, uint instance_i
 
 	if (compute_basis)
 	{
-		const float3 world_normal = normalize(mul(entity.normal_matrix, obj_norm));
-		float3 world_tangent = normalize(mul(entity.normal_matrix, obj_tan));
-		world_tangent = normalize(world_tangent - world_normal * dot(world_normal, world_tangent));
+		const float3 raw_normal = mul(entity.normal_matrix, obj_norm);
+		const float raw_normal_len_sq = dot(raw_normal, raw_normal);
+		const float3 world_normal = raw_normal_len_sq > 1e-8 ? raw_normal * rsqrt(raw_normal_len_sq) : float3(0.0, 1.0, 0.0);
+
+		const float3 raw_tangent = mul(entity.normal_matrix, obj_tan);
+		const float3 ortho_tangent = raw_tangent - world_normal * dot(world_normal, raw_tangent);
+		const float ortho_tangent_len_sq = dot(ortho_tangent, ortho_tangent);
+
+		float3 world_tangent;
+		if (ortho_tangent_len_sq > 1e-8)
+		{
+			world_tangent = ortho_tangent * rsqrt(ortho_tangent_len_sq);
+		}
+		else
+		{
+			const float3 fallback_axis = abs(world_normal.z) < 0.999 ? float3(0.0, 0.0, 1.0) : float3(0.0, 1.0, 0.0);
+			world_tangent = normalize(cross(fallback_axis, world_normal));
+		}
 
 		result.world_normal = world_normal;
 		result.world_tangent = world_tangent;

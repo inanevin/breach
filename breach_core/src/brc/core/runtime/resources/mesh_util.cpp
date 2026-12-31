@@ -81,6 +81,57 @@ namespace brc
 			return vec3f_t::cross(axis, n).normalized();
 		}
 
+		template <typename vertex_t> bool generate_flat_normals_impl(vector_t<vertex_t>& vertices, vector_t<primitive_index_t>& indices)
+		{
+			if (indices.size() % 3 != 0)
+				return false;
+
+			if (vertices.empty())
+				return indices.empty();
+
+			vector_t<vertex_t> expanded = {};
+			expanded.reserve(indices.size());
+
+			for (size_t i = 0; i < indices.size(); i += 3)
+			{
+				const primitive_index_t i0 = indices[i];
+				const primitive_index_t i1 = indices[i + 1];
+				const primitive_index_t i2 = indices[i + 2];
+
+				if (static_cast<size_t>(i0) >= vertices.size() || static_cast<size_t>(i1) >= vertices.size() || static_cast<size_t>(i2) >= vertices.size())
+					return false;
+
+				vertex_t v0 = vertices[i0];
+				vertex_t v1 = vertices[i1];
+				vertex_t v2 = vertices[i2];
+
+				const vec3f_t edge1 = v1.pos - v0.pos;
+				const vec3f_t edge2 = v2.pos - v0.pos;
+				vec3f_t		  n		= vec3f_t::cross(edge1, edge2);
+
+				if (n.magnitude_sqr() <= MATH_EPS * MATH_EPS)
+					n = vec3f_t::up;
+				else
+					n.normalize();
+
+				v0.normal = n;
+				v1.normal = n;
+				v2.normal = n;
+
+				const primitive_index_t base = static_cast<primitive_index_t>(expanded.size());
+				expanded.push_back(v0);
+				expanded.push_back(v1);
+				expanded.push_back(v2);
+
+				indices[i]	   = base;
+				indices[i + 1] = base + 1;
+				indices[i + 2] = base + 2;
+			}
+
+			vertices = std::move(expanded);
+			return true;
+		}
+
 		// Eric Lengyel - https://terathon.com/blog/tangent-space.html
 		template <typename vertex_t> bool generate_tangents_impl(vector_t<vertex_t>& vertices, const vector_t<primitive_index_t>& indices, span_t<vec3f_t> scratch)
 		{
@@ -146,6 +197,16 @@ namespace brc
 
 			return true;
 		}
+	}
+
+	bool mesh_util_t::generate_flat_normals(primitive_static_def_t& primitive)
+	{
+		return generate_flat_normals_impl(primitive.vertices, primitive.indices);
+	}
+
+	bool mesh_util_t::generate_flat_normals(primitive_skinned_def_t& primitive)
+	{
+		return generate_flat_normals_impl(primitive.vertices, primitive.indices);
 	}
 
 	bool mesh_util_t::generate_tangents(primitive_static_def_t& primitive)

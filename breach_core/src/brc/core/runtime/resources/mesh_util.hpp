@@ -37,6 +37,12 @@ namespace brc
 	class BRC_API mesh_util_t final
 	{
 	public:
+		/// <summary>Generates per-triangle flat normals by expanding shared vertices for a static mesh primitive.</summary>
+		static bool generate_flat_normals(primitive_static_def_t& primitive);
+
+		/// <summary>Generates per-triangle flat normals by expanding shared vertices for a skinned mesh primitive.</summary>
+		static bool generate_flat_normals(primitive_skinned_def_t& primitive);
+
 		/// <summary>Generates per-vertex tangent vectors (with bitangent sign in <c>w</c>) for a static mesh primitive.</summary>
 		static bool generate_tangents(primitive_static_def_t& primitive);
 

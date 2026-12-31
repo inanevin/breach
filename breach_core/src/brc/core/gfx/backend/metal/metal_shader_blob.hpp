@@ -28,7 +28,7 @@ in GAME-LINKING-EXCEPTION.md.
 namespace brc
 {
 	static constexpr u32 METAL_SHADER_BLOB_MAGIC		   = 0x4D534844u;
-	static constexpr u32 METAL_SHADER_BLOB_VERSION		   = 1u;
+	static constexpr u32 METAL_SHADER_BLOB_VERSION		   = 2u;
 	static constexpr u32 METAL_SHADER_BLOB_FLAG_DRAW_PARAM = 1u << 0;
 
 	/// <summary>[Engine Internal] Reflection entry mapping an HLSL vertex input semantic name to its Metal vertex attribute index.</summary>

@@ -166,8 +166,12 @@ namespace brc
 		frame_allocator_tls_t::init(config.main_frame_budget_bytes);
 		_frame_allocator_initialized = true;
 
-		const string_t plugin_path		  = file_system_t::get_frameworks_directory() + _package_meta.project_name + ".dll";
-		string_t	   plugin_diagnostics = {};
+#ifdef BRC_PLATFORM_OSX
+		const string_t plugin_path = file_system_t::get_frameworks_directory() + _package_meta.project_name + ".dylib";
+#else
+		const string_t plugin_path = file_system_t::get_frameworks_directory() + _package_meta.project_name + ".dll";
+#endif
+		string_t plugin_diagnostics = {};
 
 		if (!game_plugin_runtime_t::get().load(plugin_path.c_str(), plugin_diagnostics))
 			return fail_init(plugin_diagnostics.c_str());
