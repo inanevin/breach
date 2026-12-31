@@ -63,7 +63,7 @@ if(WIN32)
 "        \"$<TARGET_FILE:Jolt>\", \"$<TARGET_FILE:lz4>\", \"$<TARGET_FILE:freetype>\",
         \"${CMAKE_SOURCE_DIR}/breach_core/deps/dxc/Win64/$<IF:$<CONFIG:Debug>,Debug,Release>/dxcompiler.lib\",
         \"${CMAKE_SOURCE_DIR}/breach_core/deps/pix/lib/WinPixEventRuntime.lib\"")
-    set(BRC_SDK_SYSTEM_LIBS_JSON "\"d3d12\", \"dxgi\", \"dxguid\", \"Dwmapi\", \"Shcore\", \"Winmm\"")
+    set(BRC_SDK_SYSTEM_LIBS_JSON "\"d3d12\", \"dxgi\", \"dxguid\", \"Shcore\", \"Winmm\"")
     set(BRC_SDK_RUNTIME_FILES_JSON
 "        \"$<TARGET_FILE:breach_core>\", \"$<TARGET_FILE:breach_editor>\",
         \"$<TARGET_FILE:breach_game>\",

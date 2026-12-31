@@ -125,7 +125,7 @@ namespace brc
 		if (_is_fullscreen)
 			flags.set(static_cast<u8>(swapchain_flags_e::sf_is_full_screen));
 
-		_swapchain		 = backend.create_swapchain({
+		_swapchain = backend.create_swapchain({
 			.window	   = window.window_handle,
 			.os_handle = window.platform_handle,
 			.scaling   = window.monitor_info.dpi_scale == 0.0f ? 1.0f : window.monitor_info.dpi_scale,
@@ -134,7 +134,6 @@ namespace brc
 			.size	   = _size,
 			.flags	   = flags,
 		});
-		window.swapchain = _swapchain;
 
 		if (!_swapchain.is_null())
 			return true;

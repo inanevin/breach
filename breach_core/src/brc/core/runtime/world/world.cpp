@@ -33,6 +33,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/memory/memory.hpp"
 #include "core/platform/common_window.hpp"
 #include "core/platform/time.hpp"
+#include "core/platform/window_util.hpp"
 #include "core/runtime/engine/perf_metrics.hpp"
 #include "core/runtime/physics/physics_config.hpp"
 #include "core/runtime/physics/physics_world.hpp"
@@ -481,6 +482,7 @@ namespace brc
 	void world_t::mouse_button_event(u8 button, u8 action, f32 position_x, f32 position_y)
 	{
 		BRC_ASSERT(_is_playing);
+		BRC_ASSERT(button < window_util::MOUSE_BUTTON_COUNT);
 
 		const bool had_canvas_focus = _canvas_controller.is_keyboard_focus_active();
 		const bool consumed			= _canvas_controller.mouse_button_event(button, action, {position_x, position_y});
@@ -489,12 +491,7 @@ namespace brc
 			flush_pressed_keys();
 
 		if (!consumed)
-		{
-			constexpr input_code_e button_codes[] = {input_code_e::mouse_0, input_code_e::mouse_1, input_code_e::mouse_2, input_code_e::mouse_3, input_code_e::mouse_4};
-			BRC_ASSERT(button < std::size(button_codes));
-
-			game_plugin_runtime_t::get().mouse_button_event(*this, button_codes[button], static_cast<input_action_e>(action), position_x, position_y);
-		}
+			game_plugin_runtime_t::get().mouse_button_event(*this, window_util::MOUSE_BUTTONS[button], static_cast<input_action_e>(action), position_x, position_y);
 	}
 
 	void world_t::mouse_move_event(f32 position_x, f32 position_y, f32 delta_x, f32 delta_y)

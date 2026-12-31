@@ -25,7 +25,6 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/math/vec2i16.hpp"
 #include "core/math/vec2u16.hpp"
 #include "core/data/bitmask.hpp"
-#include "core/gfx/common/gfx_constants.hpp"
 
 namespace brc
 {
@@ -78,14 +77,6 @@ namespace brc
 	};
 
 	/// <summary>
-	/// [Engine Internal] Bit flags attached to <see cref="window_event_t::flags"/>.
-	/// </summary>
-	enum class window_event_flags_e : u8
-	{
-		high_freq = 1 << 0,
-	};
-
-	/// <summary>
 	/// Standard OS cursor icon shapes.
 	/// </summary>
 	enum class window_cursor_state_e : u8
@@ -133,7 +124,9 @@ namespace brc
 		u16						button	 = 0;
 		window_event_type_e		type	 = window_event_type_e::key;
 		window_event_sub_type_e sub_type = window_event_sub_type_e::press;
-		bitmask_t<u8>			flags	 = 0;
+
+		/// <summary>Vertical scroll in wheel steps, including fractional steps on high-resolution devices.</summary>
+		f32 wheel_delta = 0.0f;
 	};
 
 	/// <summary>
@@ -164,11 +157,8 @@ namespace brc
 		void*							platform_handle				= nullptr;
 		vec2i16_t						pos							= vec2i16_t::zero;
 		vec2u16_t						size						= vec2u16_t::zero;
-		vec2u16_t						true_size					= vec2u16_t::zero;
-		vec2i16_t						mouse_position_abs			= vec2i16_t::zero;
 		vec2i16_t						mouse_position				= vec2i16_t::zero;
 		vec2i16_t						cursor_confinement_position = vec2i16_t::zero;
-		gfx_handle_t					swapchain					= {};
 		window_style_e					style						= window_style_e::app_window;
 		window_cursor_confinement_e		cursor_confinement			= window_cursor_confinement_e::none;
 		bitmask_t<u8>					flags						= 0;
@@ -176,6 +166,39 @@ namespace brc
 		bool							cursor_visible				= true;
 
 		u16 resize_border_width = 1; // physical pixels inside a borderless window
+
+		/// <summary>[Engine Internal] Dispatches synchronously while a host callback is attached.</summary>
+		inline void push_event(const window_event_t& event) const
+		{
+			if (event_callback != nullptr)
+				event_callback(window_handle, event, event_callback_user_data);
+		}
+
+		/// <summary>[Engine Internal] Publishes a resize when client size or native presentation state changes.</summary>
+		inline void update_size(const vec2u16_t& client_size, bool minimized, bool maximized, bool fullscreen)
+		{
+			const u8 previous = flags.value();
+			set_flag(window_runtime_flags_e::minimized, minimized);
+			set_flag(window_runtime_flags_e::maximized, maximized);
+			set_flag(window_runtime_flags_e::fullscreen, fullscreen);
+
+			if (size == client_size && previous == flags.value())
+				return;
+
+			size = client_size;
+			push_event({.value = {static_cast<i16>(size.x), static_cast<i16>(size.y)}, .type = window_event_type_e::resize});
+		}
+
+		/// <summary>[Engine Internal] Stores the requested lock and returns whether it needs applying to the focused window now.</summary>
+		inline bool update_cursor_confinement(window_cursor_confinement_e mode, const vec2i16_t& position)
+		{
+			if (cursor_confinement == mode && cursor_confinement_position == position)
+				return false;
+
+			cursor_confinement			= mode;
+			cursor_confinement_position = position;
+			return has_flag(window_runtime_flags_e::has_focus);
+		}
 
 		/// <summary>[Engine Internal] Returns <c>true</c> if <paramref name="flag"/> is set on this window.</summary>
 		inline bool has_flag(window_runtime_flags_e flag) const

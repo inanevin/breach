@@ -52,7 +52,6 @@ namespace brc
 
 #define EDITOR_WORLD_INPUT_CAMERA_BOOST_MULTIPLIER	8.0f
 #define EDITOR_WORLD_INPUT_CAMERA_SPEED_WHEEL_SCALE 1.15f
-#define EDITOR_WORLD_INPUT_RAW_WHEEL_DELTA			120.0f
 #define EDITOR_WORLD_INPUT_BOX_SELECT_THRESHOLD_PX	4.0f
 
 	void editor_world_input_controller_t::init(editor_world_t& world, editor_world_handle_t handle)
@@ -809,10 +808,8 @@ namespace brc
 
 		if (ev.type == window_event_type_e::wheel)
 		{
-			const f32 delta = ev.flags.is_set(static_cast<u8>(window_event_flags_e::high_freq)) ? static_cast<f32>(ev.value.y) / EDITOR_WORLD_INPUT_RAW_WHEEL_DELTA : static_cast<f32>(ev.value.y);
-
 			if (!drawing)
-				placement.rotate(delta, _world->get_edit_context());
+				placement.rotate(ev.wheel_delta, _world->get_edit_context());
 
 			return true;
 		}
@@ -862,8 +859,7 @@ namespace brc
 
 		if (ev.type == window_event_type_e::wheel)
 		{
-			const f32 delta = ev.flags.is_set(static_cast<u8>(window_event_flags_e::high_freq)) ? static_cast<f32>(ev.value.y) / EDITOR_WORLD_INPUT_RAW_WHEEL_DELTA : static_cast<f32>(ev.value.y);
-			active->wheel(delta);
+			active->wheel(ev.wheel_delta);
 			return true;
 		}
 

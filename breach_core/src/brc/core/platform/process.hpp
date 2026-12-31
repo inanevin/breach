@@ -214,9 +214,6 @@ namespace brc
 		/// <summary>[Engine Internal] Destroys a native OS window created by <see cref="create_window"/>.</summary>
 		static void destroy_window(void* window_handle);
 
-		/// <summary>[Engine Internal] Rebinds the <see cref="window_runtime_t"/> user pointer stored on <paramref name="window_handle"/>.</summary>
-		static void set_window_runtime(void* window_handle, window_runtime_t& runtime);
-
 		/// <summary>[Engine Internal] Resizes <paramref name="window_handle"/> to <paramref name="size"/> (pixels) under <paramref name="style"/>.</summary>
 		static void set_window_size(void* window_handle, const vec2u16_t& size, window_style_e style);
 
@@ -247,7 +244,7 @@ namespace brc
 		/// <summary>[Engine Internal] Applies cursor confinement mode <paramref name="conf"/> to <paramref name="window_handle"/>.</summary>
 		static void set_cursor_confinement(void* window_handle, window_cursor_confinement_e conf);
 
-		/// <summary>[Engine Internal] Sets the client-area anchor used when confinement mode is <see cref="window_cursor_confinement_e::position"/>.</summary>
+		/// <summary>[Engine Internal] Locks the cursor to a client-area pixel, switching confinement to <see cref="window_cursor_confinement_e::position"/>.</summary>
 		static void set_cursor_confinement_position(void* window_handle, const vec2i16_t& position);
 
 		/// <summary>Sets the active OS cursor icon shape.</summary>

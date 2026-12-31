@@ -21,6 +21,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 #include "core/runtime/ui/input/input_router.hpp"
 #include "core/input/input_mappings.hpp"
+#include "core/platform/window_util.hpp"
 #include "core/runtime/ui/layout/layout_tree.hpp"
 #include "core/io/assert.hpp"
 #include "core/math/math.hpp"
@@ -723,11 +724,8 @@ namespace brc::ui
 
 	mouse_button_e input_router_t::map_button(u16 button)
 	{
-		if (button == static_cast<u16>(input_code_e::mouse_right))
-			return mouse_button_e::right;
-		if (button == static_cast<u16>(input_code_e::mouse_middle))
-			return mouse_button_e::middle;
-		return mouse_button_e::left;
+		const u8 index = window_util::get_mouse_button_index(button);
+		return index < static_cast<u8>(mouse_button_e::count) ? static_cast<mouse_button_e>(index) : mouse_button_e::count;
 	}
 
 	void input_router_t::next_focus()

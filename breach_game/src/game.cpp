@@ -25,7 +25,6 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/data/istream.hpp>
 #include <brc/core/data/vector.hpp>
 #include <brc/core/gfx/backend/backend.hpp>
-#include <brc/core/input/input_mappings.hpp>
 #include <brc/core/io/assert.hpp>
 #include <brc/core/io/file_system.hpp>
 #include <brc/core/io/error_reporting.hpp>
@@ -33,6 +32,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/memory/frame_allocator.hpp>
 #include <brc/core/platform/process.hpp>
 #include <brc/core/platform/time.hpp>
+#include <brc/core/platform/window_util.hpp>
 #include <brc/core/reflection/reflection_registry.hpp>
 #include <brc/core/runtime/engine/engine_runtime.hpp>
 #include <brc/core/runtime/engine/engine_threads.hpp>
@@ -47,8 +47,6 @@ in GAME-LINKING-EXCEPTION.md.
 namespace brc
 {
 #define GAME_MEMORY_QUERY_INTERVAL_US 10000000
-
-#define GAME_RAW_WHEEL_DELTA 120.0f
 
 	void game_t::on_window_event(void* window_handle, const window_event_t& event, void* user_data)
 	{
@@ -66,6 +64,7 @@ namespace brc
 			return;
 
 		world_t& world = game._world_controller.get_main_world();
+
 		if (!game._window.has_flag(window_runtime_flags_e::minimized))
 		{
 			world.get_screen().set_viewport({0.0f, 0.0f, static_cast<f32>(game._window.size.x), static_cast<f32>(game._window.size.y)}, game._world_controller.get_render_resolution(), game._window.monitor_info.dpi_scale);
@@ -81,18 +80,10 @@ namespace brc
 			if (!game._window.has_flag(window_runtime_flags_e::has_focus))
 				break;
 
-			u8 button = UINT8_MAX;
+			const u8 button = window_util::get_mouse_button_index(event.button);
 
-			if (event.button == static_cast<u16>(input_code_e::mouse_0))
-				button = 0;
-			else if (event.button == static_cast<u16>(input_code_e::mouse_1))
-				button = 1;
-			else if (event.button == static_cast<u16>(input_code_e::mouse_2))
-				button = 2;
-			else if (event.button == static_cast<u16>(input_code_e::mouse_3))
-				button = 3;
-			else if (event.button == static_cast<u16>(input_code_e::mouse_4))
-				button = 4;
+			if (button == window_util::MOUSE_BUTTON_COUNT)
+				break;
 
 			world.mouse_button_event(button, static_cast<u8>(event.sub_type), static_cast<f32>(game._window.mouse_position.x), static_cast<f32>(game._window.mouse_position.y));
 			break;
@@ -105,9 +96,7 @@ namespace brc
 			if (!game._window.has_flag(window_runtime_flags_e::has_focus))
 				break;
 
-			const f32 delta = event.flags.is_set(static_cast<u8>(window_event_flags_e::high_freq)) ? static_cast<f32>(event.value.y) / GAME_RAW_WHEEL_DELTA : static_cast<f32>(event.value.y);
-
-			world.mouse_wheel_event(static_cast<f32>(game._window.mouse_position.x), static_cast<f32>(game._window.mouse_position.y), delta);
+			world.mouse_wheel_event(static_cast<f32>(game._window.mouse_position.x), static_cast<f32>(game._window.mouse_position.y), event.wheel_delta);
 			break;
 		}
 		case window_event_type_e::focus:

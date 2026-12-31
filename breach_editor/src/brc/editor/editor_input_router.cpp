@@ -33,11 +33,11 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/platform/common_window.hpp>
 #include <brc/core/platform/process.hpp>
 #include <brc/core/platform/time.hpp>
+#include <brc/core/platform/window_util.hpp>
 #include <brc/core/runtime/ui/ui_context.hpp>
 
 namespace brc
 {
-#define EDITOR_RAW_WHEEL_DELTA				 120.0f
 #define EDITOR_PLAY_SHORTCUT_DOUBLE_PRESS_US 400000
 
 	void editor_input_router_t::on_window_event(window_runtime_t& runtime, const window_event_t& ev)
@@ -142,7 +142,7 @@ namespace brc
 
 			if (world.is_playing())
 			{
-				for (u8 button = 0; button < 5; ++button)
+				for (u8 button = 0; button < window_util::MOUSE_BUTTON_COUNT; ++button)
 				{
 					if ((_game_mouse_buttons & (1u << button)) != 0)
 						world.mouse_button_event(button, static_cast<u8>(window_event_sub_type_e::release), _game_mouse_position.x, _game_mouse_position.y);
@@ -324,28 +324,10 @@ namespace brc
 			world.mouse_move_event(_game_mouse_position.x, _game_mouse_position.y, static_cast<f32>(ev.value.x), static_cast<f32>(ev.value.y));
 			break;
 		case window_event_type_e::mouse: {
-			u8 button = UINT8_MAX;
+			const u8 button = window_util::get_mouse_button_index(ev.button);
 
-			switch (static_cast<input_code_e>(ev.button))
-			{
-			case input_code_e::mouse_0:
-				button = 0;
-				break;
-			case input_code_e::mouse_1:
-				button = 1;
-				break;
-			case input_code_e::mouse_2:
-				button = 2;
-				break;
-			case input_code_e::mouse_3:
-				button = 3;
-				break;
-			case input_code_e::mouse_4:
-				button = 4;
-				break;
-			default:
+			if (button == window_util::MOUSE_BUTTON_COUNT)
 				return;
-			}
 
 			if (ev.sub_type == window_event_sub_type_e::press)
 				_game_mouse_buttons |= static_cast<u8>(1u << button);
@@ -356,8 +338,7 @@ namespace brc
 			break;
 		}
 		case window_event_type_e::wheel: {
-			const f32 delta = ev.flags.is_set(static_cast<u8>(window_event_flags_e::high_freq)) ? static_cast<f32>(ev.value.y) / EDITOR_RAW_WHEEL_DELTA : static_cast<f32>(ev.value.y);
-			world.mouse_wheel_event(_game_mouse_position.x, _game_mouse_position.y, delta);
+			world.mouse_wheel_event(_game_mouse_position.x, _game_mouse_position.y, ev.wheel_delta);
 			break;
 		}
 		default:
@@ -473,16 +454,15 @@ namespace brc
 
 			if (ev.type == window_event_type_e::mouse)
 			{
-				if (ev.sub_type == window_event_sub_type_e::press)
-					ui.on_mouse_button(ui::input_router_t::map_button(ev.button), true);
-				else if (ev.sub_type == window_event_sub_type_e::release)
-					ui.on_mouse_button(ui::input_router_t::map_button(ev.button), false);
+				const ui::mouse_button_e button = ui::input_router_t::map_button(ev.button);
+
+				if (button != ui::mouse_button_e::count)
+					ui.on_mouse_button(button, ev.sub_type == window_event_sub_type_e::press);
 			}
 
 			break;
 		case window_event_type_e::wheel: {
-			const f32 delta = ev.flags.is_set(static_cast<u8>(window_event_flags_e::high_freq)) ? static_cast<f32>(ev.value.y) / EDITOR_RAW_WHEEL_DELTA : static_cast<f32>(ev.value.y);
-			ui.on_wheel(delta);
+			ui.on_wheel(ev.wheel_delta);
 			break;
 		}
 		case window_event_type_e::key: {

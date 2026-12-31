@@ -329,6 +329,8 @@ namespace brc
 		unique_t<window_runtime_t> runtime		= make_unique<window_runtime_t>();
 		const window_style_e	   window_style = type == editor_surface_type_e::payload ? window_style_e::alpha : window_style_e::borderless;
 
+		runtime->set_flag(window_runtime_flags_e::high_frequency_input);
+
 		if (!process_t::create_window("Breach Editor", pos, size, window_style, 0.75f, type == editor_surface_type_e::payload, *runtime))
 		{
 			BRC_ERR("failed creating editor surface window!");
@@ -340,7 +342,6 @@ namespace brc
 
 		surface.type	= type;
 		surface.runtime = std::move(runtime);
-		surface.runtime->set_flag(window_runtime_flags_e::high_frequency_input);
 
 		surface.ui = make_unique<ui::ui_context_t>();
 

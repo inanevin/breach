@@ -206,7 +206,7 @@ namespace brc::ui
 		/// <summary>Explicitly sets keyboard focus to <paramref name="id"/> (or clears focus when <c>NULL_WIDGET</c>), firing focus gain/lose listeners.</summary>
 		void set_focus(widget_id_t id, bool from_nav);
 
-		/// <summary>Maps an engine <c>input_code_e</c> mouse button value to <see cref="mouse_button_e"/>.</summary>
+		/// <summary>Returns the UI mouse button or <c>mouse_button_e::count</c> for unsupported buttons.</summary>
 		static mouse_button_e map_button(u16 button);
 
 #pragma endregion
