@@ -96,18 +96,11 @@ namespace brc
 		}
 
 	private:
-		enum class request_type_e : u8
-		{
-			load,
-			stop,
-		};
-
 		struct request_t
 		{
-			size_t		   payload_offset = 0;
-			sid_t		   hash			  = 0;
-			u64			   fingerprint	  = 0;
-			request_type_e type			  = request_type_e::load;
+			size_t payload_offset = 0;
+			sid_t  hash			  = 0;
+			u64	   fingerprint	  = 0;
 		};
 
 		void worker_loop();
@@ -119,5 +112,6 @@ namespace brc
 		std::thread											 _worker_thread;
 		resource_file_system_t*								 _resource_file_system = nullptr;
 		atomic_t<bool>										 _work_available	   = false;
+		atomic_t<bool>										 _stop				   = false;
 	};
 }

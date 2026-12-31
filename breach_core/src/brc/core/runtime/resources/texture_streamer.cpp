@@ -140,11 +140,16 @@ namespace brc
 			return true;
 		}
 
-		texture_stream_result_t load_texture_stream_result(sid_t hash, u64 fingerprint, resource_file_system_t& rfs, size_t resource_payload_offset)
+		texture_stream_result_t load_texture_stream_result(sid_t hash, u64 fingerprint, resource_file_system_t& rfs, size_t resource_payload_offset, const atomic_t<bool>* stop = nullptr)
 		{
+			auto should_stop = [stop]() { return stop != nullptr && stop->load(std::memory_order_acquire); };
+
 			texture_stream_result_t result = {};
 			result.hash					   = hash;
 			result.fingerprint			   = fingerprint;
+
+			if (should_stop())
+				return result;
 
 			ostream_t file_stream = {};
 
@@ -153,6 +158,9 @@ namespace brc
 				BRC_ERR("failed to read texture resource: {0}", hash);
 				return result;
 			}
+
+			if (should_stop())
+				return result;
 
 			istream_t stream = {};
 
@@ -181,6 +189,12 @@ namespace brc
 
 				for (u8 i = 0; i < result.header.mip_count; ++i)
 				{
+					if (should_stop())
+					{
+						release_stream_result(result);
+						return result;
+					}
+
 					const texture_mip_header_t& mip = result.header.mips[i];
 					texture_buffer_t&			buf = result.mips[i];
 					buf.size						= mip.size;
@@ -226,6 +240,12 @@ namespace brc
 
 				for (u8 i = 0; i < result.header.mip_count; ++i)
 				{
+					if (should_stop())
+					{
+						release_stream_result(result);
+						return result;
+					}
+
 					const texture_mip_header_t& mip = result.header.mips[i];
 
 					int		 decoded_width	  = 0;
@@ -283,6 +303,7 @@ namespace brc
 
 		_resource_file_system = &resource_file_system;
 		_progress			  = {};
+		_stop.store(false, std::memory_order_relaxed);
 		_work_available.store(false, std::memory_order_relaxed);
 		_worker_thread = std::thread(&texture_streamer_t::worker_loop, this);
 	}
@@ -292,15 +313,19 @@ namespace brc
 		BRC_ASSERT(_resource_file_system != nullptr);
 		BRC_ASSERT(_worker_thread.joinable());
 
-		const bool enqueued = _pending_requests.enqueue({.type = request_type_e::stop});
-
-		BRC_ASSERT(enqueued);
-
+		_stop.store(true, std::memory_order_release);
 		_work_available.store(true, std::memory_order_release);
 		_work_available.notify_one();
 		_worker_thread.join();
 
+		request_t discarded = {};
+
+		while (_pending_requests.try_dequeue(discarded))
+		{
+		}
+
 		_resource_file_system = nullptr;
+		_stop.store(false, std::memory_order_relaxed);
 		_work_available.store(false, std::memory_order_relaxed);
 	}
 
@@ -330,20 +355,24 @@ namespace brc
 		tracy::SetThreadName("texture streaming");
 #endif
 
-		while (true)
+		while (!_stop.load(std::memory_order_acquire))
 		{
 			_work_available.wait(false, std::memory_order_acquire);
 			_work_available.store(false, std::memory_order_release);
 
 			request_t request = {};
 
-			while (_pending_requests.try_dequeue(request))
+			while (!_stop.load(std::memory_order_acquire) && _pending_requests.try_dequeue(request))
 			{
-				if (request.type == request_type_e::stop)
-					return;
+				texture_stream_result_t result = load_texture_stream_result(request.hash, request.fingerprint, *_resource_file_system, request.payload_offset, &_stop);
 
-				texture_stream_result_t result	 = load_result(request.hash, request.fingerprint, *_resource_file_system, request.payload_offset);
-				const bool				enqueued = _results.enqueue(std::move(result));
+				if (_stop.load(std::memory_order_acquire))
+				{
+					release_stream_result(result);
+					return;
+				}
+
+				const bool enqueued = _results.enqueue(std::move(result));
 
 				BRC_ASSERT(enqueued);
 			}
