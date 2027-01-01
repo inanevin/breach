@@ -30,6 +30,7 @@ in GAME-LINKING-EXCEPTION.md.
 namespace brc
 {
 	struct project_package_meta_t;
+	struct window_runtime_t;
 
 	class game_world_controller_t final
 	{
@@ -41,7 +42,7 @@ namespace brc
 
 #pragma region lifetime
 
-		bool init(vec2u16_t render_resolution, const project_package_meta_t& package_meta);
+		bool init(const window_runtime_t& window, const project_package_meta_t& package_meta);
 		void uninit();
 
 #pragma endregion

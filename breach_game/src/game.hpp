@@ -68,6 +68,7 @@ namespace brc
 		static void on_window_event(void* window_handle, const window_event_t& event, void* user_data);
 
 		bool load_package_resources();
+		void apply_pending_resize();
 		bool apply_pending_world_load();
 		bool fail_init(const char* reason);
 		void cleanup();

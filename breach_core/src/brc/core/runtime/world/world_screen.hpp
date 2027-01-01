@@ -48,6 +48,8 @@ namespace brc
 	/// <summary>
 	/// Tracks the active viewport geometry, camera projection matrices, screen/world coordinate conversions, and cursor confinement state for a <see cref="world_t"/>.
 	/// </summary>
+	/// <remarks>Issue resize requests on the main thread. The standalone host applies the latest valid window and render requests together.
+	/// The editor keeps its own viewport size. Zero dimensions and nonpositive or nonfinite scales are ignored.</remarks>
 	class BRC_API world_screen_t final
 	{
 	public:
@@ -90,6 +92,25 @@ namespace brc
 
 		/// <summary>Converts a window/input screen position into render-target pixel coordinates.</summary>
 		vec2f_t screen_to_render_position(const vec2f_t& screen_position) const;
+
+		/// <summary>Requests a nonzero client size in pixels for the standalone game window. Fullscreen and maximized windows retain their size.</summary>
+		void request_window_size(vec2u16_t size);
+
+		/// <summary>Requests a fixed, nonzero world resolution in pixels, clamped to [64, 8192] per axis. The standalone game fits the image inside the window.</summary>
+		void request_render_resolution(vec2u16_t resolution);
+
+		/// <summary>Requests a positive, finite multiplier of the standalone window dimensions, subject to render target limits.</summary>
+		void request_render_scale(f32 scale);
+
+		/// <summary>Resumes matching the standalone window dimensions at the next frame boundary.</summary>
+		void request_native_resolution();
+
+		/// <summary>[Engine Internal] Consumes pending changes without resetting the render policy.</summary>
+		/// <returns>True when a change was requested. For render-only changes, <paramref name="window_size"/> receives zero.</returns>
+		bool consume_resize_request(vec2u16_t& window_size);
+
+		/// <summary>[Engine Internal] Resolves the current standalone render policy for a nonzero client size.</summary>
+		vec2u16_t get_requested_render_resolution(vec2u16_t window_size) const;
 
 		/// <summary>Requests a cursor confinement mode to be applied to the host window.</summary>
 		void set_cursor_confinement(window_cursor_confinement_e confinement);
@@ -172,6 +193,10 @@ namespace brc
 		vec2i16_t					_cursor_confinement_position = vec2i16_t::zero;
 		vec2u16_t					_render_size				 = vec2u16_t::zero;
 		f32							_dpi_scale					 = 1.0f;
+		vec2u16_t					_requested_window_size		 = vec2u16_t::zero;
+		vec2u16_t					_fixed_render_size			 = vec2u16_t::zero;
+		f32							_render_scale				 = 1.0f;
+		bool						_resize_pending				 = false;
 		bool						_has_camera					 = false;
 		window_cursor_confinement_e _cursor_confinement			 = {};
 		bool						_cursor_visible				 = true;

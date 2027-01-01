@@ -52,10 +52,10 @@ namespace brc
 	{
 		game_t& game = *static_cast<game_t*>(user_data);
 
-		if (event.type == window_event_type_e::resize)
+		if (event.type == window_event_type_e::resize || event.type == window_event_type_e::display_change)
 		{
 			if (game._renderer_initialized)
-				game._renderer.resize(game._window.size, game._window.monitor_info.dpi_scale, game._window.has_flag(window_runtime_flags_e::minimized));
+				game._renderer.resize(game._window);
 
 			return;
 		}
@@ -65,16 +65,12 @@ namespace brc
 
 		world_t& world = game._world_controller.get_main_world();
 
-		if (!game._window.has_flag(window_runtime_flags_e::minimized))
-		{
-			world.get_screen().set_viewport({0.0f, 0.0f, static_cast<f32>(game._window.size.x), static_cast<f32>(game._window.size.y)}, game._world_controller.get_render_resolution(), game._window.monitor_info.dpi_scale);
-		}
-
 		switch (event.type)
 		{
 		case window_event_type_e::key:
 			if (game._window.has_flag(window_runtime_flags_e::has_focus))
 				world.key_event(event.button, static_cast<u16>(event.value.x), static_cast<u8>(event.sub_type));
+
 			break;
 		case window_event_type_e::mouse: {
 			if (!game._window.has_flag(window_runtime_flags_e::has_focus))
@@ -91,6 +87,7 @@ namespace brc
 		case window_event_type_e::delta:
 			if (game._window.has_flag(window_runtime_flags_e::has_focus))
 				world.mouse_move_event(static_cast<f32>(game._window.mouse_position.x), static_cast<f32>(game._window.mouse_position.y), static_cast<f32>(event.value.x), static_cast<f32>(event.value.y));
+
 			break;
 		case window_event_type_e::wheel: {
 			if (!game._window.has_flag(window_runtime_flags_e::has_focus))
@@ -101,6 +98,7 @@ namespace brc
 		}
 		case window_event_type_e::focus:
 			world.focus_event(event.sub_type == window_event_sub_type_e::press);
+
 			break;
 		default:
 			break;
@@ -205,7 +203,7 @@ namespace brc
 		else if (is_maximized)
 			process_t::set_window_maximized(_window.window_handle, true);
 
-		if (!_world_controller.init(_window.size, _package_meta))
+		if (!_world_controller.init(_window, _package_meta))
 			return fail_init("Failed to load the main world.");
 
 		_world_controller_initialized = true;
@@ -217,7 +215,8 @@ namespace brc
 			return fail_init("Failed to initialize the game renderer.");
 
 		_renderer_initialized = true;
-		_initialized		  = true;
+		apply_pending_resize();
+		_initialized = true;
 
 		return true;
 	}
@@ -271,11 +270,7 @@ namespace brc
 
 			resource_manager_t::get().flush();
 
-			if (_world_controller.get_main_world().is_playing() && !_window.has_flag(window_runtime_flags_e::minimized))
-			{
-				_world_controller.get_main_world().get_screen().set_viewport({0.0f, 0.0f, static_cast<f32>(_window.size.x), static_cast<f32>(_window.size.y)}, _world_controller.get_render_resolution(), _window.monitor_info.dpi_scale);
-			}
-
+			apply_pending_resize();
 			_world_controller.tick();
 
 			if (!apply_pending_world_load())
@@ -404,6 +399,24 @@ namespace brc
 		}
 
 		return true;
+	}
+
+	void game_t::apply_pending_resize()
+	{
+		if (_window.has_flag(window_runtime_flags_e::minimized))
+			return;
+
+		vec2u16_t window_size = vec2u16_t::zero;
+
+		if (!_world_controller.get_main_world().get_screen().consume_resize_request(window_size))
+			return;
+
+		const bool windowed = !_window.has_flag(window_runtime_flags_e::fullscreen) && !_window.has_flag(window_runtime_flags_e::maximized);
+
+		if (windowed && window_size != vec2u16_t::zero && window_size != _window.size)
+			process_t::set_window_size(_window.window_handle, window_size, _window.style);
+
+		_renderer.resize(_window);
 	}
 
 	bool game_t::apply_pending_world_load()

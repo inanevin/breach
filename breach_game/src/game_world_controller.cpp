@@ -25,8 +25,10 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/common/hashing.hpp>
 #include <brc/core/data/ostream.hpp>
 #include <brc/core/gfx/backend/backend.hpp>
+#include <brc/core/gfx/util/render_util.hpp>
 #include <brc/core/io/assert.hpp>
 #include <brc/core/io/log.hpp>
+#include <brc/core/platform/common_window.hpp>
 #include <brc/core/platform/time.hpp>
 #include <brc/core/runtime/project/project_package_meta.hpp>
 #include <brc/core/runtime/engine/engine_runtime.hpp>
@@ -44,11 +46,15 @@ in GAME-LINKING-EXCEPTION.md.
 
 namespace brc
 {
-	bool game_world_controller_t::init(vec2u16_t render_resolution, const project_package_meta_t& package_meta)
+	bool game_world_controller_t::init(const window_runtime_t& window, const project_package_meta_t& package_meta)
 	{
 		BRC_ASSERT(!_initialized);
 
-		const world_config_t config = game_plugin_runtime_t::get().get_world_config(world_config_type_e::main, render_resolution);
+		const vec2u16_t native_size = render_util_t::get_scaled_world_resolution(window.size, 1.0f);
+		world_config_t	config		= game_plugin_runtime_t::get().get_world_config(world_config_type_e::main, native_size);
+		const bool		fixed_size	= config.world.render_resolution != native_size;
+		render_util_t::ensure_world_resolution(config.world.render_resolution);
+		config.render_context.size = config.world.render_resolution;
 
 		_main_world.init(config.world);
 		_world_renderer = game_plugin_runtime_t::get().create_world_renderer(_main_world);
@@ -61,6 +67,13 @@ namespace brc
 
 		_world_renderer->init(config.render_context, config.world.debug_draw);
 
+		world_screen_t& screen		= _main_world.get_screen();
+		const vec2u16_t render_size = get_render_resolution();
+
+		if (fixed_size)
+			screen.request_render_resolution(config.world.render_resolution);
+
+		screen.set_viewport(render_util_t::get_fitted_viewport(render_size, window.size), render_size, window.monitor_info.dpi_scale);
 		_package_meta = &package_meta;
 
 		_previous_time_us = time_t::get_cpu_microseconds();
@@ -165,7 +178,7 @@ namespace brc
 			return;
 
 		_world_renderer->resize(render_resolution);
-		_main_world.get_screen().set_render_size(render_resolution);
+		_main_world.get_screen().set_render_size(get_render_resolution());
 		update_screen_camera();
 	}
 

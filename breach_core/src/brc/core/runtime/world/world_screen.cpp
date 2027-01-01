@@ -22,6 +22,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 #include "world_screen.hpp"
 
+#include "core/gfx/util/render_util.hpp"
 #include "core/io/assert.hpp"
 #include "core/math/math.hpp"
 #include "core/platform/common_window.hpp"
@@ -42,12 +43,70 @@ namespace brc
 	{
 		reset_cursor();
 
+		_requested_window_size = vec2u16_t::zero;
+		_fixed_render_size	   = vec2u16_t::zero;
+		_render_scale		   = 1.0f;
+		_resize_pending		   = false;
+
 		_view_proj	   = mat4x4_t::identity;
 		_inv_view_proj = mat4x4_t::identity;
 		_viewport_rect = vec4f_t::zero;
 		_render_size   = vec2u16_t::zero;
 		_dpi_scale	   = 1.0f;
 		_has_camera	   = false;
+	}
+
+	void world_screen_t::request_window_size(vec2u16_t size)
+	{
+		if (size.x == 0 || size.y == 0)
+			return;
+
+		_requested_window_size = size;
+		_resize_pending		   = true;
+	}
+
+	void world_screen_t::request_render_resolution(vec2u16_t resolution)
+	{
+		if (resolution.x == 0 || resolution.y == 0)
+			return;
+
+		render_util_t::ensure_world_resolution(resolution);
+		_fixed_render_size = resolution;
+		_resize_pending	   = true;
+	}
+
+	void world_screen_t::request_render_scale(f32 scale)
+	{
+		if (!std::isfinite(scale) || scale <= 0.0f)
+			return;
+
+		_fixed_render_size = vec2u16_t::zero;
+		_render_scale	   = scale;
+		_resize_pending	   = true;
+	}
+
+	void world_screen_t::request_native_resolution()
+	{
+		request_render_scale(1.0f);
+	}
+
+	bool world_screen_t::consume_resize_request(vec2u16_t& window_size)
+	{
+		if (!_resize_pending)
+			return false;
+
+		window_size			   = _requested_window_size;
+		_requested_window_size = vec2u16_t::zero;
+		_resize_pending		   = false;
+		return true;
+	}
+
+	vec2u16_t world_screen_t::get_requested_render_resolution(vec2u16_t window_size) const
+	{
+		if (_fixed_render_size != vec2u16_t::zero)
+			return _fixed_render_size;
+
+		return render_util_t::get_scaled_world_resolution(window_size, _render_scale);
 	}
 
 	void world_screen_t::set_cursor_confinement(window_cursor_confinement_e confinement)

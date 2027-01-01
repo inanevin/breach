@@ -30,6 +30,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/gfx/common/descriptions.hpp>
 #include <brc/core/gfx/common/texture_queue.hpp>
 #include <brc/core/gfx/util/gfx_util.hpp>
+#include <brc/core/gfx/util/render_util.hpp>
 #include <brc/core/io/assert.hpp>
 #include <brc/core/memory/frame_allocator.hpp>
 #include <brc/core/memory/memory.hpp>
@@ -77,6 +78,8 @@ namespace brc
 		_frame_budget_bytes = config.frame_budget_bytes;
 		_world_controller	= &world_controller;
 		_size				= window.size;
+		_viewport			= world_controller.get_main_world().get_screen().get_input_rect();
+		_dpi_scale			= window.monitor_info.dpi_scale;
 		_is_fullscreen		= config.is_fullscreen;
 		_minimized			= window.has_flag(window_runtime_flags_e::minimized);
 
@@ -88,7 +91,8 @@ namespace brc
 			pfd.semaphore_frame.sem	   = backend.create_semaphore();
 			pfd.semaphore_transfer.sem = backend.create_semaphore();
 			pfd.semaphore_world.sem	   = backend.create_semaphore();
-			pfd.cmd_gfx				   = backend.create_command_buffer({
+
+			pfd.cmd_gfx = backend.create_command_buffer({
 				.type		= command_type_e::graphics,
 				.debug_name = "game_gfx",
 			});
@@ -102,11 +106,13 @@ namespace brc
 				.type		= command_type_e::graphics,
 				.debug_name = "game_prep",
 			});
+
 			pfd.cmd_gfx_transit = backend.create_command_buffer({
 				.type		= command_type_e::graphics,
 				.debug_name = "game_transit",
 			});
-			pfd.cmd_transfer	= backend.create_command_buffer({
+
+			pfd.cmd_transfer = backend.create_command_buffer({
 				.type		= command_type_e::transfer,
 				.debug_name = "game_xfer",
 			});
@@ -128,7 +134,7 @@ namespace brc
 		_swapchain = backend.create_swapchain({
 			.window	   = window.window_handle,
 			.os_handle = window.platform_handle,
-			.scaling   = window.monitor_info.dpi_scale == 0.0f ? 1.0f : window.monitor_info.dpi_scale,
+			.scaling   = _dpi_scale,
 			.format	   = format_e::b8g8r8a8_srgb,
 			.pos	   = vec2u16_t::zero,
 			.size	   = _size,
@@ -232,29 +238,47 @@ namespace brc
 		}
 	}
 
-	void game_renderer_t::resize(vec2u16_t size, f32 dpi_scale, bool minimized)
+	void game_renderer_t::resize(const window_runtime_t& window)
 	{
+		world_screen_t& screen			 = _world_controller->get_main_world().get_screen();
+		const bool		minimized		 = window.has_flag(window_runtime_flags_e::minimized) || window.size.x == 0 || window.size.y == 0;
+		const vec2u16_t render_size		 = minimized ? screen.get_render_size() : screen.get_requested_render_resolution(window.size);
+		const bool		resize_swapchain = !minimized && (_size != window.size || _dpi_scale != window.monitor_info.dpi_scale);
+		const bool		resize_world	 = render_size != screen.get_render_size();
+
+		if (!resize_swapchain && !resize_world && minimized == _minimized)
+			return;
+
 		const bool restart_render = _render_thread_active.load();
-
 		end_render();
-
-		_size	   = size;
 		_minimized = minimized;
 
-		const vec2u16_t render_size = minimized || size.x == 0 || size.y == 0 ? vec2u16_t{4, 4} : size;
-		_world_controller->resize(render_size);
+		if (resize_world)
+			_world_controller->resize(render_size);
 
-		bitmask_t<u8> flags = static_cast<u8>(swapchain_flags_e::sf_vsync_every_v_blank);
+		if (resize_swapchain)
+		{
+			_size				= window.size;
+			_dpi_scale			= window.monitor_info.dpi_scale;
+			bitmask_t<u8> flags = static_cast<u8>(swapchain_flags_e::sf_vsync_every_v_blank);
 
-		if (_is_fullscreen)
-			flags.set(static_cast<u8>(swapchain_flags_e::sf_is_full_screen));
+			if (_is_fullscreen)
+				flags.set(static_cast<u8>(swapchain_flags_e::sf_is_full_screen));
 
-		gfx_backend_t::get().recreate_swapchain({
-			.size	   = render_size,
-			.swapchain = _swapchain,
-			.scaling   = dpi_scale == 0.0f ? 1.0f : dpi_scale,
-			.flags	   = flags,
-		});
+			gfx_backend_t::get().recreate_swapchain({
+				.size	   = _size,
+				.swapchain = _swapchain,
+				.scaling   = _dpi_scale,
+				.flags	   = flags,
+			});
+		}
+
+		if (resize_swapchain || resize_world)
+		{
+			const vec2u16_t actual_size = _world_controller->get_render_resolution();
+			_viewport					= render_util_t::get_fitted_viewport(actual_size, _size);
+			screen.set_viewport(_viewport, actual_size, _dpi_scale);
+		}
 
 		if (restart_render)
 			start();
@@ -371,8 +395,10 @@ namespace brc
 													.color_attachment_count = 1,
 												});
 
-		backend.cmd_set_viewport(pfd.cmd_gfx, {.x = 0.0f, .y = 0.0f, .min_depth = 0.0f, .max_depth = 1.0f, .width = _size.x, .height = _size.y});
-		backend.cmd_set_scissors(pfd.cmd_gfx, {.x = 0, .y = 0, .width = _size.x, .height = _size.y});
+		const u16 width	 = static_cast<u16>(_viewport.z);
+		const u16 height = static_cast<u16>(_viewport.w);
+		backend.cmd_set_viewport(pfd.cmd_gfx, {.x = _viewport.x, .y = _viewport.y, .min_depth = 0.0f, .max_depth = 1.0f, .width = width, .height = height});
+		backend.cmd_set_scissors(pfd.cmd_gfx, {.x = static_cast<u16>(_viewport.x), .y = static_cast<u16>(_viewport.y), .width = width, .height = height});
 		backend.cmd_bind_layout(pfd.cmd_gfx, {.layout = render_globals_t::get_global_bind_layout()});
 
 		const gpu_index_t source_texture = _world_controller->get_world_texture_index(frame_index);

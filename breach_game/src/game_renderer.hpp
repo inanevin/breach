@@ -26,6 +26,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/gfx/common/gfx_constants.hpp>
 #include <brc/core/gfx/common/semaphore_data.hpp>
 #include <brc/core/math/vec2u16.hpp>
+#include <brc/core/math/vec4f.hpp>
 
 #include <thread>
 
@@ -76,7 +77,7 @@ namespace brc
 
 #pragma region swapchain
 
-		void resize(vec2u16_t size, f32 dpi_scale, bool minimized);
+		void resize(const window_runtime_t& window);
 
 #pragma endregion
 
@@ -89,6 +90,8 @@ namespace brc
 		game_world_controller_t* _world_controller	   = nullptr;
 		gfx_handle_t			 _swapchain			   = {};
 		gfx_handle_t			 _blit_shader		   = {};
+		vec4f_t					 _viewport			   = vec4f_t::zero;
+		f32						 _dpi_scale			   = 1.0f;
 		vec2u16_t				 _size				   = vec2u16_t::zero;
 		size_t					 _frame_budget_bytes   = 0;
 		i64						 _previous_time_us	   = 0;
