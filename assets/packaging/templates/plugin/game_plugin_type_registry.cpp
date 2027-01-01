@@ -227,10 +227,9 @@ namespace game
 							{
 								.name		  = "target",
 								.display_name = "Target",
-								.sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 								.offset		  = offsetof(component_example_t, target),
 								.size		  = sizeof(component_example_t::target),
-								.type		  = reflected_value_type_e::u64,
+								.type		  = reflected_value_type_e::entity_reference,
 							},
 							{
 								.name		  = "mesh",

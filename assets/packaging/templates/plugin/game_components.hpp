@@ -21,7 +21,7 @@ namespace game
 		- Must declare BRC_DEFINE_TYPE_ID(...) inside namespace brc (see bottom of this file).
 	*/
 
-	using brc::entity_guid_t;
+	using brc::entity_reference_t;
 
 	/// <summary>
 	/// Example reflected enum displayed as a dropdown in the editor inspector.
@@ -74,7 +74,7 @@ namespace game
 		example_integer_list_t integers				 = {};
 		u64					   unsigned_64			 = 64;
 		i64					   signed_64			 = -64;
-		entity_guid_t		   target				 = brc::NULL_ENTITY_GUID;
+		entity_reference_t	   target				 = {};
 		brc::resource_handle_t mesh					 = brc::NULL_RESOURCE_HANDLE;
 		brc::quat_t			   rotation				 = brc::quat_t::identity;
 		brc::vec4f_t		   vector_4				 = brc::vec4f_t::zero;

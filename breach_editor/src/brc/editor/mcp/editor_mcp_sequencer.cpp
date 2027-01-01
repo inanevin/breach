@@ -766,13 +766,13 @@ namespace brc
 						}
 					}
 
-					const entity_id_t target_ent  = b.target_entity != NULL_ENTITY_GUID ? world.find_by_guid(b.target_entity) : NULL_ENTITY_ID;
+					const entity_id_t target_ent  = world.get_referenced_entity(b.target_entity);
 					const char*		  target_name = (target_ent != NULL_ENTITY_ID && world.is_alive(target_ent)) ? world.get_entity_name(target_ent) : "";
 
 					bindings_json.push_back({
 						{"slot_id", b.slot_id},
 						{"slot_name", slot_name},
-						{"target_entity_guid", b.target_entity},
+						{"target_entity_guid", b.target_entity.guid},
 						{"target_entity_name", target_name != nullptr ? target_name : ""},
 					});
 				}

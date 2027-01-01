@@ -210,6 +210,22 @@ namespace brc
 		/// <summary>Returns the persistent 64-bit <see cref="entity_guid_t"/> of entity <paramref name="id"/>.</summary>
 		entity_guid_t get_entity_guid(entity_id_t id) const;
 
+		/// <summary>Builds a reference for runtime assignment. Passing NULL_ENTITY_ID clears both fields.</summary>
+		inline entity_reference_t get_entity_reference(entity_id_t id) const
+		{
+			return {.guid = get_entity_guid(id), .resolved_id = id};
+		}
+
+		/// <summary>Returns the cached ID during play and looks up the editable GUID in preview worlds.</summary>
+		inline entity_id_t get_referenced_entity(const entity_reference_t& reference) const
+		{
+			return _is_playing ? reference.resolved_id : find_by_guid(reference.guid);
+		}
+
+		/// <summary>Resolves reflected references after filling components on a manually created entity during play.</summary>
+		/// <param name="id">Owner of the references. NULL_ENTITY_ID resolves all owners at play startup.</param>
+		void resolve_guid_references(entity_id_t id);
+
 		/// <summary>Finds the alive entity matching <paramref name="guid"/>, or returns <c>NULL_ENTITY_ID</c> if not found.</summary>
 		entity_id_t find_by_guid(entity_guid_t guid) const;
 
@@ -618,6 +634,9 @@ namespace brc
 
 	private:
 		void release_entity_runtime(entity_id_t id);
+		void remove_entity(entity_id_t id);
+		void remove_entity_tree(entity_id_t id);
+		void invalidate_guid_references(entity_id_t destroyed);
 		void reset_prefab_root(entity_id_t id);
 		void update_world_transforms_from_physics();
 		void flush_pressed_keys();
@@ -628,7 +647,7 @@ namespace brc
 		void set_entity_snap_interpolation_recursive(entity_id_t id);
 
 	private:
-		struct resource_field_t
+		struct reference_field_t
 		{
 			u32				offset	  = 0;
 			u32				container = UINT32_MAX;
@@ -636,11 +655,20 @@ namespace brc
 			resource_type_e type	  = resource_type_e::invalid;
 		};
 
-		struct resource_table_t
+		struct reference_table_t
 		{
 			ecs_component_table_t* table = nullptr;
 			u32					   start = 0;
 			u32					   end	 = 0;
+		};
+
+		struct reference_cache_t
+		{
+			vector_t<reference_field_t> fields = {};
+			vector_t<reference_table_t> tables = {};
+
+			void					   build(vector_t<ecs_component_table_t>& components, bool entities);
+			template <typename F> void visit(entity_id_t owner, F&& callback) const;
 		};
 
 		struct stats_debug_state_t
@@ -678,8 +706,8 @@ namespace brc
 		vector_t<entity_id_t>						   _entity_free_list;
 		hash_map_t<entity_guid_t, entity_id_t>		   _entities_by_guid;
 		hash_map_t<resource_handle_t, resource_type_e> _used_resources;
-		vector_t<resource_field_t>					   _resource_fields;
-		vector_t<resource_table_t>					   _resource_tables;
+		reference_cache_t							   _resource_references			 = {};
+		reference_cache_t							   _entity_references			 = {};
 		world_screen_t								   _screen						 = {};
 		world_debug_draw_t							   _debug_draw					 = {};
 		physics_world_t								   _physics_world				 = {};

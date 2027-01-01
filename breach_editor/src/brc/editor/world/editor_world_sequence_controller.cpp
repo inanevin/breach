@@ -681,8 +681,7 @@ namespace brc
 				return world->find_by_guid(pending.target);
 		}
 
-		const entity_guid_t target = player->get_binding(slot_id);
-		return target == NULL_ENTITY_GUID ? NULL_ENTITY_ID : world->find_by_guid(target);
+		return world->get_referenced_entity(player->get_binding(slot_id));
 	}
 
 	u32 editor_world_sequence_controller_t::find_track(u16 slot_index, sequence_track_kind_e kind, sid_t component_type_id, const sid_t* field_path, u8 field_path_depth) const

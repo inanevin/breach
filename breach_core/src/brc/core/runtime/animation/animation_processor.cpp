@@ -234,7 +234,6 @@ namespace brc
 		const auto&						skeletons			= _world->get_component_table<component_skeleton_t>();
 		const auto&						poses				= _world->get_component_table<component_system_skeleton_t>();
 		const auto&						disabled			= _world->get_component_table<component_disabled_t>();
-		const auto&						guids				= _world->get_component_table<component_guid_t>();
 		const ecs_component_table_ref_t refs[]				= {components.ref(), poses.ref(), skeletons.ref(), !disabled.ref()};
 		resource_manager_t&				rm					= resource_manager_t::get();
 		u64*							driven[ECS_L0_SIZE] = {};
@@ -267,11 +266,8 @@ namespace brc
 				const auto& entry	= entries[i];
 				auto&		binding = cache.bindings[i];
 
-				if (entry.slot == NULL_SID || entry.attach_entity == NULL_ENTITY_GUID)
-				{
-					binding.entity = NULL_ENTITY_ID;
+				if (entry.slot == NULL_SID || entry.attach_entity.guid == NULL_ENTITY_GUID)
 					continue;
-				}
 
 				if (binding.slot != entry.slot)
 				{
@@ -291,12 +287,7 @@ namespace brc
 				if (binding.slot_index == UINT32_MAX)
 					continue;
 
-				const auto* guid = binding.entity == NULL_ENTITY_ID ? nullptr : guids.find_as_const<component_guid_t>(binding.entity);
-
-				if (guid == nullptr || guid->guid != entry.attach_entity)
-					binding.entity = _world->find_by_guid(entry.attach_entity);
-
-				const entity_id_t target = binding.entity;
+				const entity_id_t target = _world->get_referenced_entity(entry.attach_entity);
 
 				if (target == NULL_ENTITY_ID || target == row.id || disabled.has(target))
 					continue;

@@ -207,7 +207,7 @@ namespace brc
 
 			for (size_t p = 0; p < _players.size(); ++p)
 			{
-				entry->guids.push_back(_players[p]->get_binding(slot_id));
+				entry->guids.push_back(_players[p]->get_binding(slot_id).guid);
 				field_ptrs.push_back(&entry->guids.back());
 			}
 
@@ -299,7 +299,7 @@ namespace brc
 			component_sequence_player_t& player = *_players[p];
 			const entity_guid_t			 guid	= static_cast<entity_guid_t>(row.guids[p]);
 
-			if (!player.bind(row.slot_id, guid))
+			if (!player.bind(row.slot_id, {.guid = guid}))
 				BRC_ERR("sequence binding capacity exceeded for slot {0}", row.slot_id);
 		}
 	}

@@ -238,16 +238,15 @@ namespace brc
 
 	BRC_DEFINE_TYPE_ID(component_system_animation_library_t);
 
-	/// <summary>[Engine Internal] Slot indices and target IDs cached on the skeleton owner by <see cref="animation_processor_t"/>.</summary>
+	/// <summary>[Engine Internal] Slot indices cached on the skeleton owner by <see cref="animation_processor_t"/>.</summary>
 	struct component_system_bone_slot_t
 	{
 		static inline constexpr const char* DEBUG_NAME = "component_system_bone_slot";
 
 		struct binding_t
 		{
-			sid_t		slot	   = NULL_SID;
-			entity_id_t entity	   = NULL_ENTITY_ID;
-			u32			slot_index = UINT32_MAX;
+			sid_t slot		 = NULL_SID;
+			u32	  slot_index = UINT32_MAX;
 		};
 
 		binding_t bindings[MAX_BONE_SLOTS] = {};

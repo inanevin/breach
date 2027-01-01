@@ -80,7 +80,7 @@ namespace brc
 					const u32						 index	 = undo ? payload.binding_count - 1 - i : i;
 					const editor_sequence_binding_t& change	 = bindings[index];
 					component_sequence_player_t&	 player	 = world->get_component_table<component_sequence_player_t>().get_as<component_sequence_player_t>(entities[index]);
-					const bool						 applied = player.bind(change.slot, undo ? change.previous : change.target);
+					const bool						 applied = player.bind(change.slot, {.guid = undo ? change.previous : change.target});
 					BRC_ASSERT(applied);
 					world->get_sequence_controller().invalidate_bindings(entities[index]);
 				}
@@ -151,7 +151,7 @@ namespace brc
 
 						if (it == post.slots.end())
 						{
-							changes.push_back({.player = guid, .slot = binding.slot_id, .previous = binding.target_entity});
+							changes.push_back({.player = guid, .slot = binding.slot_id, .previous = binding.target_entity.guid});
 							--count;
 						}
 					}
@@ -167,7 +167,7 @@ namespace brc
 							return false;
 
 						++matched;
-						change.previous = player.get_binding(change.slot);
+						change.previous = player.get_binding(change.slot).guid;
 
 						if (change.previous == change.target)
 							continue;

@@ -27,6 +27,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/io/assert.hpp"
 #include "core/math/math.hpp"
 #include "core/memory/memory.hpp"
+#include "core/runtime/world/ecs_defs.hpp"
 #include "core/vendor/nhlohmann/json.hpp"
 
 #include <algorithm>
@@ -42,18 +43,21 @@ namespace brc
 		{
 			u8* data = reinterpret_cast<u8*>(obj) + field.offset;
 
-			if (entities != nullptr && field.sub_type_id == REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID && field.value_type == reflected_value_type_e::u64)
+			if (field.value_type == reflected_value_type_e::entity_reference)
 			{
-				if (field.size != sizeof(u64))
+				if (field.size != sizeof(entity_reference_t))
 					return false;
 
-				u64	 value = *reinterpret_cast<const u64*>(data);
-				bool local = false;
+				entity_guid_t value = reinterpret_cast<const entity_reference_t*>(data)->guid;
+				bool		  local = false;
 
-				if (!entities->map(entities->context, value, local))
+				if (entities != nullptr && !entities->map(entities->context, value, local))
 					return false;
 
-				out_stream << static_cast<u8>(local) << value;
+				if (entities != nullptr)
+					out_stream << static_cast<u8>(local);
+
+				out_stream << value;
 				return true;
 			}
 
@@ -110,19 +114,26 @@ namespace brc
 		{
 			u8* data = reinterpret_cast<u8*>(obj) + field.offset;
 
-			if (entities != nullptr && field.sub_type_id == REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID && field.value_type == reflected_value_type_e::u64)
+			if (field.value_type == reflected_value_type_e::entity_reference)
 			{
-				if (field.size != sizeof(u64))
+				if (field.size != sizeof(entity_reference_t))
 					return false;
 
-				if (in_stream.get_size() - in_stream.tellg() < sizeof(u8) + sizeof(u64))
+				const size_t size = sizeof(entity_guid_t) + (entities != nullptr ? sizeof(u8) : 0);
+
+				if (in_stream.get_size() - in_stream.tellg() < size)
 					return false;
 
-				u8	 tag   = 0;
-				u64& value = *reinterpret_cast<u64*>(data);
-				in_stream >> tag >> value;
+				u8 tag = 0;
+
+				if (entities != nullptr)
+					in_stream >> tag;
+
+				auto& reference		  = *reinterpret_cast<entity_reference_t*>(data);
+				reference.resolved_id = NULL_ENTITY_ID;
+				in_stream >> reference.guid;
 				bool local = tag == 1;
-				return tag <= 1 && entities->map(entities->context, value, local);
+				return tag <= 1 && (entities == nullptr || entities->map(entities->context, reference.guid, local));
 			}
 
 			if (field.value_type == reflected_value_type_e::invalid)
@@ -207,15 +218,15 @@ namespace brc
 		{
 			u8* data = reinterpret_cast<u8*>(obj) + field.offset;
 
-			if (entities != nullptr && field.sub_type_id == REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID && field.value_type == reflected_value_type_e::u64)
+			if (field.value_type == reflected_value_type_e::entity_reference)
 			{
-				if (field.size != sizeof(u64))
+				if (field.size != sizeof(entity_reference_t))
 					return false;
 
-				u64	 value = *reinterpret_cast<const u64*>(data);
-				bool local = false;
+				entity_guid_t value = reinterpret_cast<const entity_reference_t*>(data)->guid;
+				bool		  local = false;
 
-				if (!entities->map(entities->context, value, local))
+				if (entities != nullptr && !entities->map(entities->context, value, local))
 					return false;
 
 				if (local)
@@ -341,15 +352,15 @@ namespace brc
 		{
 			u8* data = reinterpret_cast<u8*>(obj) + field.offset;
 
-			if (entities != nullptr && field.sub_type_id == REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID && field.value_type == reflected_value_type_e::u64)
+			if (field.value_type == reflected_value_type_e::entity_reference)
 			{
-				if (field.size != sizeof(u64))
+				if (field.size != sizeof(entity_reference_t))
 					return false;
 
-				bool local = in_json.is_object();
-				u64& value = *reinterpret_cast<u64*>(data);
-				value	   = local ? in_json.at("local_id").get<u64>() : in_json.get<u64>();
-				return entities->map(entities->context, value, local);
+				bool  local		= entities != nullptr && in_json.is_object();
+				auto& reference = *reinterpret_cast<entity_reference_t*>(data);
+				reference		= {.guid = local ? in_json.at("local_id").get<entity_guid_t>() : in_json.get<entity_guid_t>()};
+				return entities == nullptr || entities->map(entities->context, reference.guid, local);
 			}
 
 			if (field.value_type == reflected_value_type_e::invalid)

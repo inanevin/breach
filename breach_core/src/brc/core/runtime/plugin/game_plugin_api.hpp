@@ -44,7 +44,7 @@ namespace brc
 	inline constexpr u32 GAME_PLUGIN_API_VERSION = 1;
 
 	/// <summary>[Engine Internal] Increment for binary-incompatible changes to shared engine types, inline code or build settings.</summary>
-	inline constexpr u32 GAME_PLUGIN_ABI_VERSION = 1;
+	inline constexpr u32 GAME_PLUGIN_ABI_VERSION = 2;
 
 	/// <summary>
 	/// Populate this table in <c>game::register_callbacks</c>. Only <see cref="load"/> and <see cref="unload"/>
@@ -113,8 +113,8 @@ namespace brc
 	/// <summary>[Engine Internal] Fixed DLL entry contract. Check versions before accessing the callback table.</summary>
 	struct game_plugin_descriptor_t
 	{
-		u32 api_version = GAME_PLUGIN_API_VERSION;
-		u32 abi_version = GAME_PLUGIN_ABI_VERSION;
+		u32 api_version	   = GAME_PLUGIN_API_VERSION;
+		u32 abi_version	   = GAME_PLUGIN_ABI_VERSION;
 		u32 callbacks_size = sizeof(game_plugin_callbacks_t);
 #ifdef _ITERATOR_DEBUG_LEVEL
 		u32 iterator_debug_level = _ITERATOR_DEBUG_LEVEL;
@@ -131,8 +131,8 @@ namespace brc
 #else
 		bool debug_crt = false;
 #endif
-		bool editor = false;
-		const char* configuration = BRC_CONFIGURATION;
+		bool		editor											   = false;
+		const char* configuration									   = BRC_CONFIGURATION;
 		void (*register_callbacks)(game_plugin_callbacks_t& callbacks) = nullptr;
 	};
 

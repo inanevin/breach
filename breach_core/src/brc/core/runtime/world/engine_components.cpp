@@ -36,7 +36,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 namespace brc
 {
-	entity_guid_t component_sequence_player_t::get_binding(sid_t slot) const
+	entity_reference_t component_sequence_player_t::get_binding(sid_t slot) const
 	{
 		for (const sequence_slot_binding_t& binding : bindings)
 		{
@@ -44,17 +44,17 @@ namespace brc
 				return binding.target_entity;
 		}
 
-		return NULL_ENTITY_GUID;
+		return {};
 	}
 
-	bool component_sequence_player_t::bind(sid_t slot, entity_guid_t target)
+	bool component_sequence_player_t::bind(sid_t slot, entity_reference_t target)
 	{
 		for (sequence_slot_binding_t& binding : bindings)
 		{
 			if (binding.slot_id != slot)
 				continue;
 
-			if (target == NULL_ENTITY_GUID)
+			if (target.guid == NULL_ENTITY_GUID)
 			{
 				binding = bindings.back();
 				bindings.pop_back();
@@ -65,7 +65,7 @@ namespace brc
 			return true;
 		}
 
-		if (target == NULL_ENTITY_GUID)
+		if (target.guid == NULL_ENTITY_GUID)
 			return true;
 
 		if (bindings.size() == BRC_SEQUENCE_PLAYER_MAX_BINDINGS)
@@ -190,7 +190,6 @@ namespace brc
 							.name		  = "guid",
 							.display_name = "GUID",
 							.tooltip	  = "Persistent identifier used to reference this entity across saved data.",
-							.sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 							.offset		  = offsetof(component_guid_t, guid),
 							.size		  = sizeof(entity_guid_t),
 							.flags		  = reflected_field_flag_no_ui,
@@ -1710,10 +1709,9 @@ namespace brc
 							.name		  = "attach_entity",
 							.display_name = "Attach Entity",
 							.tooltip	  = "Entity that follows the slot. Clear to detach.",
-							.sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 							.offset		  = offsetof(bone_slot_entry_t, attach_entity),
-							.size		  = sizeof(entity_guid_t),
-							.type		  = reflected_value_type_e::u64,
+							.size		  = sizeof(entity_reference_t),
+							.type		  = reflected_value_type_e::entity_reference,
 						},
 					},
 				.type_id   = type_id_t<bone_slot_entry_t>::value,
@@ -2481,11 +2479,10 @@ namespace brc
 							.name			= "environment_probe",
 							.display_name	= "Environment Probe Entity",
 							.tooltip		= "Entity whose reflection probe supplies the GI environment map. Any probe capture type is supported; an empty reference supplies no environment map.",
-							.sub_type_id	= REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 							.filter_type_id = type_id_t<component_reflection_probe_t>::value,
 							.offset			= offsetof(world_gi_settings_t, environment_probe),
-							.size			= sizeof(entity_guid_t),
-							.type			= reflected_value_type_e::u64,
+							.size			= sizeof(entity_reference_t),
+							.type			= reflected_value_type_e::entity_reference,
 						},
 						{
 							.name			   = "environment_map_intensity",
@@ -4100,10 +4097,9 @@ namespace brc
 						{.name		   = "target_entity",
 						 .display_name = "Target Entity",
 						 .tooltip	   = "Other physical entity; leave empty to attach this body to the world.",
-						 .sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 						 .offset	   = offsetof(component_fixed_constraint_t, target_entity),
-						 .size		   = sizeof(entity_guid_t),
-						 .type		   = reflected_value_type_e::u64},
+						 .size		   = sizeof(entity_reference_t),
+						 .type		   = reflected_value_type_e::entity_reference},
 						{.name		   = "local_point",
 						 .display_name = "Local Point",
 						 .tooltip	   = "Constraint anchor relative to this body's entity origin.",
@@ -4157,10 +4153,9 @@ namespace brc
 						{.name		   = "target_entity",
 						 .display_name = "Target Entity",
 						 .tooltip	   = "Other physical entity; leave empty to constrain against the world.",
-						 .sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 						 .offset	   = offsetof(component_distance_constraint_t, target_entity),
-						 .size		   = sizeof(entity_guid_t),
-						 .type		   = reflected_value_type_e::u64},
+						 .size		   = sizeof(entity_reference_t),
+						 .type		   = reflected_value_type_e::entity_reference},
 						{.name		   = "local_point",
 						 .display_name = "Local Point",
 						 .tooltip	   = "Distance anchor relative to this body.",
@@ -4224,10 +4219,9 @@ namespace brc
 						{.name		   = "target_entity",
 						 .display_name = "Target Entity",
 						 .tooltip	   = "Other physical entity; leave empty to pin this body to the world.",
-						 .sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 						 .offset	   = offsetof(component_point_constraint_t, target_entity),
-						 .size		   = sizeof(entity_guid_t),
-						 .type		   = reflected_value_type_e::u64},
+						 .size		   = sizeof(entity_reference_t),
+						 .type		   = reflected_value_type_e::entity_reference},
 						{.name		   = "local_point",
 						 .display_name = "Local Point",
 						 .tooltip	   = "Pinned point relative to this body.",
@@ -4267,10 +4261,9 @@ namespace brc
 						{.name		   = "target_entity",
 						 .display_name = "Target Entity",
 						 .tooltip	   = "Other physical entity; leave empty to hinge this body to the world.",
-						 .sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 						 .offset	   = offsetof(component_hinge_constraint_t, target_entity),
-						 .size		   = sizeof(entity_guid_t),
-						 .type		   = reflected_value_type_e::u64},
+						 .size		   = sizeof(entity_reference_t),
+						 .type		   = reflected_value_type_e::entity_reference},
 						{.name		   = "local_point",
 						 .display_name = "Local Point",
 						 .tooltip	   = "Hinge anchor relative to this body.",
@@ -4422,10 +4415,9 @@ namespace brc
 						{.name		   = "target_entity",
 						 .display_name = "Target Entity",
 						 .tooltip	   = "Other physical entity; leave empty to constrain against the world.",
-						 .sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 						 .offset	   = offsetof(component_cone_constraint_t, target_entity),
-						 .size		   = sizeof(entity_guid_t),
-						 .type		   = reflected_value_type_e::u64},
+						 .size		   = sizeof(entity_reference_t),
+						 .type		   = reflected_value_type_e::entity_reference},
 						{.name		   = "local_point",
 						 .display_name = "Local Point",
 						 .tooltip	   = "Cone anchor relative to this body.",
@@ -4485,10 +4477,9 @@ namespace brc
 						{.name		   = "target_entity",
 						 .display_name = "Target Entity",
 						 .tooltip	   = "Other physical entity; leave empty to slide relative to the world.",
-						 .sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 						 .offset	   = offsetof(component_slider_constraint_t, target_entity),
-						 .size		   = sizeof(entity_guid_t),
-						 .type		   = reflected_value_type_e::u64},
+						 .size		   = sizeof(entity_reference_t),
+						 .type		   = reflected_value_type_e::entity_reference},
 						{.name		   = "local_point",
 						 .display_name = "Local Point",
 						 .tooltip	   = "Slider frame origin relative to this body.",
@@ -4640,10 +4631,9 @@ namespace brc
 						{.name		   = "target_entity",
 						 .display_name = "Target Entity",
 						 .tooltip	   = "Other physical entity; leave empty to constrain against the world.",
-						 .sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 						 .offset	   = offsetof(component_swing_twist_constraint_t, target_entity),
-						 .size		   = sizeof(entity_guid_t),
-						 .type		   = reflected_value_type_e::u64},
+						 .size		   = sizeof(entity_reference_t),
+						 .type		   = reflected_value_type_e::entity_reference},
 						{.name		   = "local_point",
 						 .display_name = "Local Point",
 						 .tooltip	   = "Constraint anchor relative to this body.",
@@ -4741,10 +4731,9 @@ namespace brc
 						{.name		   = "target_entity",
 						 .display_name = "Target Entity",
 						 .tooltip	   = "Other physical entity; leave empty to constrain against the world.",
-						 .sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 						 .offset	   = offsetof(component_six_dof_constraint_t, target_entity),
-						 .size		   = sizeof(entity_guid_t),
-						 .type		   = reflected_value_type_e::u64},
+						 .size		   = sizeof(entity_reference_t),
+						 .type		   = reflected_value_type_e::entity_reference},
 						{.name		   = "local_point",
 						 .display_name = "Local Point",
 						 .tooltip	   = "Constraint frame origin relative to this body.",
@@ -4840,10 +4829,9 @@ namespace brc
 						{.name		   = "target_entity",
 						 .display_name = "Target Entity",
 						 .tooltip	   = "Physical entity attached to the second pulley segment.",
-						 .sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 						 .offset	   = offsetof(component_pulley_constraint_t, target_entity),
-						 .size		   = sizeof(entity_guid_t),
-						 .type		   = reflected_value_type_e::u64},
+						 .size		   = sizeof(entity_reference_t),
+						 .type		   = reflected_value_type_e::entity_reference},
 						{.name		   = "local_body_point",
 						 .display_name = "Local Body Point",
 						 .tooltip	   = "Rope attachment point relative to this body.",
@@ -5248,10 +5236,9 @@ namespace brc
 							.name		  = "target_entity",
 							.display_name = "Target Entity",
 							.tooltip	  = "Persistent GUID of the entity bound to this sequence slot.",
-							.sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
 							.offset		  = offsetof(sequence_slot_binding_t, target_entity),
-							.size		  = sizeof(entity_guid_t),
-							.type		  = reflected_value_type_e::u64,
+							.size		  = sizeof(entity_reference_t),
+							.type		  = reflected_value_type_e::entity_reference,
 						},
 					},
 				.type_id   = type_id_t<sequence_slot_binding_t>::value,

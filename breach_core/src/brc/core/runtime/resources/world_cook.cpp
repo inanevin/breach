@@ -713,9 +713,17 @@ namespace brc
 				return created[offsets.front()];
 			}
 
-			bool finish()
+			bool finish(bool sync = true)
 			{
-				world_util_t::sync_resources(world);
+				if (world.is_playing())
+				{
+					for (entity_id_t id : created)
+						world.resolve_guid_references(id);
+				}
+
+				if (sync)
+					world_util_t::sync_resources(world);
+
 				complete = true;
 				return true;
 			}
@@ -1020,12 +1028,7 @@ namespace brc
 		const entity_id_t root = load.read(nullptr, &in_stream, generate_new_guids);
 
 		if (root != NULL_ENTITY_ID)
-		{
-			if (load.prefabs.empty())
-				load.complete = true;
-			else
-				load.finish();
-		}
+			load.finish(!load.prefabs.empty());
 
 		return root;
 	}
@@ -1171,11 +1174,10 @@ namespace brc
 		for (entity_id_t root : roots)
 			world.reset_prefab_root(root);
 
-		load.created.reserve(runtime->entity_count);
+		load.created.reserve(roots.size() * runtime->entity_count);
 
 		for (entity_id_t root : roots)
 		{
-			load.created.clear();
 			const entity_id_t result = load.spawn(prefab_handle, NULL_ENTITY_GUID, nullptr, root);
 			BRC_ASSERT(result == root);
 		}
@@ -1226,7 +1228,7 @@ namespace brc
 				const auto				 value	  = array ? ops.element_value_type : field.value_type;
 				const sid_t				 sub_type = array ? ops.element_sub_type_id : field.sub_type_id;
 
-				if (value != reflected_value_type_e::object && (value != reflected_value_type_e::u64 || sub_type != REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID))
+				if (value != reflected_value_type_e::object && value != reflected_value_type_e::entity_reference)
 					continue;
 
 				u8*			 data  = object + field.offset;
@@ -1244,7 +1246,7 @@ namespace brc
 						continue;
 					}
 
-					const auto it = writer.local_ids.find(*reinterpret_cast<const entity_guid_t*>(element));
+					const auto it = writer.local_ids.find(reinterpret_cast<const entity_reference_t*>(element)->guid);
 
 					if (it != writer.local_ids.end() && it->second != 1)
 						return true;

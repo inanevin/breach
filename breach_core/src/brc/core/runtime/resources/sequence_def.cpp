@@ -89,7 +89,7 @@ namespace brc
 			if (resource_type_from_reflection_sub_type_id(field.sub_type_id) != resource_type_e::invalid)
 				return sequence_value_type_e::resource_handle;
 
-			if (field.sub_type_id == REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID || field.sub_type_id == REFLECTION_SUB_TYPE_IDENTIFIER_COLLISION_LAYER_MASK)
+			if (field.sub_type_id == REFLECTION_SUB_TYPE_IDENTIFIER_COLLISION_LAYER_MASK)
 				return sequence_value_type_e::invalid;
 
 			return sequence_value_type_e::u64;

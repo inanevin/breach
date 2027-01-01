@@ -24,6 +24,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 #include "core/io/log.hpp"
 #include "core/memory/memory.hpp"
+#include "core/runtime/world/ecs_defs.hpp"
 
 namespace brc
 {
@@ -199,6 +200,9 @@ namespace brc
 		case reflected_value_type_e::u64:
 		case reflected_value_type_e::i64:
 			expected_size = 8;
+			break;
+		case reflected_value_type_e::entity_reference:
+			expected_size = sizeof(entity_reference_t);
 			break;
 		case reflected_value_type_e::char_array:
 			break;

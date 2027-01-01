@@ -135,7 +135,7 @@ namespace brc
 		static JPH::RefConst<JPH::Shape> create_compound_shape(world_t& world, entity_id_t entity, const component_physical_t& physical, const vec3f_t& scale);
 
 		static JPH::EMotorState to_jolt(physics_constraint_motor_state_e motor_state);
-		static bool				get_constraint_create_context(world_t& world, entity_id_t entity, entity_guid_t target_guid, constraint_create_context_t& out_context);
+		static bool				get_constraint_create_context(world_t& world, entity_id_t entity, const entity_reference_t& target, constraint_create_context_t& out_context);
 		static bool				add_two_body_constraint(JPH::PhysicsSystem& system, const constraint_create_context_t& context, system_constraint_type_e type, const JPH::TwoBodyConstraintSettings& settings, component_system_constraints_t& system_constraints);
 		static void				wake_constraint_bodies(world_t& world, JPH::PhysicsSystem& system, entity_id_t entity, const system_constraint_slot_t& slot);
 		static bool				create_fixed_constraint(world_t& world, JPH::PhysicsSystem& system, entity_id_t entity, const component_fixed_constraint_t& component, component_system_constraints_t& system_constraints);

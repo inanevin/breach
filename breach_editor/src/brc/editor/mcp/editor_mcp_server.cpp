@@ -193,6 +193,8 @@ namespace brc
 				return "invalid";
 			case reflected_value_type_e::f32:
 				return "f32";
+			case reflected_value_type_e::entity_reference:
+				return "entity_reference";
 			case reflected_value_type_e::u64:
 				return "u64";
 			case reflected_value_type_e::i64:

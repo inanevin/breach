@@ -60,36 +60,19 @@ namespace brc
 		};
 	}
 
-	void world_util_t::sync_resources(world_t& world, sid_t edited_component)
+	template <typename F> void world_t::reference_cache_t::visit(entity_id_t owner, F&& callback) const
 	{
-		ZoneScoped;
-
-		if (edited_component != NULL_SID)
-		{
-			const auto& tables = world._resource_tables;
-
-			if (std::none_of(tables.begin(), tables.end(), [edited_component](const auto& entry) { return entry.table->get_type_id() == edited_component; }))
-				return;
-		}
-
-		auto&												 acquired = world._used_resources;
-		frame_hash_map_t<resource_handle_t, resource_type_e> required = {};
-		required.reserve(acquired.size());
 		const reflection_registry_t& registry = reflection_registry_t::get();
 
-		const auto collect = [&](const auto& self, u8* object, u32 start, u32 end) -> void {
-			for (u32 i = start; i < end; i = world._resource_fields[i].end)
+		const auto visit_fields = [&](const auto& self, u8* object, u32 start, u32 end) -> void {
+			for (u32 i = start; i < end; i = fields[i].end)
 			{
-				const world_t::resource_field_t& field = world._resource_fields[i];
-				u8*								 data  = object + field.offset;
+				const reference_field_t& field = fields[i];
+				u8*						 data  = object + field.offset;
 
 				if (field.container == UINT32_MAX)
 				{
-					const resource_handle_t handle = *reinterpret_cast<const resource_handle_t*>(data);
-
-					if (handle != NULL_RESOURCE_HANDLE)
-						required.emplace(handle, field.type);
-
+					callback(data, field.type);
 					continue;
 				}
 
@@ -100,22 +83,26 @@ namespace brc
 				{
 					u8* element = ops.get_element_ptr_fn(data, j);
 
-					if (field.type == resource_type_e::invalid)
-					{
+					if (field.end > i + 1)
 						self(self, element, i + 1, field.end);
-						continue;
-					}
-
-					const resource_handle_t handle = *reinterpret_cast<const resource_handle_t*>(element);
-
-					if (handle != NULL_RESOURCE_HANDLE)
-						required.emplace(handle, field.type);
+					else
+						callback(element, field.type);
 				}
 			}
 		};
 
-		for (const world_t::resource_table_t& entry : world._resource_tables)
+		for (const reference_table_t& entry : tables)
 		{
+			if (owner != NULL_ENTITY_ID)
+			{
+				u8* row = static_cast<u8*>(entry.table->get(owner));
+
+				if (row != nullptr)
+					visit_fields(visit_fields, row, entry.start, entry.end);
+
+				continue;
+			}
+
 			const ecs_component_table_ref_t ref = entry.table->ref();
 
 			for (const ecs_query_chunk_t& chunk : ecs_t::inner_join_chunks({.data = &ref, .size = 1}))
@@ -124,9 +111,58 @@ namespace brc
 				u8*		  row	= static_cast<u8*>(const_cast<void*>(chunk.table_bases[0]));
 
 				for (u32 i = 0; i < count; ++i, row += chunk.component_strides[0])
-					collect(collect, row, entry.start, entry.end);
+					visit_fields(visit_fields, row, entry.start, entry.end);
 			}
 		}
+	}
+
+	void world_t::resolve_guid_references(entity_id_t id)
+	{
+		BRC_ASSERT(_is_playing);
+		BRC_ASSERT(id == NULL_ENTITY_ID || is_alive(id));
+
+		_entity_references.visit(id, [this](u8* data, resource_type_e type) {
+			auto& reference		  = *reinterpret_cast<entity_reference_t*>(data);
+			reference.resolved_id = find_by_guid(reference.guid);
+		});
+	}
+
+	void world_t::invalidate_guid_references(entity_id_t destroyed)
+	{
+		_entity_references.visit(NULL_ENTITY_ID, [this, destroyed](u8* data, resource_type_e type) {
+			auto&			  reference = *reinterpret_cast<entity_reference_t*>(data);
+			const entity_id_t target	= reference.resolved_id;
+
+			if (target == NULL_ENTITY_ID)
+				return;
+
+			if (destroyed == NULL_ENTITY_ID ? !is_alive(target) : target == destroyed)
+				reference.resolved_id = NULL_ENTITY_ID;
+		});
+	}
+
+	void world_util_t::sync_resources(world_t& world, sid_t edited_component)
+	{
+		ZoneScoped;
+
+		if (edited_component != NULL_SID)
+		{
+			const auto& tables = world._resource_references.tables;
+
+			if (std::none_of(tables.begin(), tables.end(), [edited_component](const auto& entry) { return entry.table->get_type_id() == edited_component; }))
+				return;
+		}
+
+		auto&												 acquired = world._used_resources;
+		frame_hash_map_t<resource_handle_t, resource_type_e> required = {};
+		required.reserve(acquired.size());
+
+		world._resource_references.visit(NULL_ENTITY_ID, [&](u8* data, resource_type_e type) {
+			const resource_handle_t handle = *reinterpret_cast<const resource_handle_t*>(data);
+
+			if (handle != NULL_RESOURCE_HANDLE)
+				required.emplace(handle, type);
+		});
 
 		resource_manager_t& resources = resource_manager_t::get();
 		world._resource_load_pending  = false;

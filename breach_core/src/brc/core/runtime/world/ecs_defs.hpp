@@ -45,6 +45,17 @@ namespace brc
 	/// <summary>Sentinel value representing an invalid or unassigned <see cref="entity_guid_t"/>.</summary>
 	static inline constexpr entity_guid_t NULL_ENTITY_GUID = UINT64_MAX;
 
+	/// <summary>Persistent entity link. Only the GUID is serialized.</summary>
+	struct entity_reference_t
+	{
+		entity_guid_t guid = NULL_ENTITY_GUID;
+
+		/// <summary>World-local ID maintained during play for reflected component fields. Null if unbound, missing or destroyed.</summary>
+		entity_id_t resolved_id = NULL_ENTITY_ID;
+
+		bool operator==(const entity_reference_t&) const = default;
+	};
+
 	/// <summary>Maximum number of concurrent entities supported per <see cref="world_t"/>.</summary>
 	static inline constexpr entity_id_t ECS_MAX_ENTITIES = 256000;
 

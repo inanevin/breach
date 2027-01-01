@@ -689,6 +689,8 @@ namespace brc
 				!disabled_table.ref(),
 			};
 
+			const entity_id_t environment_probe = world.get_referenced_entity(snapshot.environment.gi.environment_probe);
+
 			for (const ecs_query_row_t& row : ecs_t::inner_join({.data = table_refs, .size = std::size(table_refs)}))
 			{
 				if (snapshot.reflection_probes.full())
@@ -697,11 +699,8 @@ namespace brc
 				const component_system_transform_t& transform		 = row.get<component_system_transform_t>(0);
 				const component_reflection_probe_t& reflection_probe = row.get<component_reflection_probe_t>(2);
 
-				if (snapshot.environment.gi.environment_probe != NULL_ENTITY_GUID)
-				{
-					if (world.get_entity_guid(row.id) == snapshot.environment.gi.environment_probe)
-						snapshot.environment.gi_environment_probe_id = row.id;
-				}
+				if (row.id == environment_probe)
+					snapshot.environment.gi_environment_probe_id = row.id;
 
 				snapshot.reflection_probes.push_back({
 					.prev_rot				= transform.prev_abs_rot,

@@ -292,7 +292,7 @@ namespace brc
 		return result.Get();
 	}
 
-	bool physics_world_util_t::get_constraint_create_context(world_t& world, entity_id_t entity, entity_guid_t target_guid, constraint_create_context_t& out_context)
+	bool physics_world_util_t::get_constraint_create_context(world_t& world, entity_id_t entity, const entity_reference_t& target, constraint_create_context_t& out_context)
 	{
 		const ecs_component_table_t&	  system_physics_table = world.get_component_table(type_id_t<component_system_physics_t>::value);
 		const component_system_physics_t* system_physics	   = system_physics_table.find_as_const<component_system_physics_t>(entity);
@@ -308,10 +308,10 @@ namespace brc
 
 		world.calculate_entity_abs_transform(entity, position, out_context.rotation, scale, out_context.transform);
 
-		if (target_guid == NULL_ENTITY_GUID)
+		if (target.guid == NULL_ENTITY_GUID)
 			return true;
 
-		const entity_id_t target_entity = world.find_by_guid(target_guid);
+		const entity_id_t target_entity = world.get_referenced_entity(target);
 
 		if (target_entity == NULL_ENTITY_ID || target_entity == entity)
 			return false;

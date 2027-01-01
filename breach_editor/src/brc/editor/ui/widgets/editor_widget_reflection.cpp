@@ -74,6 +74,7 @@ namespace brc
 			case reflected_value_type_e::i16:
 			case reflected_value_type_e::u8:
 			case reflected_value_type_e::i8:
+			case reflected_value_type_e::entity_reference:
 			case reflected_value_type_e::u64:
 			case reflected_value_type_e::i64:
 				return true;
@@ -464,15 +465,19 @@ namespace brc
 				case reflected_value_type_e::i16:
 				case reflected_value_type_e::u8:
 				case reflected_value_type_e::i8:
+				case reflected_value_type_e::entity_reference:
 				case reflected_value_type_e::u64:
 				case reflected_value_type_e::i64: {
-					if (field->value_type == reflected_value_type_e::u64)
+					if (field->value_type == reflected_value_type_e::u64 || field->value_type == reflected_value_type_e::entity_reference)
 					{
 						frame_vector_t<u64*> reference_fields = {};
 						reference_fields.reserve(objects.size);
 
 						for (size_t idx = 0; idx < objects.size; ++idx)
-							reference_fields.push_back(reinterpret_cast<u64*>(static_cast<u8*>(objects.data[idx]) + field->offset));
+						{
+							u8* data = static_cast<u8*>(objects.data[idx]) + field->offset;
+							reference_fields.push_back(field->value_type == reflected_value_type_e::entity_reference ? &reinterpret_cast<entity_reference_t*>(data)->guid : reinterpret_cast<u64*>(data));
+						}
 
 						if (create_bone_reference(parent, field, {.data = reference_fields.data(), .size = reference_fields.size()}, world, track_rows, sub_item, false, indentation))
 							break;
@@ -895,7 +900,7 @@ namespace brc
 	{
 		const sid_t asset_type			   = editor_asset_descriptor_from_reflection_sub_type_id(field->sub_type_id);
 		const bool	any_resource_reference = field->sub_type_id == BRC_EDITOR_REFLECTION_ASSET_SUB_TYPE_ID_ANY_RESOURCE;
-		const bool	entity_reference	   = field->sub_type_id == REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID;
+		const bool	entity_reference	   = field->value_type == reflected_value_type_e::entity_reference;
 
 		if (!entity_reference && !any_resource_reference && asset_type == NULL_SID)
 			return false;
@@ -1339,15 +1344,19 @@ namespace brc
 			case reflected_value_type_e::i16:
 			case reflected_value_type_e::u8:
 			case reflected_value_type_e::i8:
+			case reflected_value_type_e::entity_reference:
 			case reflected_value_type_e::u64:
 			case reflected_value_type_e::i64: {
-				if (element_value_type == reflected_value_type_e::u64)
+				if (element_value_type == reflected_value_type_e::u64 || element_value_type == reflected_value_type_e::entity_reference)
 				{
 					frame_vector_t<u64*> reference_fields = {};
 					reference_fields.reserve(containers.size);
 
 					for (size_t i = 0; i < containers.size; ++i)
-						reference_fields.push_back(reinterpret_cast<u64*>(field->container_ops.get_element_ptr_fn(containers.data[i], element_index)));
+					{
+						u8* data = field->container_ops.get_element_ptr_fn(containers.data[i], element_index);
+						reference_fields.push_back(element_value_type == reflected_value_type_e::entity_reference ? &reinterpret_cast<entity_reference_t*>(data)->guid : reinterpret_cast<u64*>(data));
+					}
 
 					if (create_bone_reference(parent, &element_field, {.data = reference_fields.data(), .size = reference_fields.size()}, world, false, true, removable, indentation + editor_theme_t::get().margin_horizontal, container_data, element_index))
 						break;

@@ -837,11 +837,8 @@ namespace brc
 		const ecs_component_table_t& pulley_table	   = world.get_component_table(type_id_t<component_pulley_constraint_t>::value);
 		const ecs_component_table_t& vehicle_table	   = world.get_component_table(type_id_t<component_vehicle_constraint_t>::value);
 
-		auto find_target_transform = [&world, &transform_table, entity](entity_guid_t target_guid) -> const component_system_transform_t* {
-			if (target_guid == NULL_ENTITY_GUID)
-				return nullptr;
-
-			const entity_id_t target_entity = world.find_by_guid(target_guid);
+		auto find_target_transform = [&world, &transform_table, entity](const entity_reference_t& target) -> const component_system_transform_t* {
+			const entity_id_t target_entity = world.get_referenced_entity(target);
 
 			if (target_entity == NULL_ENTITY_ID || target_entity == entity)
 				return nullptr;

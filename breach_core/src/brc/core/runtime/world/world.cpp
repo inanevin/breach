@@ -64,8 +64,8 @@ namespace brc
 		_component_tables.reserve(64);
 		_entity_free_list.reserve(1024);
 		_entities_by_guid.reserve(1024);
-		_resource_tables.reserve(32);
-		_resource_fields.reserve(64);
+		_resource_references.tables.reserve(32);
+		_resource_references.fields.reserve(64);
 		_screen.init(config.render_resolution);
 
 		const reflection_registry_t& registry = reflection_registry_t::get();
@@ -127,8 +127,8 @@ namespace brc
 			resource_manager_t::get().unload_resource(handle);
 
 		_used_resources.clear();
-		_resource_fields.resize(0);
-		_resource_tables.resize(0);
+		_resource_references.fields.resize(0);
+		_resource_references.tables.resize(0);
 		_resource_load_pending = false;
 		_component_tables.resize(0);
 		_entity_free_list.resize(0);
@@ -344,6 +344,11 @@ namespace brc
 		_elapsed_time	   = 0.0f;
 		_real_elapsed_time = 0.0f;
 
+		_entity_references.tables.reserve(16);
+		_entity_references.fields.reserve(32);
+		_entity_references.build(_component_tables, true);
+		resolve_guid_references(NULL_ENTITY_ID);
+
 		update_world_transforms();
 		_audio_controller.set_time_scale(_time_scale);
 		_audio_controller.begin_play();
@@ -373,6 +378,8 @@ namespace brc
 		if (_physics_world.is_init())
 			_physics_world.clear();
 
+		_entity_references.fields.resize(0);
+		_entity_references.tables.resize(0);
 		_is_playing = false;
 
 		set_time_scale(1.0f);
@@ -788,6 +795,14 @@ namespace brc
 
 	void world_t::destroy_entity(entity_id_t id)
 	{
+		remove_entity(id);
+
+		if (_is_playing)
+			invalidate_guid_references(id);
+	}
+
+	void world_t::remove_entity(entity_id_t id)
+	{
 		release_entity_runtime(id);
 
 		component_hierarchy_t& hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(id);
@@ -804,6 +819,15 @@ namespace brc
 
 	void world_t::destroy_entity_tree(entity_id_t id)
 	{
+		const size_t previous_size = _entity_free_list.size();
+		remove_entity_tree(id);
+
+		if (_is_playing)
+			invalidate_guid_references(_entity_free_list.size() == previous_size + 1 ? id : NULL_ENTITY_ID);
+	}
+
+	void world_t::remove_entity_tree(entity_id_t id)
+	{
 		BRC_ASSERT(is_alive(id));
 
 		const component_hierarchy_t& hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(id);
@@ -812,11 +836,11 @@ namespace brc
 		{
 			const component_hierarchy_t& child_hierarchy = _engine_components.hierarchy_table->get_as<component_hierarchy_t>(child);
 			const entity_id_t			 next_child		 = child_hierarchy.next_sibling;
-			destroy_entity_tree(child);
+			remove_entity_tree(child);
 			child = next_child;
 		}
 
-		destroy_entity(id);
+		remove_entity(id);
 	}
 
 	void world_t::set_entity_name(entity_id_t id, const char* name)
@@ -1426,8 +1450,16 @@ namespace brc
 		_system_components.transform_table = &get_component_table(type_id_t<component_system_transform_t>::value);
 		_system_components.aabb_table	   = &get_component_table(type_id_t<component_system_aabb_t>::value);
 
-		_resource_fields.resize(0);
-		_resource_tables.resize(0);
+		_resource_references.build(_component_tables, false);
+
+		if (_is_playing)
+			_entity_references.build(_component_tables, true);
+	}
+
+	void world_t::reference_cache_t::build(vector_t<ecs_component_table_t>& components, bool entities)
+	{
+		fields.resize(0);
+		tables.resize(0);
 		const reflection_registry_t& registry = reflection_registry_t::get();
 
 		// flatten object fields and retain nested ranges only for containers
@@ -1439,14 +1471,16 @@ namespace brc
 				const bool				 container	  = field.value_type == reflected_value_type_e::container;
 				const auto				 value		  = container ? field.container_ops.element_value_type : field.value_type;
 				const sid_t				 subtype	  = container ? field.container_ops.element_sub_type_id : field.sub_type_id;
-				const u32				 index		  = static_cast<u32>(_resource_fields.size());
+				const u32				 index		  = static_cast<u32>(fields.size());
 
-				if (value == reflected_value_type_e::u64)
+				if (entities && value == reflected_value_type_e::entity_reference)
+					fields.push_back({.offset = field_offset, .container = container ? i : UINT32_MAX, .end = index + 1});
+				else if (!entities && value == reflected_value_type_e::u64)
 				{
 					const resource_type_e resource = resource_type_from_reflection_sub_type_id(subtype);
 
 					if (resource != resource_type_e::invalid)
-						_resource_fields.push_back({.offset = field_offset, .container = container ? i : UINT32_MAX, .end = index + 1, .type = resource});
+						fields.push_back({.offset = field_offset, .container = container ? i : UINT32_MAX, .end = index + 1, .type = resource});
 				}
 				else if (value == reflected_value_type_e::object)
 				{
@@ -1458,30 +1492,30 @@ namespace brc
 						continue;
 					}
 
-					_resource_fields.push_back({.offset = field_offset, .container = i});
+					fields.push_back({.offset = field_offset, .container = i});
 					self(self, nested, 0);
 
-					if (_resource_fields.size() == index + 1)
-						_resource_fields.pop_back();
+					if (fields.size() == index + 1)
+						fields.pop_back();
 					else
-						_resource_fields[index].end = static_cast<u32>(_resource_fields.size());
+						fields[index].end = static_cast<u32>(fields.size());
 				}
 			}
 		};
 
-		for (ecs_component_table_t& table : _component_tables)
+		for (ecs_component_table_t& table : components)
 		{
 			const reflected_type_t* type = registry.find_type(table.get_type_id());
 
-			if (type == nullptr || type->flags.is_set(reflected_type_flag_system_component))
+			if (type == nullptr || (!entities && type->flags.is_set(reflected_type_flag_system_component)))
 				continue;
 
-			const u32 start = static_cast<u32>(_resource_fields.size());
+			const u32 start = static_cast<u32>(fields.size());
 			collect(collect, *type, 0);
-			const u32 end = static_cast<u32>(_resource_fields.size());
+			const u32 end = static_cast<u32>(fields.size());
 
 			if (start != end)
-				_resource_tables.push_back({.table = &table, .start = start, .end = end});
+				tables.push_back({.table = &table, .start = start, .end = end});
 		}
 	}
 

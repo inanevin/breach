@@ -478,6 +478,9 @@ namespace brc
 
 			if (type.size != 0)
 				BRC_MEMCPY(component, staged + i * stride, type.size);
+
+			if (world.is_playing())
+				world.resolve_guid_references(entities.data[i]);
 		}
 
 		world_util_t::sync_resources(world, table.get_type_id());

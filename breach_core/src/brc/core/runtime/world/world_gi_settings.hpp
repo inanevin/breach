@@ -30,7 +30,7 @@ namespace brc
 	struct world_gi_settings_t
 	{
 		/// <summary>Optional GUID of a reflection probe entity used as the distant environment map fallback for GI rays.</summary>
-		entity_guid_t environment_probe = NULL_ENTITY_GUID;
+		entity_reference_t environment_probe = {};
 
 		color_t ambient_color				 = color_t::white;
 		f32		diffuse_intensity			 = 1.0f;

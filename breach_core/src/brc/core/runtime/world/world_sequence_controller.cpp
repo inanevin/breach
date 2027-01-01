@@ -564,9 +564,9 @@ namespace brc
 		if (player == nullptr)
 			return;
 
-		const entity_guid_t target_guid = (target_entity != NULL_ENTITY_ID && _world->is_alive(target_entity)) ? _world->get_entity_guid(target_entity) : NULL_ENTITY_GUID;
+		const entity_reference_t target = target_entity != NULL_ENTITY_ID && _world->is_alive(target_entity) ? _world->get_entity_reference(target_entity) : entity_reference_t{};
 
-		if (!player->bind(slot_id, target_guid))
+		if (!player->bind(slot_id, target))
 		{
 			BRC_ERR("sequence binding capacity exceeded on entity {0}", entity);
 			return;
@@ -1626,7 +1626,6 @@ namespace brc
 		if (slot_id == NULL_SID)
 			return NULL_ENTITY_ID;
 
-		const entity_guid_t target = player.get_binding(slot_id);
-		return target == NULL_ENTITY_GUID ? NULL_ENTITY_ID : _world->find_by_guid(target);
+		return _world->get_referenced_entity(player.get_binding(slot_id));
 	}
 }

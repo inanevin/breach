@@ -204,10 +204,18 @@ namespace brc
 		editor_world_t&					   editor_world = *editor_world_controller_t::get().get_editor_world(world);
 		const editor_world_edit_context_t& context		= editor_world.get_edit_context();
 
-		if (!can_edit(editor_world.get_world(), entities, component_type))
+		world_t& target_world = editor_world.get_world();
+
+		if (!can_edit(target_world, entities, component_type))
 			return false;
 
-		world_util_t::sync_resources(editor_world.get_world(), component_type);
+		if (target_world.is_playing())
+		{
+			for (entity_id_t entity : entities)
+				target_world.resolve_guid_references(entity);
+		}
+
+		world_util_t::sync_resources(target_world, component_type);
 
 		if (component_type == type_id_t<component_transform_t>::value && context.has_property_listener())
 		{
