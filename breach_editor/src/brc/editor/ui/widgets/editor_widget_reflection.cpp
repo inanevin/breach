@@ -951,7 +951,9 @@ namespace brc
 	bool editor_widget_reflection_t::create_bone_reference(
 		ui::widget_id_t parent, const reflected_field_t* field, span_t<u64*> fields, editor_world_handle_t world, bool track_row, bool sub_item, bool removable_item, f32 indentation, container_user_data_t* container_data, u32 element_index)
 	{
-		if (field->sub_type_id != REFLECTION_SUB_TYPE_IDENTIFIER_SKELETON_BONE)
+		const bool select_slot = field->sub_type_id == REFLECTION_SUB_TYPE_IDENTIFIER_SKELETON_SLOT;
+
+		if (!select_slot && field->sub_type_id != REFLECTION_SUB_TYPE_IDENTIFIER_SKELETON_BONE)
 			return false;
 
 		const editor_property_row_t row = editor_misc_widgets_t::make_property_row_with_label(*_ui, parent, field->display_name ? field->display_name : "missing_display_name", sub_item, false, indentation);
@@ -962,10 +964,11 @@ namespace brc
 		reference->init(*_ui,
 						row.right,
 						{
-							.callbacks = _field_callbacks,
-							.fields	   = fields,
-							.entities  = {.data = _entities.data(), .size = _entities.size()},
-							.world	   = world,
+							.callbacks	 = _field_callbacks,
+							.fields		 = fields,
+							.entities	 = {.data = _entities.data(), .size = _entities.size()},
+							.world		 = world,
+							.select_slot = select_slot,
 						});
 
 		fit_control(reference->get_root());

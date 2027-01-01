@@ -96,19 +96,6 @@ namespace brc
 
 	void animation_processor_t::destroy_entity(entity_id_t id)
 	{
-		ecs_component_table_t&			slots	 = _world->get_component_table<component_system_animation_slot_t>();
-		const ecs_component_table_ref_t refs[]	 = {slots.ref()};
-		frame_vector_t<entity_id_t>		detached = {};
-
-		for (const ecs_query_row_t& row : ecs_t::inner_join({.data = refs, .size = std::size(refs)}))
-		{
-			if (row.id == id || row.get<component_system_animation_slot_t>().animated_entity == id)
-				detached.push_back(row.id);
-		}
-
-		for (entity_id_t entity : detached)
-			slots.remove(entity);
-
 		dealloc_entity(id);
 	}
 
@@ -227,155 +214,148 @@ namespace brc
 		evaluate_entity_bone_overrides(entity, *comp_overrides, cache, *pose, skeleton, active);
 	}
 
-	bool animation_processor_t::attach_entity_to_slot(entity_id_t animated_entity, sid_t slot_name, entity_id_t attached_entity)
+	void animation_processor_t::sync_bone_slots()
 	{
-		BRC_ASSERT(_world->is_alive(animated_entity));
-		BRC_ASSERT(_world->is_alive(attached_entity));
-		BRC_ASSERT(animated_entity != attached_entity);
+		const auto& components = _world->get_component_table<component_bone_slot_t>();
+		auto&		caches	   = _world->get_component_table<component_system_bone_slot_t>();
 
-		const resource_handle_t skeleton_handle = resolve_entity_skeleton(animated_entity);
-
-		if (skeleton_handle == NULL_RESOURCE_HANDLE)
-		{
-			BRC_WARN("entity {0} has no skeleton component", animated_entity);
-			return false;
-		}
-
-		const skeleton_runtime_t* skeleton = resource_manager_t::get().find_runtime<skeleton_runtime_t>(skeleton_handle);
-
-		if (skeleton == nullptr)
-		{
-			BRC_WARN("animation entity {0} has no available skeleton", animated_entity);
-			return false;
-		}
-
-		component_system_animation_slot_t attachment{.slot_name = slot_name, .animated_entity = animated_entity};
-
-		if (!resolve_slot_attachment(attachment, skeleton_handle, *skeleton))
-			return false;
-
-		_world->get_component_table<component_system_animation_slot_t>().add_or_get_as<component_system_animation_slot_t>(attached_entity) = attachment;
-		return true;
-	}
-
-	void animation_processor_t::detach_entity_from_slot(entity_id_t attached_entity)
-	{
-		BRC_ASSERT(_world->is_alive(attached_entity));
-
-		ecs_component_table_t& slots = _world->get_component_table<component_system_animation_slot_t>();
-
-		if (!slots.has(attached_entity))
-		{
-			BRC_WARN("entity {0} is not attached to an animation slot", attached_entity);
-			return;
-		}
-
-		slots.remove(attached_entity);
-	}
-
-	bool animation_processor_t::resolve_slot_attachment(component_system_animation_slot_t& attachment, resource_handle_t skeleton_handle, const skeleton_runtime_t& skeleton)
-	{
-		const chunk_allocator_t&	   memory = resource_manager_t::get().get_memory();
-		const skeleton_slot_runtime_t* slots  = skeleton.slot_count == 0 ? nullptr : memory.get<skeleton_slot_runtime_t>(skeleton.slots);
-
-		for (u32 i = 0; i < skeleton.slot_count; ++i)
-		{
-			const skeleton_slot_runtime_t& slot = slots[i];
-
-			if (slot.slot_name_hash != attachment.slot_name || slot.slot_joint_index == SKELETON_JOINT_NO_PARENT)
-				continue;
-
-			const mat4x3_t& bind		= memory.get<mat4x3_t>(skeleton.bind_global_pose)[slot.slot_joint_index];
-			attachment.skinning_to_slot = bind * mat4x3_t::transform(slot.local_position, slot.local_rotation, vec3f_t::one);
-			attachment.skeleton			= skeleton_handle;
-			attachment.joint_index		= slot.slot_joint_index;
-			return true;
-		}
-
-		BRC_WARN("slot {0} is missing or has no joint on animation entity {1}", attachment.slot_name, attachment.animated_entity);
-		return false;
-	}
-
-	void animation_processor_t::sync_slot_attachments()
-	{
-		ecs_component_table_t& slots = _world->get_component_table<component_system_animation_slot_t>();
-
-		if (slots.is_empty())
+		if (components.is_empty() && caches.is_empty())
 			return;
 
-		const auto&						skeletons = _world->get_component_table<component_skeleton_t>();
-		const auto&						poses	  = _world->get_component_table<component_system_skeleton_t>();
-		const ecs_component_table_t&	disabled  = _world->get_component_table<component_disabled_t>();
-		const ecs_component_table_ref_t refs[]	  = {slots.ref(), !disabled.ref()};
-		frame_vector_t<entity_id_t>		detached  = {};
-		bool							changed	  = false;
+		const ecs_component_table_ref_t removed[] = {caches.ref(), !components.ref()};
+		frame_vector_t<entity_id_t>		stale	  = {};
 
-		for (ecs_query_row_t& row : ecs_t::inner_join({.data = refs, .size = std::size(refs)}))
+		for (const auto& row : ecs_t::inner_join({.data = removed, .size = std::size(removed)}))
+			stale.push_back(row.id);
+
+		for (entity_id_t id : stale)
+			caches.remove(id);
+
+		const auto&						skeletons			= _world->get_component_table<component_skeleton_t>();
+		const auto&						poses				= _world->get_component_table<component_system_skeleton_t>();
+		const auto&						disabled			= _world->get_component_table<component_disabled_t>();
+		const auto&						guids				= _world->get_component_table<component_guid_t>();
+		const ecs_component_table_ref_t refs[]				= {components.ref(), poses.ref(), skeletons.ref(), !disabled.ref()};
+		resource_manager_t&				rm					= resource_manager_t::get();
+		u64*							driven[ECS_L0_SIZE] = {};
+		bool							changed				= false;
+
+		for (const auto& row : ecs_t::inner_join({.data = refs, .size = std::size(refs)}))
 		{
-			component_system_animation_slot_t& attachment = row.get_mutable<component_system_animation_slot_t>();
-			const entity_id_t				   source	  = attachment.animated_entity;
+			const auto& entries = row.get<component_bone_slot_t>(0).slots;
 
-			if (!skeletons.has(source))
+			if (entries.empty())
 			{
-				BRC_WARN("detaching entity {0}: animation source {1} was removed", row.id, source);
-				detached.push_back(row.id);
+				caches.remove(row.id);
 				continue;
 			}
 
-			if (disabled.has(source))
+			const auto& pose = row.get<component_system_skeleton_t>(1);
+
+			if (row.get<component_skeleton_t>(2).skeleton != pose.skeleton)
 				continue;
 
-			const auto* pose = poses.find_as_const<component_system_skeleton_t>(source);
+			const auto& skeleton = *rm.find_runtime<skeleton_runtime_t>(pose.skeleton);
+			const auto* slots	 = skeleton.slot_count == 0 ? nullptr : rm.get_memory().get<skeleton_slot_runtime_t>(skeleton.slots);
+			auto&		cache	 = caches.add_or_get_as<component_system_bone_slot_t>(row.id);
 
-			if (pose == nullptr)
-				continue;
+			const mat4x3_t* palette = nullptr;
+			mat4x3_t		owner	= mat4x3_t::identity;
 
-			const resource_handle_t skeleton_handle = pose->skeleton;
-
-			if (attachment.skeleton != skeleton_handle)
+			for (u32 i = 0; i < entries.size(); ++i)
 			{
-				const skeleton_runtime_t& skeleton = *resource_manager_t::get().find_runtime<skeleton_runtime_t>(skeleton_handle);
+				const auto& entry	= entries[i];
+				auto&		binding = cache.bindings[i];
 
-				if (!resolve_slot_attachment(attachment, skeleton_handle, skeleton))
+				if (entry.slot == NULL_SID || entry.attach_entity == NULL_ENTITY_GUID)
 				{
-					detached.push_back(row.id);
+					binding.entity = NULL_ENTITY_ID;
 					continue;
 				}
-			}
 
-			const mat4x3_t slot_transform = _bone_aux.get<mat4x3_t>(pose->skinning_matrices)[attachment.joint_index] * attachment.skinning_to_slot;
-			const mat4x3_t slot_world	  = _world->calculate_entity_abs_matrix(source) * slot_transform;
-			vec3f_t		   position		  = vec3f_t::zero;
-			quat_t		   rotation		  = quat_t::identity;
-			vec3f_t		   scale		  = vec3f_t::one;
+				if (binding.slot != entry.slot)
+				{
+					binding.slot	   = entry.slot;
+					binding.slot_index = UINT32_MAX;
 
-			slot_world.decompose(position, rotation, scale);
+					for (u32 j = 0; j < skeleton.slot_count; ++j)
+					{
+						if (slots[j].slot_name_hash != entry.slot || slots[j].slot_joint_index >= skeleton.joint_count)
+							continue;
 
-			vec3f_t	 parent_position = vec3f_t::zero;
-			quat_t	 parent_rotation = quat_t::identity;
-			vec3f_t	 parent_scale	 = vec3f_t::one;
-			mat4x3_t parent_matrix	 = mat4x3_t::identity;
+						binding.slot_index = j;
+						break;
+					}
+				}
 
-			_world->calculate_entity_parent_abs_transform(row.id, parent_position, parent_rotation, parent_scale, parent_matrix);
+				if (binding.slot_index == UINT32_MAX)
+					continue;
 
-			const vec3f_t local_position = world_t::abs_pos_to_local(position, parent_matrix);
-			const quat_t  local_rotation = world_t::abs_rot_to_local(rotation, parent_rotation);
+				const auto* guid = binding.entity == NULL_ENTITY_ID ? nullptr : guids.find_as_const<component_guid_t>(binding.entity);
 
-			if (!_world->get_entity_pos_local(row.id).equals(local_position))
-			{
-				_world->set_entity_pos_local(row.id, local_position);
-				changed = true;
-			}
+				if (guid == nullptr || guid->guid != entry.attach_entity)
+					binding.entity = _world->find_by_guid(entry.attach_entity);
 
-			if (!_world->get_entity_rot_local(row.id).equals(local_rotation))
-			{
-				_world->set_entity_rot_local(row.id, local_rotation);
-				changed = true;
+				const entity_id_t target = binding.entity;
+
+				if (target == NULL_ENTITY_ID || target == row.id || disabled.has(target))
+					continue;
+
+				// the first active binding owns this target for the frame
+				u64*& words = driven[target / ECS_L0_SPAN];
+
+				if (words == nullptr)
+				{
+					words = frame_allocator_t<u64>{}.allocate(ECS_L1_SPAN);
+					BRC_MEMSET(words, 0, ECS_L1_SPAN * sizeof(u64));
+				}
+
+				u64&	  word = words[(target % ECS_L0_SPAN) / ECS_L1_SPAN];
+				const u64 bit  = 1ull << (target % ECS_L1_SPAN);
+
+				if (word & bit)
+					continue;
+
+				word |= bit;
+
+				if (palette == nullptr)
+				{
+					palette = _bone_aux.get<mat4x3_t>(pose.skinning_matrices);
+					owner	= _world->calculate_entity_abs_matrix(row.id);
+				}
+
+				const auto&	   slot			  = slots[binding.slot_index];
+				const mat4x3_t slot_transform = palette[slot.slot_joint_index] * slot.skinning_to_slot;
+				const mat4x3_t slot_world	  = owner * slot_transform;
+				vec3f_t		   position		  = vec3f_t::zero;
+				quat_t		   rotation		  = quat_t::identity;
+				vec3f_t		   scale		  = vec3f_t::one;
+
+				slot_world.decompose(position, rotation, scale);
+
+				vec3f_t	 parent_position = vec3f_t::zero;
+				quat_t	 parent_rotation = quat_t::identity;
+				vec3f_t	 parent_scale	 = vec3f_t::one;
+				mat4x3_t parent_matrix	 = mat4x3_t::identity;
+
+				_world->calculate_entity_parent_abs_transform(target, parent_position, parent_rotation, parent_scale, parent_matrix);
+
+				const vec3f_t local_position = world_t::abs_pos_to_local(position, parent_matrix);
+				const quat_t  local_rotation = world_t::abs_rot_to_local(rotation, parent_rotation);
+
+				if (!_world->get_entity_pos_local(target).equals(local_position))
+				{
+					_world->set_entity_pos_local(target, local_position);
+					changed = true;
+				}
+
+				if (!_world->get_entity_rot_local(target).equals(local_rotation))
+				{
+					_world->set_entity_rot_local(target, local_rotation);
+					changed = true;
+				}
 			}
 		}
-
-		for (entity_id_t entity : detached)
-			slots.remove(entity);
 
 		if (changed)
 			_world->update_world_transforms();
@@ -390,6 +370,7 @@ namespace brc
 
 		_world->get_component_table<component_system_animation_player_t>().remove(id);
 		_world->get_component_table<component_system_bone_overrides_t>().remove(id);
+		_world->get_component_table<component_system_bone_slot_t>().remove(id);
 		ecs_component_table_t& overrides = _world->get_component_table<component_system_pose_override_t>();
 
 		if (const auto* active = overrides.find_as_const<component_system_pose_override_t>(id))
@@ -1043,7 +1024,7 @@ namespace brc
 			pose.needs_skinning = false;
 		}
 
-		sync_slot_attachments();
+		sync_bone_slots();
 	}
 
 	void animation_processor_t::evaluate_entity_bone_overrides(
@@ -1330,17 +1311,6 @@ namespace brc
 
 			for (entity_id_t id : entities)
 				processor.dealloc_entity(id);
-
-			ecs_component_table_t&			slots		= processor._world->get_component_table<component_system_animation_slot_t>();
-			const ecs_component_table_ref_t slot_refs[] = {slots.ref()};
-
-			for (ecs_query_row_t& row : ecs_t::inner_join({.data = slot_refs, .size = std::size(slot_refs)}))
-			{
-				component_system_animation_slot_t& attachment = row.get_mutable<component_system_animation_slot_t>();
-
-				if (attachment.skeleton == resource_id)
-					attachment.skeleton = NULL_RESOURCE_HANDLE;
-			}
 
 			return;
 		}

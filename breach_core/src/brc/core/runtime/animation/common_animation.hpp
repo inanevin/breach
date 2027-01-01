@@ -39,6 +39,9 @@ namespace brc
 	/// <summary>Maximum number of per-joint gameplay bone override entries on a single entity.</summary>
 #define MAX_BONE_OVERRIDES 16
 
+	/// <summary>Maximum number of attachment bindings on a skeleton owner.</summary>
+#define MAX_BONE_SLOTS 32
+
 	/// <summary>Fixed internal animation sampling resolution in ticks per second.</summary>
 #define ANIMATION_TICKS_PER_SECOND 1000.0f
 

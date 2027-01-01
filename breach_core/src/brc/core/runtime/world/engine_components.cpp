@@ -1689,6 +1689,64 @@ namespace brc
 			});
 		}
 
+		void register_component_bone_slot_reflection(reflection_registry_t& registry)
+		{
+			registry.register_type({
+				.name			 = "bone_slot_entry",
+				.display_name	 = "Bone Slot",
+				.default_init_fn = [](void* ptr) { std::construct_at(static_cast<bone_slot_entry_t*>(ptr), bone_slot_entry_t{}); },
+				.fields =
+					{
+						{
+							.name		  = "slot",
+							.display_name = "Slot",
+							.tooltip	  = "Named attachment slot on this entity's skeleton.",
+							.sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_SKELETON_SLOT,
+							.offset		  = offsetof(bone_slot_entry_t, slot),
+							.size		  = sizeof(sid_t),
+							.type		  = reflected_value_type_e::u64,
+						},
+						{
+							.name		  = "attach_entity",
+							.display_name = "Attach Entity",
+							.tooltip	  = "Entity that follows the slot. Clear to detach.",
+							.sub_type_id  = REFLECTION_SUB_TYPE_IDENTIFIER_ENTITY_GUID,
+							.offset		  = offsetof(bone_slot_entry_t, attach_entity),
+							.size		  = sizeof(entity_guid_t),
+							.type		  = reflected_value_type_e::u64,
+						},
+					},
+				.type_id   = type_id_t<bone_slot_entry_t>::value,
+				.size	   = sizeof(bone_slot_entry_t),
+				.alignment = alignof(bone_slot_entry_t),
+			});
+
+			registry.register_type({
+				.name			 = "component_bone_slot",
+				.display_name	 = "Bone Slots",
+				.category		 = "Animation",
+				.tooltip		 = "Attaches entities to named slots on this entity's skeleton.",
+				.icon			 = ICON_COMPONENT_SKINNED_MESH_RENDERER,
+				.default_init_fn = [](void* ptr) { std::construct_at(static_cast<component_bone_slot_t*>(ptr), component_bone_slot_t{}); },
+				.fields =
+					{
+						{
+							.container_ops = reflection_container_ops_t::inplace_vector_ops<bone_slot_entry_t, MAX_BONE_SLOTS>(reflected_value_type_e::object, type_id_t<bone_slot_entry_t>::value),
+							.name		   = "slots",
+							.display_name  = "Slots",
+							.tooltip	   = "Up to 32 bindings. Each target can follow one slot.",
+							.offset		   = offsetof(component_bone_slot_t, slots),
+							.size		   = sizeof(component_bone_slot_t::slots),
+							.type		   = reflected_value_type_e::container,
+						},
+					},
+				.type_id   = type_id_t<component_bone_slot_t>::value,
+				.size	   = sizeof(component_bone_slot_t),
+				.alignment = alignof(component_bone_slot_t),
+				.flags	   = reflected_type_flag_component,
+			});
+		}
+
 		void register_component_ragdoll_reflection(reflection_registry_t& registry)
 		{
 			registry.register_type({
@@ -5770,6 +5828,7 @@ namespace brc
 		register_component_animation_player_reflection(registry);
 		register_component_animation_library_reflection(registry);
 		register_component_bone_overrides_reflection(registry);
+		register_component_bone_slot_reflection(registry);
 		register_component_sequence_player_reflection(registry);
 		register_audio_component_reflection(registry);
 		register_component_camera_reflection(registry);

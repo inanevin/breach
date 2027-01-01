@@ -392,6 +392,28 @@ namespace brc
 
 	BRC_DEFINE_TYPE_ID(component_bone_overrides_t);
 
+	/// <summary>Binds a named slot on the owner's skeleton to a world entity.</summary>
+	struct bone_slot_entry_t
+	{
+		/// <summary>Name hash of the skeleton slot.</summary>
+		sid_t slot = NULL_SID;
+
+		/// <summary>Set to <see cref="NULL_ENTITY_GUID"/> to stop driving the target without changing its local transform.</summary>
+		entity_guid_t attach_entity = NULL_ENTITY_GUID;
+	};
+
+	BRC_DEFINE_TYPE_ID(bone_slot_entry_t);
+
+	/// <summary>Drives target positions and rotations from the final skeleton pose, preserving their scale and hierarchy.</summary>
+	struct component_bone_slot_t
+	{
+		static inline constexpr const char* DEBUG_NAME = "component_bone_slot";
+
+		inplace_vector_t<bone_slot_entry_t, MAX_BONE_SLOTS> slots = {};
+	};
+
+	BRC_DEFINE_TYPE_ID(component_bone_slot_t);
+
 	/// <summary>Binds a named sequence actor slot (<see cref="slot_id"/>) to a target entity in the world via persistent <see cref="entity_guid_t"/>.</summary>
 	struct sequence_slot_binding_t
 	{

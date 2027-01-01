@@ -124,10 +124,11 @@ namespace brc
 				runtime_slots[i] = {
 					.slot_name_hash	  = TO_SID(slot.slot_name),
 					.debug_name		  = debug_name,
-					.local_rotation	  = slot.local_rotation,
-					.local_position	  = slot.local_position,
 					.slot_joint_index = slot.slot_joint_index,
 				};
+
+				if (slot.slot_joint_index < joint_count)
+					runtime_slots[i].skinning_to_slot = bind_global[slot.slot_joint_index] * mat4x3_t::transform(slot.local_position, slot.local_rotation, vec3f_t::one);
 			}
 		}
 

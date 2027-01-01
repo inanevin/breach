@@ -44,7 +44,6 @@ namespace brc
 	struct component_bone_overrides_t;
 	struct component_system_skeleton_t;
 	struct component_system_pose_override_t;
-	struct component_system_animation_slot_t;
 	struct component_system_bone_overrides_t;
 
 	/// <summary>[Engine Internal] Type tag distinguishing <see cref="animator_state_handle_t"/> from other pool handles.</summary>
@@ -178,7 +177,7 @@ namespace brc
 		/// <summary>[Engine Internal] Releases the pose override on <paramref name="entity"/> if it belongs to <paramref name="owner"/>. The next evaluation uses the skeleton's base pose.</summary>
 		void clear_pose_override(entity_id_t entity, entity_id_t owner);
 
-		/// <summary>[Engine Internal] Detaches any slot attachments and frees animation allocations associated with <paramref name="id"/>.</summary>
+		/// <summary>[Engine Internal] Frees animation allocations associated with <paramref name="id"/>.</summary>
 		void destroy_entity(entity_id_t id);
 
 		/// <summary>
@@ -215,15 +214,6 @@ namespace brc
 		/// Useful inside <c>tick_post_animation</c> when chaining dependent overrides (for example overriding a spine bone before reading the updated head transform).
 		/// </summary>
 		void evaluate_bone_overrides(entity_id_t entity);
-
-		/// <summary>
-		/// Attaches <paramref name="attached_entity"/> to the named skeleton socket/slot <paramref name="slot_name"/> on <paramref name="animated_entity"/>.
-		/// Returns false if <paramref name="animated_entity"/> has no skeleton or the slot cannot be resolved.
-		/// </summary>
-		bool attach_entity_to_slot(entity_id_t animated_entity, sid_t slot_name, entity_id_t attached_entity);
-
-		/// <summary>Detaches <paramref name="attached_entity"/> from any skeleton slot it is currently following.</summary>
-		void detach_entity_from_slot(entity_id_t attached_entity);
 
 		/// <summary>Transitions <paramref name="layer_index"/> of <paramref name="library"/> to <paramref name="state"/> over <paramref name="transition_duration"/> seconds (0 switches immediately).</summary>
 		void switch_layer_state(animator_library_handle_t library, u32 layer_index, animator_state_handle_t state, f32 transition_duration);
@@ -310,12 +300,11 @@ namespace brc
 		void			  create_library(entity_id_t id);
 		void			  dealloc_entity(entity_id_t id);
 		resource_handle_t resolve_entity_skeleton(entity_id_t entity) const;
-		static bool		  resolve_slot_attachment(component_system_animation_slot_t& attachment, resource_handle_t skeleton_handle, const skeleton_runtime_t& skeleton);
 		static void		  on_resource_reload(resource_manager_t& resource_manager, sid_t resource_id, resource_type_e resource_type, void* user_data);
 		void			  release_library(entity_id_t id);
 		void			  allocate_scratch();
 		void			  sync_skeletons();
-		void			  sync_slot_attachments();
+		void			  sync_bone_slots();
 		void			  reset_local_pose(component_system_skeleton_t& pose, const skeleton_runtime_t& skeleton);
 		void			  evaluate_pose(component_system_skeleton_t& pose, const skeleton_runtime_t& skeleton, const component_system_pose_override_t* override_pose);
 		void			  write_palette(const component_system_skeleton_t& pose, const skeleton_runtime_t& skeleton, const mat4x3_t* model);

@@ -134,12 +134,12 @@ namespace brc
 		});
 
 		registry.register_type({
-			.name			 = "component_system_animation_slot",
-			.display_name	 = "System Animation Slot",
-			.default_init_fn = [](void* ptr) { std::construct_at(static_cast<component_system_animation_slot_t*>(ptr), component_system_animation_slot_t{}); },
-			.type_id		 = type_id_t<component_system_animation_slot_t>::value,
-			.size			 = sizeof(component_system_animation_slot_t),
-			.alignment		 = alignof(component_system_animation_slot_t),
+			.name			 = "component_system_bone_slot",
+			.display_name	 = "System Bone Slot",
+			.default_init_fn = [](void* ptr) { std::construct_at(static_cast<component_system_bone_slot_t*>(ptr), component_system_bone_slot_t{}); },
+			.type_id		 = type_id_t<component_system_bone_slot_t>::value,
+			.size			 = sizeof(component_system_bone_slot_t),
+			.alignment		 = alignof(component_system_bone_slot_t),
 			.flags			 = reflected_type_flag_system_component | reflected_type_flag_no_ui | reflected_type_flag_no_serialization,
 		});
 

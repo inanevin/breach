@@ -188,7 +188,21 @@ namespace brc
 				return;
 			}
 
-			if (entity_index == 0)
+			if (_config.select_slot)
+			{
+				if (entity_index == 0)
+				{
+					_bones.reserve(skeleton.slots.size());
+
+					for (const skeleton_slot_def_t& slot : skeleton.slots)
+						_bones.push_back({.name = slot.slot_name, .name_hash = TO_SID(slot.slot_name)});
+				}
+				else
+				{
+					std::erase_if(_bones, [&](const editor_bone_picker_item_t& item) { return std::none_of(skeleton.slots.begin(), skeleton.slots.end(), [&](const skeleton_slot_def_t& slot) { return TO_SID(slot.slot_name) == item.name_hash; }); });
+				}
+			}
+			else if (entity_index == 0)
 			{
 				_bones.reserve(skeleton.joints.size());
 
@@ -270,6 +284,12 @@ namespace brc
 
 	void editor_widget_bone_reference_t::open_popup()
 	{
+		if (_config.select_slot)
+		{
+			collect_bones();
+			refresh_title();
+		}
+
 		if (_bones.empty() && !_mixed && get_selected_value() == NULL_SID)
 			return;
 
@@ -326,10 +346,11 @@ namespace brc
 		reference._popup->init(ui,
 							   parent,
 							   {
-								   .pressed	  = on_popup_bone_pressed,
-								   .user_data = &reference,
-								   .items	  = {.data = reference._bones.data(), .size = reference._bones.size()},
-								   .selected  = reference.get_selected_value(),
+								   .pressed		= on_popup_bone_pressed,
+								   .user_data	= &reference,
+								   .items		= {.data = reference._bones.data(), .size = reference._bones.size()},
+								   .selected	= reference.get_selected_value(),
+								   .select_slot = reference._config.select_slot,
 							   });
 	}
 

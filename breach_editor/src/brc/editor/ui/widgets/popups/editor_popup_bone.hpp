@@ -39,10 +39,11 @@ namespace brc
 
 	struct editor_popup_bone_config_t
 	{
-		void (*pressed)(sid_t bone_hash, void* user_data) = nullptr;
-		void*									user_data = nullptr;
-		span_t<const editor_bone_picker_item_t> items	  = {};
-		sid_t									selected  = NULL_SID;
+		void (*pressed)(sid_t bone_hash, void* user_data)	= nullptr;
+		void*									user_data	= nullptr;
+		span_t<const editor_bone_picker_item_t> items		= {};
+		sid_t									selected	= NULL_SID;
+		bool									select_slot = false;
 	};
 
 	class BRC_EDITOR_API editor_popup_bone_t final

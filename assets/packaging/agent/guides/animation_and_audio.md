@@ -44,10 +44,7 @@ if (sys != nullptr && !sys->lib_alloc.is_null())
 
 ### Bone Sockets (Slots) & `in_place` Motion
 - Define sockets on `skeleton_def_t::slots` (`slot_name`, `slot_joint_index`, `local_position`, `local_rotation`).
-- Attach/detach any entity at runtime:
-  - `world.get_animation_processor().attach_entity_to_slot(animated_entity, "hand_r"_hs, weapon_entity)`
-  - `world.get_animation_processor().detach_entity_from_slot(weapon_entity)`
-- Pass the skeleton owner as `animated_entity`. During `tick_post_animation`, query `get_bone_transform_model` or `get_bone_transform_abs` with `bone_pose_source_e::animated` for pre-override transforms. The processor updates attachments from the final pose after that callback.
+- During `tick_post_animation`, query `get_bone_transform_model` or `get_bone_transform_abs` with `bone_pose_source_e::animated` for pre-override transforms. The processor updates attachments from the final pose after that callback.
 - **Root Motion**: Breach does **not** automatically extract root-motion deltas to move the entity transform. Setting `in_place = true` on `component_animation_library_t` / `component_animation_player_t` cancels XZ translation of `skeleton_def_t::motion_joint_index` relative to its bind pose so movement stays driven by your physics / character mover.
 
 ### Animation Gotchas

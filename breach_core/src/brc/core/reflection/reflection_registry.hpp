@@ -44,6 +44,7 @@ namespace brc
 #define REFLECTION_SUB_TYPE_IDENTIFIER_COLLISION_LAYER		"reflection_subtype_collision_layer"_hs
 #define REFLECTION_SUB_TYPE_IDENTIFIER_COLLISION_LAYER_MASK "reflection_subtype_collision_layer_mask"_hs
 #define REFLECTION_SUB_TYPE_IDENTIFIER_SKELETON_BONE		"reflection_subtype_skeleton_bone"_hs
+#define REFLECTION_SUB_TYPE_IDENTIFIER_SKELETON_SLOT		"reflection_subtype_skeleton_slot"_hs
 
 	/// <summary>
 	/// Primitive or structural value category of a reflected field.

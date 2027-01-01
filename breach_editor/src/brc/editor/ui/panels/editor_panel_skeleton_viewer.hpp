@@ -107,8 +107,8 @@ namespace brc
 
 		struct joint_row_t
 		{
-			ui::widget_id_t mask_box = NULL_WIDGET;
-			ui::widget_id_t mask_mark = NULL_WIDGET;
+			ui::widget_id_t mask_box	   = NULL_WIDGET;
+			ui::widget_id_t mask_mark	   = NULL_WIDGET;
 			ui::widget_id_t root		   = NULL_WIDGET;
 			ui::widget_id_t fold_icon	   = NULL_WIDGET;
 			ui::widget_id_t fold_icon_text = NULL_WIDGET;
@@ -120,17 +120,17 @@ namespace brc
 			u32				depth		   = 0;
 			bool			expanded	   = true;
 			bool			visible		   = true;
-			bool included = false;
-			bool mixed = false;
+			bool			included	   = false;
+			bool			mixed		   = false;
 		};
 
 		struct mask_item_t
 		{
-			ui::widget_id_t root = NULL_WIDGET;
-			ui::widget_id_t count = NULL_WIDGET;
-			ui::widget_id_t menu = NULL_WIDGET;
-			ui::widget_id_t remove = NULL_WIDGET;
-			bool duplicate_name = false;
+			ui::widget_id_t root		   = NULL_WIDGET;
+			ui::widget_id_t count		   = NULL_WIDGET;
+			ui::widget_id_t menu		   = NULL_WIDGET;
+			ui::widget_id_t remove		   = NULL_WIDGET;
+			bool			duplicate_name = false;
 		};
 
 		struct slot_preview_t
@@ -158,6 +158,7 @@ namespace brc
 		void pick_mask_joint(const vec2f_t& pos);
 		void refresh_mask_items();
 		void clear_mask_items();
+		void assign_slot_name(skeleton_slot_def_t& slot, const char* base) const;
 		void add_slot();
 		void duplicate_slot();
 		void rename_slot();
@@ -223,10 +224,10 @@ namespace brc
 		editor_icon_button_t	   _animation_play_button		= {};
 		editor_icon_button_t	   _animation_reset_button		= {};
 		editor_widget_button_t	   _make_mask_button			= {};
-		editor_widget_button_t _mask_controls[3] = {};
-		editor_dropdown_t _preview_mask_dropdown = {};
-		editor_slider_t _preview_slider = {};
-		vector_t<mask_item_t> _mask_items = {};
+		editor_widget_button_t	   _mask_controls[3]			= {};
+		editor_dropdown_t		   _preview_mask_dropdown		= {};
+		editor_slider_t			   _preview_slider				= {};
+		vector_t<mask_item_t>	   _mask_items					= {};
 		vector_t<u32>			   _selected_joints				= {};
 		editor_vec3_field_t		   _slot_position_field			= {};
 		editor_vec3_field_t		   _slot_preview_scale_field	= {};
@@ -271,15 +272,15 @@ namespace brc
 		ui::widget_id_t						  _right_content		   = NULL_WIDGET;
 		ui::widget_id_t						  _mask_list			   = NULL_WIDGET;
 		u32									  _selected_mask		   = UINT32_MAX;
-		u32 _preview_mask = UINT32_MAX;
-		u32 _menu_mask = UINT32_MAX;
-		ui::widget_id_t _mask_toolbar = NULL_WIDGET;
-		ui::widget_id_t _mask_hint = NULL_WIDGET;
-		ui::widget_id_t _preview_time = NULL_WIDGET;
-		f32 _preview_ratio = 0.0f;
-		f32* _preview_ratio_field = &_preview_ratio;
-		mask_action_e _mask_name_action = mask_action_e::create;
-		bool _mask_name_edit_active = false;
+		u32									  _preview_mask			   = UINT32_MAX;
+		u32									  _menu_mask			   = UINT32_MAX;
+		ui::widget_id_t						  _mask_toolbar			   = NULL_WIDGET;
+		ui::widget_id_t						  _mask_hint			   = NULL_WIDGET;
+		ui::widget_id_t						  _preview_time			   = NULL_WIDGET;
+		f32									  _preview_ratio		   = 0.0f;
+		f32*								  _preview_ratio_field	   = &_preview_ratio;
+		mask_action_e						  _mask_name_action		   = mask_action_e::create;
+		bool								  _mask_name_edit_active   = false;
 		ui::widget_id_t						  _joint_count_value	   = NULL_WIDGET;
 		ui::widget_id_t						  _root_joint_value		   = NULL_WIDGET;
 		f32									  _pane_split			   = 0.72f;

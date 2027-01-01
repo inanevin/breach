@@ -40,7 +40,6 @@ in GAME-LINKING-EXCEPTION.md.
 
 #include <brc/core/common/hashing.hpp>
 #include <brc/core/data/frame_vector.hpp>
-#include <brc/core/data/char_util.hpp>
 #include <brc/core/input/input_mappings.hpp>
 #include <brc/core/platform/common_window.hpp>
 #include <brc/core/platform/process.hpp>
@@ -1685,6 +1684,15 @@ namespace brc
 		refresh_joint_selection();
 	}
 
+	void editor_panel_skeleton_viewer_t::assign_slot_name(skeleton_slot_def_t& slot, const char* base) const
+	{
+		u32 suffix = 2;
+		std::snprintf(slot.slot_name, sizeof(slot.slot_name), "%s", base);
+
+		while (std::any_of(_skeleton.slots.begin(), _skeleton.slots.end(), [&](const skeleton_slot_def_t& other) { return std::strcmp(other.slot_name, slot.slot_name) == 0; }))
+			std::snprintf(slot.slot_name, sizeof(slot.slot_name), "%.116s %u", base, suffix++);
+	}
+
 	void editor_panel_skeleton_viewer_t::add_slot()
 	{
 		BRC_ASSERT(_selected_joint_index != SKELETON_JOINT_NO_PARENT);
@@ -1694,10 +1702,8 @@ namespace brc
 		if (!editor_command_skeleton_edit_t::begin(*this))
 			return;
 
-		const skeleton_slot_def_t slot{
-			.slot_name		  = "Slot",
-			.slot_joint_index = _selected_joint_index,
-		};
+		skeleton_slot_def_t slot{.slot_joint_index = _selected_joint_index};
+		assign_slot_name(slot, "Slot");
 
 		_joint_rows[_selected_joint_index].expanded = true;
 		_skeleton.slots.push_back(slot);
@@ -1719,12 +1725,10 @@ namespace brc
 		if (!editor_command_skeleton_edit_t::begin(*this))
 			return;
 
-		skeleton_slot_def_t slot = _skeleton.slots[_selected_slot_index];
-		char*				name = slot.slot_name + std::strlen(slot.slot_name);
-		char* const			end	 = slot.slot_name + sizeof(slot.slot_name);
-
-		char_util::append(name, end, " Copy");
-		*name = '\0';
+		skeleton_slot_def_t slot						 = _skeleton.slots[_selected_slot_index];
+		char				name[sizeof(slot.slot_name)] = {};
+		std::snprintf(name, sizeof(name), "%.122s Copy", slot.slot_name);
+		assign_slot_name(slot, name);
 		_skeleton.slots.push_back(slot);
 		_selected_slot_index = static_cast<u32>(_skeleton.slots.size() - 1);
 		++_slot_generation;
@@ -1792,19 +1796,32 @@ namespace brc
 
 		viewer._rename_slot_index = UINT32_MAX;
 
-		if (value[0] == '\0')
+		auto& slots = viewer._skeleton.slots;
+
+		if (std::strspn(value, " \t") == std::strlen(value) || std::strlen(value) >= sizeof(skeleton_slot_def_t::slot_name))
+		{
+			viewer._world_view.show_toast("Enter a slot name of up to 127 bytes");
 			return;
+		}
+
+		if (std::strcmp(value, slots[slot_index].slot_name) == 0)
+			return;
+
+		const sid_t hash = TO_SID(value);
+
+		if (std::any_of(slots.begin(), slots.end(), [hash](const skeleton_slot_def_t& slot) { return TO_SID(slot.slot_name) == hash; }))
+		{
+			viewer._world_view.show_toast("That slot name is already in use");
+			return;
+		}
 
 		on_slot_fields_edit_submitted(&viewer);
 
 		if (!editor_command_skeleton_edit_t::begin(viewer))
 			return;
 
-		skeleton_slot_def_t& slot	= viewer._skeleton.slots[slot_index];
-		char*				 name	= slot.slot_name;
-		const size_t		 length = math::min(std::strlen(value), sizeof(slot.slot_name) - 1);
-
-		char_util::append(name, slot.slot_name + sizeof(slot.slot_name), value, length);
+		skeleton_slot_def_t& slot = slots[slot_index];
+		std::snprintf(slot.slot_name, sizeof(slot.slot_name), "%s", value);
 		viewer._ui->set_widget_text(viewer._joint_rows[viewer._skeleton.joints.size() + slot_index].label, slot.slot_name);
 		editor_command_skeleton_edit_t::submit(viewer, "Skeleton Rename Slot", false);
 	}

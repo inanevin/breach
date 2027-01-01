@@ -238,19 +238,22 @@ namespace brc
 
 	BRC_DEFINE_TYPE_ID(component_system_animation_library_t);
 
-	/// <summary>[Engine Internal] Resolved bone-socket attachment binding an entity to an animated skeleton joint.</summary>
-	struct component_system_animation_slot_t
+	/// <summary>[Engine Internal] Slot indices and target IDs cached on the skeleton owner by <see cref="animation_processor_t"/>.</summary>
+	struct component_system_bone_slot_t
 	{
-		static inline constexpr const char* DEBUG_NAME = "component_system_animation_slot";
+		static inline constexpr const char* DEBUG_NAME = "component_system_bone_slot";
 
-		mat4x3_t		  skinning_to_slot = mat4x3_t::identity;
-		resource_handle_t skeleton		   = NULL_RESOURCE_HANDLE;
-		sid_t			  slot_name		   = NULL_SID;
-		entity_id_t		  animated_entity  = NULL_ENTITY_ID;
-		u32				  joint_index	   = UINT32_MAX;
+		struct binding_t
+		{
+			sid_t		slot	   = NULL_SID;
+			entity_id_t entity	   = NULL_ENTITY_ID;
+			u32			slot_index = UINT32_MAX;
+		};
+
+		binding_t bindings[MAX_BONE_SLOTS] = {};
 	};
 
-	BRC_DEFINE_TYPE_ID(component_system_animation_slot_t);
+	BRC_DEFINE_TYPE_ID(component_system_bone_slot_t);
 
 	/// <summary>[Engine Internal] Cached joint index resolutions for <see cref="component_bone_overrides_t"/> owned by <see cref="animation_processor_t"/>.</summary>
 	struct component_system_bone_overrides_t

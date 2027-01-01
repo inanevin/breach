@@ -69,7 +69,7 @@ namespace brc
 		label_in.pos_mode_y		  = ui::pos_mode_e::relative_in_parent;
 		label_in.pos_value.y	  = 0.5f;
 		label_in.anchor_y		  = ui::anchor_e::center;
-		ui.set_widget_text(_label, "Select a bone");
+		ui.set_widget_text(_label, config.select_slot ? "Select a slot" : "Select a bone");
 
 		paint.set_text(_label, ui.widget_text(_label), ui.widget_text_len(_label), {.font = theme.font_default, .color = theme.color_text0, .point_size = theme.text_default_px_size, .raster_mode = editor_text_rasterization_t::get_rasterization_type()});
 

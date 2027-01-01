@@ -44,10 +44,11 @@ namespace brc
 {
 	struct editor_widget_bone_reference_config_t
 	{
-		editor_widget_callbacks_t callbacks = {};
-		span_t<u64*>			  fields	= {};
-		span_t<const entity_id_t> entities	= {};
-		editor_world_handle_t	  world		= {};
+		editor_widget_callbacks_t callbacks	  = {};
+		span_t<u64*>			  fields	  = {};
+		span_t<const entity_id_t> entities	  = {};
+		editor_world_handle_t	  world		  = {};
+		bool					  select_slot = false;
 	};
 
 	class BRC_EDITOR_API editor_widget_bone_reference_t final

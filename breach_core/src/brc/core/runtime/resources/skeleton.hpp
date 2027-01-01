@@ -61,10 +61,9 @@ namespace brc
 	/// </summary>
 	struct skeleton_slot_runtime_t
 	{
+		mat4x3_t		 skinning_to_slot = mat4x3_t::identity;
 		sid_t			 slot_name_hash	  = NULL_SID;
 		chunk_handle32_t debug_name		  = {};
-		quat_t			 local_rotation	  = quat_t::identity;
-		vec3f_t			 local_position	  = vec3f_t::zero;
 		u32				 slot_joint_index = SKELETON_JOINT_NO_PARENT;
 	};
 
