@@ -134,6 +134,27 @@ namespace brc
 		}
 	}
 
+	resource_handle_t editor_world_util_t::get_shared_skeleton(const world_t& world, span_t<const entity_id_t> entities)
+	{
+		const ecs_component_table_t& table	  = world.get_component_table<component_skeleton_t>();
+		resource_handle_t			 skeleton = NULL_RESOURCE_HANDLE;
+
+		for (entity_id_t entity : entities)
+		{
+			const component_skeleton_t* rig = table.find_as_const<component_skeleton_t>(entity);
+
+			if (rig == nullptr || rig->skeleton == NULL_RESOURCE_HANDLE)
+				return NULL_RESOURCE_HANDLE;
+
+			if (skeleton != NULL_RESOURCE_HANDLE && skeleton != rig->skeleton)
+				return NULL_RESOURCE_HANDLE;
+
+			skeleton = rig->skeleton;
+		}
+
+		return skeleton;
+	}
+
 	void editor_world_util_t::set_skeleton_preview(world_t& world, entity_id_t entity, resource_handle_t skeleton, resource_handle_t mesh)
 	{
 		world.get_component_table<component_skeleton_t>().add_or_get_as<component_skeleton_t>(entity).skeleton = skeleton;

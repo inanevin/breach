@@ -130,9 +130,9 @@ namespace brc
 			return _root;
 		}
 
-		inline bool is_using_bone_references() const
+		inline bool is_using_skeleton_references() const
 		{
-			return !_bone_references.empty();
+			return _uses_skeleton_filter || !_bone_references.empty();
 		}
 
 	private:
@@ -315,5 +315,6 @@ namespace brc
 		ui::widget_id_t										_blocker										 = NULL_WIDGET;
 		u8													_build_field_path_depth							 = 0;
 		bool												_last_sequencer_visible							 = false;
+		bool												_uses_skeleton_filter							 = false;
 	};
 }

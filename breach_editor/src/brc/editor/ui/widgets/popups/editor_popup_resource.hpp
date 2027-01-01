@@ -38,6 +38,7 @@ namespace brc
 		void* user_data								 = nullptr;
 		sid_t selected								 = NULL_SID;
 		sid_t asset_type							 = NULL_SID;
+		sid_t filter_id								 = NULL_SID;
 		bool  allow_any_resource_type				 = false;
 	};
 

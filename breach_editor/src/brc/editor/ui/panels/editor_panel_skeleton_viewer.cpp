@@ -901,6 +901,7 @@ namespace brc
 			.callbacks	= {.edited = on_preview_animation_edited, .user_data = this},
 			.fields		= {.data = &field, .size = 1},
 			.asset_type = "animation"_hs,
+			.filter_id	= _skeleton_guid,
 		});
 	}
 

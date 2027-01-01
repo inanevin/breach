@@ -34,6 +34,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/ui/widgets/editor_widgets_icons.hpp"
 #include "editor/ui/widgets/editor_widgets_misc.hpp"
 #include "editor/world/editor_world.hpp"
+#include "editor/world/editor_world_util.hpp"
 #include "editor/world/editor_world_edit_context.hpp"
 
 #include <brc/core/common/hashing.hpp>
@@ -1721,6 +1722,24 @@ namespace brc
 		return editor_world != nullptr ? &editor_world->get_world() : nullptr;
 	}
 
+	sid_t editor_widget_sequencer_t::get_track_filter_id(sid_t asset_type, u16 slot_index) const
+	{
+		if (asset_type != "animation"_hs && asset_type != "animation_library"_hs)
+			return NULL_SID;
+
+		const world_t* world = get_world();
+
+		if (world == nullptr)
+			return NULL_SID;
+
+		const entity_id_t entity = _controller->resolve_slot_entity(slot_index);
+
+		if (entity == NULL_ENTITY_ID)
+			return NULL_SID;
+
+		return editor_world_util_t::get_shared_skeleton(*world, {.data = &entity, .size = 1});
+	}
+
 	void editor_widget_sequencer_t::refresh_players()
 	{
 		_player_options.resize(0);
@@ -2061,7 +2080,9 @@ namespace brc
 			const sequence_key_t& key	   = sequence.tracks[anim_trk].keys[anim_key];
 			_inspector_anim_resource_value = key.raw_value;
 
-			u64* anim_ref_ptr = &_inspector_anim_resource_value;
+			const sid_t asset_type	 = editor_asset_descriptor_from_reflection_sub_type_id(BRC_REFLECTION_RESOURCE_SUB_TYPE_ID_ANIMATION);
+			u64*		anim_ref_ptr = &_inspector_anim_resource_value;
+
 			_inspector_anim_ref.set_reference({
 				.callbacks =
 					{
@@ -2070,7 +2091,8 @@ namespace brc
 						.user_data		= this,
 					},
 				.fields		= {.data = &anim_ref_ptr, .size = 1},
-				.asset_type = editor_asset_descriptor_from_reflection_sub_type_id(BRC_REFLECTION_RESOURCE_SUB_TYPE_ID_ANIMATION),
+				.asset_type = asset_type,
+				.filter_id	= get_track_filter_id(asset_type, sequence.tracks[anim_trk].slot_index),
 				.type		= editor_widget_reference_type_e::asset,
 			});
 
@@ -2468,6 +2490,7 @@ namespace brc
 							},
 						.fields					 = {.data = &ref_ptr, .size = 1},
 						.asset_type				 = desc,
+						.filter_id				 = get_track_filter_id(desc, track.slot_index),
 						.type					 = editor_widget_reference_type_e::asset,
 						.allow_any_resource_type = desc == NULL_SID,
 					});

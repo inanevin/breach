@@ -627,10 +627,10 @@ namespace brc
 
 		for (const component_display_t& display : _component_displays)
 		{
-			const bool is_player	  = display.type_id == type_id_t<component_animation_player_t>::value;
-			const bool uses_bone_refs = display.reflect != nullptr && display.reflect->is_using_bone_references();
+			const bool is_player		  = display.type_id == type_id_t<component_animation_player_t>::value;
+			const bool uses_skeleton_refs = display.reflect != nullptr && display.reflect->is_using_skeleton_references();
 
-			if (is_player || uses_bone_refs)
+			if (is_player || uses_skeleton_refs)
 				types_to_refresh.push_back(display.type_id);
 		}
 

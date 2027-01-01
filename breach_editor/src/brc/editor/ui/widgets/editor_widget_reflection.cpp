@@ -25,6 +25,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/editor_project.hpp"
 #include "editor/editor_world_controller.hpp"
 #include "editor/world/editor_world.hpp"
+#include "editor/world/editor_world_util.hpp"
 #include "editor/ui/editor_popup_controller.hpp"
 #include "editor/ui/editor_text_rasterization.hpp"
 #include "editor/ui/editor_tooltip_controller.hpp"
@@ -905,6 +906,19 @@ namespace brc
 		keyframe_field_t*				kf = nullptr;
 		const editor_widget_callbacks_t cb = (container_data == nullptr && !entity_reference) ? prepare_keyable_field(*field, kf) : _field_callbacks;
 
+		sid_t filter_id = NULL_SID;
+
+		if (asset_type == "animation"_hs || asset_type == "animation_library"_hs)
+		{
+			_uses_skeleton_filter = true;
+
+			if (!world.is_null() && !_entities.empty())
+			{
+				const world_t& target_world = editor_world_controller_t::get().get_editor_world(world)->get_world();
+				filter_id					= editor_world_util_t::get_shared_skeleton(target_world, {.data = _entities.data(), .size = _entities.size()});
+			}
+		}
+
 		editor_widget_reference_t* reference = new editor_widget_reference_t();
 
 		reference->init(*_ui,
@@ -914,6 +928,7 @@ namespace brc
 							.fields					 = fields,
 							.filter_type_id			 = field->filter_type_id,
 							.asset_type				 = asset_type,
+							.filter_id				 = filter_id,
 							.world					 = world,
 							.type					 = entity_reference ? editor_widget_reference_type_e::entity : editor_widget_reference_type_e::asset,
 							.allow_any_resource_type = any_resource_reference,
@@ -2051,6 +2066,7 @@ namespace brc
 		_vec4_fields.resize(0);
 		_fold_labels.resize(0);
 		_bone_references.resize(0);
+		_uses_skeleton_filter = false;
 		_references.resize(0);
 		_container_user_data.resize(0);
 		_container_element_user_data.resize(0);

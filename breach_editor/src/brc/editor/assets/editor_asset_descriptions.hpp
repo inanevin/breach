@@ -131,6 +131,7 @@ namespace brc
 		editor_asset_codec_t					  source_codec						= {};
 		editor_asset_codec_t					  options_codec						= {};
 		editor_asset_codec_t					  metadata_codec					= {};
+		sid_t (*get_filter_id)(const nlohmann::json& doc)							= nullptr;
 		bool (*patch_metadata)(const editor_asset_value_t&, nlohmann::json&, bool&) = nullptr;
 	};
 
@@ -166,6 +167,7 @@ namespace brc
 		u64		 payload_fingerprint = 0;
 		u64		 file_hash			 = 0;
 		sid_t	 parent_folder_guid	 = NULL_SID;
+		sid_t	 filter_id			 = NULL_SID;
 		bool	 has_source			 = false;
 		bool	 has_options		 = false;
 		bool	 has_metadata		 = false;
@@ -182,6 +184,8 @@ namespace brc
 	struct BRC_EDITOR_API editor_asset_t
 	{
 		static constexpr u32 WIRE_VERSION = 1;
+
+		bool is_resource_match(sid_t asset_type, sid_t filter_id, bool allow_any_resource_type) const;
 
 		editor_asset_runtime_t				runtime		   = {};
 		vector_t<editor_asset_dependency_t> dependencies   = {};

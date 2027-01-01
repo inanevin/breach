@@ -220,6 +220,9 @@ namespace brc
 				asset.runtime.has_metadata					= !section(doc, "editor_metadata").is_null();
 				asset.runtime.dependencies_valid			= editor_asset_dependencies_t::fetch_dependencies(asset.descriptor, source, asset.dependencies);
 
+				if (descriptor != nullptr && descriptor->get_filter_id != nullptr)
+					asset.runtime.filter_id = descriptor->get_filter_id(doc);
+
 				if (!asset.runtime.dependencies_valid)
 					asset.runtime.issue_flags |= editor_asset_issue_invalid_data;
 
@@ -596,11 +599,14 @@ namespace brc
 			if (!metadata_changed)
 				return true;
 
-			if (!write_document(path, doc, &asset.runtime.file_hash))
-				return false;
+			if (descriptor->get_filter_id == nullptr)
+			{
+				if (!write_document(path, doc, &asset.runtime.file_hash))
+					return false;
 
-			asset.runtime.has_metadata = !section(doc, "editor_metadata").is_null();
-			return true;
+				asset.runtime.has_metadata = !section(doc, "editor_metadata").is_null();
+				return true;
+			}
 		}
 
 		const u64 previous = asset.runtime.payload_fingerprint;
@@ -749,6 +755,11 @@ namespace brc
 						return true;
 					},
 			},
+			.get_filter_id =
+				[](const nlohmann::json& doc) {
+					const nlohmann::json& metadata = section(doc, "editor_metadata");
+					return metadata.is_null() ? NULL_SID : metadata.value<sid_t>("preview_skeleton", NULL_SID);
+				},
 		});
 
 		manager.register_descriptor({
@@ -885,6 +896,11 @@ namespace brc
 			.thumbnail_mode			= editor_asset_thumbnail_mode_e::builtin,
 			.file_source			= false,
 			.source_codec			= reflected_codec<animation_library_def_t>("brc.schema.animation_library"),
+			.get_filter_id =
+				[](const nlohmann::json& doc) {
+					const nlohmann::json& source = section(doc, "embedded_source");
+					return source.is_null() ? NULL_SID : source.value<sid_t>("skeleton", NULL_SID);
+				},
 		});
 
 		manager.register_descriptor({

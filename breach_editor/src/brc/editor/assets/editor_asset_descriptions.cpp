@@ -27,6 +27,19 @@ in GAME-LINKING-EXCEPTION.md.
 
 namespace brc
 {
+	bool editor_asset_t::is_resource_match(sid_t asset_type, sid_t filter_id, bool allow_any_resource_type) const
+	{
+		if (descriptor == NULL_SID)
+			return false;
+
+		const bool type_matches = allow_any_resource_type ? descriptor != "world"_hs : descriptor == asset_type;
+
+		if (!type_matches)
+			return false;
+
+		return filter_id == NULL_SID || runtime.filter_id == filter_id;
+	}
+
 	sid_t editor_asset_descriptor_from_resource_type(resource_type_e type)
 	{
 		switch (type)

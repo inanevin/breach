@@ -240,16 +240,8 @@ namespace brc
 		if (asset == nullptr)
 			return NULL_SID;
 
-		if (_config.allow_any_resource_type)
-		{
-			if (asset->descriptor == NULL_SID || asset->descriptor == "world"_hs)
-				return NULL_SID;
-		}
-		else
-		{
-			if (_config.asset_type == NULL_SID || asset->descriptor != _config.asset_type)
-				return NULL_SID;
-		}
+		if (!asset->is_resource_match(_config.asset_type, _config.filter_id, _config.allow_any_resource_type))
+			return NULL_SID;
 
 		return asset->guid;
 	}
@@ -433,6 +425,7 @@ namespace brc
 											.user_data				 = &reference,
 											.selected				 = reference.get_selected_value(),
 											.asset_type				 = reference._config.asset_type,
+											.filter_id				 = reference._config.filter_id,
 											.allow_any_resource_type = reference._config.allow_any_resource_type,
 										});
 	}

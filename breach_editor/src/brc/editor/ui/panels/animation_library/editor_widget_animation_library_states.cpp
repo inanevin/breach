@@ -661,6 +661,7 @@ namespace brc
 								.callbacks	= {.edited = on_clip_animation_edited, .user_data = &clip},
 								.fields		= {.data = &animation, .size = 1},
 								.asset_type = "animation"_hs,
+								.filter_id	= _panel->_library.skeleton,
 							});
 
 		tree.in(animation_row.label).flags &= ~ui::wf_input;

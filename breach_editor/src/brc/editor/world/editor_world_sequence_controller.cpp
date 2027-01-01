@@ -26,6 +26,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "editor/assets/editor_asset_manager.hpp"
 #include "editor/commands/editor_command_component_edit.hpp"
 #include "editor/commands/editor_command_entity_util.hpp"
+#include "editor/commands/editor_commands_component.hpp"
 #include "editor/commands/editor_commands_sequence.hpp"
 #include "editor/ui/panels/editor_theme.hpp"
 #include "editor/world/editor_world.hpp"
@@ -1291,15 +1292,43 @@ namespace brc
 	{
 		editor_world_sequence_controller_t& self = *static_cast<editor_world_sequence_controller_t*>(user_data);
 
-		if (command.type == editor_command_type_e::component_edit && command.world == self._edit_world)
+		sid_t component_type = NULL_SID;
+
+		if (command.world == self._edit_world)
 		{
-			const editor_command_component_edit_payload_t& payload = system.get_payload_as<editor_command_component_edit_payload_t>(command);
+			switch (command.type)
+			{
+			case editor_command_type_e::component_edit:
+				component_type = system.get_payload_as<editor_command_component_edit_payload_t>(command).component_type;
+				break;
+			case editor_command_type_e::component_add:
+				component_type = system.get_payload_as<editor_command_add_component_payload_t>(command).component_type;
+				break;
+			case editor_command_type_e::component_remove:
+				component_type = system.get_payload_as<editor_command_remove_component_payload_t>(command).component_type;
+				break;
+			case editor_command_type_e::component_reset:
+				component_type = system.get_payload_as<editor_command_reset_component_payload_t>(command).component_type;
+				break;
+			case editor_command_type_e::component_paste:
+				component_type = system.get_payload_as<editor_command_paste_component_payload_t>(command).component_type;
+				break;
+			default:
+				break;
+			}
+		}
 
-			if (payload.component_type != type_id_t<component_sequence_player_t>::value)
-				return;
+		if (component_type == type_id_t<component_skeleton_t>::value)
+		{
+			++self._model_revision;
+			return;
+		}
 
-			world_t*					world	 = self.get_world();
-			frame_vector_t<entity_id_t> entities = {};
+		if (command.type == editor_command_type_e::component_edit && component_type == type_id_t<component_sequence_player_t>::value)
+		{
+			const editor_command_component_edit_payload_t& payload	= system.get_payload_as<editor_command_component_edit_payload_t>(command);
+			world_t*									   world	= self.get_world();
+			frame_vector_t<entity_id_t>					   entities = {};
 
 			if (!editor_command_entity_util_t::resolve_entities(*world, system.get_aux_data(), payload.entity_guids, entities))
 				return;

@@ -60,6 +60,7 @@ namespace brc
 		entity_guid_t				   selected_entity		   = NULL_ENTITY_GUID;
 		sid_t						   filter_type_id		   = 0;
 		sid_t						   asset_type			   = NULL_SID;
+		sid_t						   filter_id			   = NULL_SID;
 		editor_world_handle_t		   world				   = {};
 		editor_widget_reference_type_e type					   = editor_widget_reference_type_e::asset;
 		bool						   allow_any_resource_type = false;

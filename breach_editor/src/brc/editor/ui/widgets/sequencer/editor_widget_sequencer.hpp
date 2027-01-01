@@ -242,12 +242,13 @@ namespace brc
 		f32	 local_x_to_time(f32 local_x) const;
 
 		// menus & popups
-		void open_add_track_menu(u16 slot_index, const vec2f_t& pos);
-		void open_keyframe_context_menu(u32 track_index, u32 key_index, const vec2f_t& pos);
-		void open_camera_cut_context_menu(u32 cut_index, f32 click_time, const vec2f_t& pos);
-		void open_event_context_menu(u32 event_index, f32 click_time, const vec2f_t& pos);
-		void open_resource_picker_for_key(u32 track_index, u32 key_index);
-		void close_context_menu();
+		void  open_add_track_menu(u16 slot_index, const vec2f_t& pos);
+		void  open_keyframe_context_menu(u32 track_index, u32 key_index, const vec2f_t& pos);
+		void  open_camera_cut_context_menu(u32 cut_index, f32 click_time, const vec2f_t& pos);
+		void  open_event_context_menu(u32 event_index, f32 click_time, const vec2f_t& pos);
+		sid_t get_track_filter_id(sid_t asset_type, u16 slot_index) const;
+		void  open_resource_picker_for_key(u32 track_index, u32 key_index);
+		void  close_context_menu();
 
 		// hit testing
 		bool		   hit_test_track_key(u32 track_index, const vec2f_t& local_pos, u32& out_key_index) const;

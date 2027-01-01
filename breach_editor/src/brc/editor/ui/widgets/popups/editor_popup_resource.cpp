@@ -163,8 +163,7 @@ namespace brc
 	{
 		_items.resize(0);
 
-		const editor_asset_manager_t& asset_manager		  = editor_asset_manager_t::get();
-		const sid_t					  expected_descriptor = _config.asset_type;
+		const editor_asset_manager_t& asset_manager = editor_asset_manager_t::get();
 
 		_items.reserve(asset_manager.get_assets().size() + 1);
 		_items.push_back({.name = "None", .guid = NULL_SID});
@@ -173,12 +172,7 @@ namespace brc
 		{
 			const editor_asset_t& asset = pair.second;
 
-			if (_config.allow_any_resource_type)
-			{
-				if (asset.descriptor == NULL_SID || asset.descriptor == "world"_hs)
-					continue;
-			}
-			else if (expected_descriptor == NULL_SID || asset.descriptor != expected_descriptor)
+			if (!asset.is_resource_match(_config.asset_type, _config.filter_id, _config.allow_any_resource_type))
 				continue;
 
 			const string_t name = file_system_t::get_filename_from_path(asset.runtime.relative_path);

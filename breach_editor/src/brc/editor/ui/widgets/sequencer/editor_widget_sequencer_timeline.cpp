@@ -1196,9 +1196,18 @@ namespace brc
 		const resource_type_e	   res_type	  = resource_type_from_reflection_sub_type_id(self._picker_resource_sub_type);
 		const sid_t				   descriptor = editor_asset_descriptor_from_resource_type(res_type);
 		sid_t					   current	  = NULL_SID;
+		sid_t					   filter_id  = NULL_SID;
 
-		if (self._picker_track_index < self._controller->get_sequence().tracks.size() && self._picker_key_index < self._controller->get_sequence().tracks[self._picker_track_index].keys.size())
-			current = static_cast<sid_t>(self._controller->get_sequence().tracks[self._picker_track_index].keys[self._picker_key_index].raw_value);
+		const sequence_def_t& sequence = self._controller->get_sequence();
+
+		if (self._picker_track_index < sequence.tracks.size())
+		{
+			const sequence_track_def_t& track = sequence.tracks[self._picker_track_index];
+			filter_id						  = self.get_track_filter_id(descriptor, track.slot_index);
+
+			if (self._picker_key_index < track.keys.size())
+				current = static_cast<sid_t>(track.keys[self._picker_key_index].raw_value);
+		}
 
 		self._resource_picker.init(ui,
 								   parent,
@@ -1207,6 +1216,7 @@ namespace brc
 									   .user_data				= &self,
 									   .selected				= current,
 									   .asset_type				= descriptor,
+									   .filter_id				= filter_id,
 									   .allow_any_resource_type = descriptor == NULL_SID,
 								   });
 	}
