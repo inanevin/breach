@@ -68,18 +68,18 @@ namespace brc
 		_staged_library = library;
 		diagnostics.resize(0);
 
-		const game_plugin_entry_fn entry = reinterpret_cast<game_plugin_entry_fn>(process_t::get_library_symbol(library, "brc_get_game_plugin", diagnostics));
-		const game_plugin_descriptor_t* descriptor = entry != nullptr ? entry() : nullptr;
-		constexpr game_plugin_descriptor_t expected = {};
-		game_plugin_callbacks_t callbacks = {};
-		game_plugin_stage_result_e result = game_plugin_stage_result_e::incompatible;
+		const game_plugin_entry_fn		   entry	  = reinterpret_cast<game_plugin_entry_fn>(process_t::get_library_symbol(library, "brc_get_game_plugin", diagnostics));
+		const game_plugin_descriptor_t*	   descriptor = entry != nullptr ? entry() : nullptr;
+		constexpr game_plugin_descriptor_t expected	  = {};
+		game_plugin_callbacks_t			   callbacks  = {};
+		game_plugin_stage_result_e		   result	  = game_plugin_stage_result_e::incompatible;
 
 		if (descriptor == nullptr)
 			diagnostics = "Missing SDK game plugin entry. Build with the current Breach SDK. " + diagnostics;
 		else if (descriptor->api_version != expected.api_version || descriptor->abi_version != expected.abi_version)
 		{
-			diagnostics = "Game plugin API " + std::to_string(descriptor->api_version) + ", ABI " + std::to_string(descriptor->abi_version) +
-						  " does not match engine API " + std::to_string(expected.api_version) + ", ABI " + std::to_string(expected.abi_version) + ".";
+			diagnostics =
+				"Game plugin API " + std::to_string(descriptor->api_version) + ", ABI " + std::to_string(descriptor->abi_version) + " does not match engine API " + std::to_string(expected.api_version) + ", ABI " + std::to_string(expected.abi_version) + ".";
 		}
 		else if (descriptor->callbacks_size != expected.callbacks_size)
 			diagnostics = "Game plugin callback table size differs from the engine SDK.";
@@ -113,7 +113,7 @@ namespace brc
 				result = game_plugin_stage_result_e::ready;
 			else
 			{
-				result = game_plugin_stage_result_e::failed;
+				result		= game_plugin_stage_result_e::failed;
 				diagnostics = "Missing required game callback '" + string_t(missing) + "'. Bind it in game::register_callbacks in Source/game_plugin.cpp.";
 			}
 		}
@@ -253,7 +253,7 @@ namespace brc
 
 		world_config_t				 config	  = defaults;
 		const project_settings_t&	 settings = engine_runtime_t::get().get_project_settings();
-		const world_physics_config_t physics  = settings.physics.make_runtime_config(settings.world_physics_rate, settings.max_sim_steps);
+		const world_physics_config_t physics  = settings.physics.make_runtime_config(settings.gameplay.world_physics_rate, settings.gameplay.max_sim_steps);
 
 		config.render_context.record_timings = type == world_config_type_e::main;
 

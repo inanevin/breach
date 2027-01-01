@@ -915,11 +915,11 @@ namespace brc
 
 			nlohmann::json tags_indexed = nlohmann::json::array();
 
-			for (size_t i = 0; i < settings.tags.size() && i < ENTITY_TAG_MAX; ++i)
+			for (size_t i = 0; i < settings.gameplay.tags.size() && i < ENTITY_TAG_MAX; ++i)
 			{
 				nlohmann::json entry = nlohmann::json::object();
 				entry["index"]		 = i;
-				entry["name"]		 = settings.tags[i];
+				entry["name"]		 = settings.gameplay.tags[i];
 				entry["bit_mask"]	 = (1ull << i);
 				tags_indexed.push_back(entry);
 			}
@@ -1001,14 +1001,16 @@ namespace brc
 			}
 
 			// tag helpers
+			vector_t<string_t>& tags = post.project.project_settings.gameplay.tags;
+
 			if (params.contains("set_tags") && params["set_tags"].is_array())
 			{
-				post.project.project_settings.tags.resize(0);
+				tags.resize(0);
 
 				for (const nlohmann::json& t : params["set_tags"])
 				{
-					if (t.is_string() && post.project.project_settings.tags.size() < ENTITY_TAG_MAX)
-						post.project.project_settings.tags.push_back(t.get<std::string>());
+					if (t.is_string() && tags.size() < ENTITY_TAG_MAX)
+						tags.push_back(t.get<std::string>());
 				}
 			}
 
@@ -1024,17 +1026,17 @@ namespace brc
 					if (tag.empty())
 						continue;
 
-					const bool exists = std::find(post.project.project_settings.tags.begin(), post.project.project_settings.tags.end(), tag) != post.project.project_settings.tags.end();
+					const bool exists = std::find(tags.begin(), tags.end(), tag) != tags.end();
 
 					if (!exists)
 					{
-						if (post.project.project_settings.tags.size() >= ENTITY_TAG_MAX)
+						if (tags.size() >= ENTITY_TAG_MAX)
 						{
 							out_error = "maximum tag limit reached";
 							return false;
 						}
 
-						post.project.project_settings.tags.push_back(tag);
+						tags.push_back(tag);
 					}
 				}
 			}
@@ -1047,8 +1049,7 @@ namespace brc
 						continue;
 
 					const string_t tag = t.get<std::string>();
-					auto&		   vec = post.project.project_settings.tags;
-					vec.erase(std::remove(vec.begin(), vec.end(), tag), vec.end());
+					tags.erase(std::remove(tags.begin(), tags.end(), tag), tags.end());
 				}
 			}
 

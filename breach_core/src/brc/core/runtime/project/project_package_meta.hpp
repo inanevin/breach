@@ -52,7 +52,7 @@ namespace brc
 		static inline constexpr const char* FILE_NAME					 = "project_meta.brc_bin";
 		static inline constexpr const char* RESOURCE_FILE_NAME			 = "resources.brc_bin";
 		static inline constexpr u32			WIRE_MAGIC					 = make_resource_wire_magic('P', 'M', 'E', 'T');
-		static inline constexpr u32			WIRE_VERSION				 = 1;
+		static inline constexpr u32			WIRE_VERSION				 = 2;
 		static inline constexpr u32			RESOURCE_STREAM_WIRE_MAGIC	 = make_resource_wire_magic('R', 'S', 'T', 'R');
 		static inline constexpr u32			RESOURCE_STREAM_WIRE_VERSION = 0;
 

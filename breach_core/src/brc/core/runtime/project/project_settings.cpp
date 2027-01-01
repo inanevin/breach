@@ -33,30 +33,36 @@ namespace brc
 
 	void project_settings_t::normalize(const project_settings_t* previous)
 	{
-		if (tags.size() > ENTITY_TAG_MAX)
-			tags.resize(ENTITY_TAG_MAX);
+		if (gameplay.tags.size() > ENTITY_TAG_MAX)
+			gameplay.tags.resize(ENTITY_TAG_MAX);
+
+		gameplay.world_tick_rate	= math::clamp(gameplay.world_tick_rate, 15u, 240u);
+		gameplay.world_physics_rate = math::clamp(gameplay.world_physics_rate, 30u, 240u);
+		gameplay.max_sim_steps		= math::clamp(gameplay.max_sim_steps, 1u, 8u);
+		gameplay.pause_threshold_ms = math::clamp(gameplay.pause_threshold_ms, 1u, 10000u);
 
 		physics.normalize(previous != nullptr ? &previous->physics : nullptr);
 
 		brixelizer_gi_settings_t& gi = rendering.gi;
+
 		if (!std::isfinite(gi.voxel_size))
 			gi.voxel_size = brixelizer_gi_settings_t{}.voxel_size;
+
 		gi.voxel_size			   = math::clamp(gi.voxel_size, 0.01f, 10.0f);
 		gi.cascade_count		   = math::clamp<u8>(gi.cascade_count, 1, brixelizer_gi_settings_t::MAX_CASCADES);
 		gi.max_bricks_per_bake	   = math::clamp(gi.max_bricks_per_bake, 1u, 1u << 18);
 		gi.max_triangle_references = math::clamp(gi.max_triangle_references, 1u, 64u << 20);
 		gi.triangle_swap_size_mb   = math::clamp(gi.triangle_swap_size_mb, 1u, 1024u);
+
 		if (gi.resolution >= gi_resolution_e::count)
 			gi.resolution = gi_resolution_e::half;
 
-		world_tick_rate				 = math::clamp(world_tick_rate, 15u, 240u);
-		world_physics_rate			 = math::clamp(world_physics_rate, 30u, 240u);
-		max_sim_steps				 = math::clamp(max_sim_steps, 1u, 8u);
-		shadows.min_resolution		 = math::clamp<u16>(shadows.min_resolution, 64, 8192);
-		shadows.max_resolution		 = math::clamp<u16>(shadows.max_resolution, shadows.min_resolution, 8192);
-		shadows.max_views			 = math::min<u16>(shadows.max_views, ENGINE_SHADOW_VIEW_MAX);
-		shadows.shadow_distance		 = math::max(shadows.shadow_distance, 1.0f);
-		shadows.shadow_fade_distance = math::clamp(shadows.shadow_fade_distance, 0.0f, shadows.shadow_distance);
+		engine_shadow_settings_t& shadows = rendering.shadows;
+		shadows.min_resolution			  = math::clamp<u16>(shadows.min_resolution, 64, 8192);
+		shadows.max_resolution			  = math::clamp<u16>(shadows.max_resolution, shadows.min_resolution, 8192);
+		shadows.max_views				  = math::min<u16>(shadows.max_views, ENGINE_SHADOW_VIEW_MAX);
+		shadows.shadow_distance			  = math::max(shadows.shadow_distance, 1.0f);
+		shadows.shadow_fade_distance	  = math::clamp(shadows.shadow_fade_distance, 0.0f, shadows.shadow_distance);
 	}
 
 	project_settings_reflection_t::project_settings_reflection_t()
@@ -268,6 +274,14 @@ namespace brc
 						.size		  = sizeof(brixelizer_gi_settings_t),
 						.type		  = reflected_value_type_e::object,
 					},
+					{
+						.name		  = "shadows",
+						.display_name = "Shadows",
+						.sub_type_id  = type_id_t<engine_shadow_settings_t>::value,
+						.offset		  = offsetof(rendering_project_settings_t, shadows),
+						.size		  = sizeof(engine_shadow_settings_t),
+						.type		  = reflected_value_type_e::object,
+					},
 				},
 			.type_id   = type_id_t<rendering_project_settings_t>::value,
 			.size	   = sizeof(rendering_project_settings_t),
@@ -275,10 +289,73 @@ namespace brc
 		});
 
 		registry.register_type({
+			.name		  = "gameplay_project_settings_t",
+			.display_name = "Gameplay Settings",
+			.fields =
+				{
+					{.name				= "world_tick_rate",
+					 .display_name		= "World Tick Rate",
+					 .offset			= offsetof(gameplay_project_settings_t, world_tick_rate),
+					 .size				= sizeof(u32),
+					 .flags				= reflected_field_flag_clamped,
+					 .min_clamp			= 15.0f,
+					 .max_clamp			= 240.0f,
+					 .clamp_granularity = 1.0f,
+					 .type				= reflected_value_type_e::u32},
+					{.name				= "world_physics_rate",
+					 .display_name		= "World Physics Rate",
+					 .offset			= offsetof(gameplay_project_settings_t, world_physics_rate),
+					 .size				= sizeof(u32),
+					 .flags				= reflected_field_flag_clamped,
+					 .min_clamp			= 30.0f,
+					 .max_clamp			= 240.0f,
+					 .clamp_granularity = 1.0f,
+					 .type				= reflected_value_type_e::u32},
+					{.name				= "max_sim_steps",
+					 .display_name		= "Max Sim Steps",
+					 .tooltip			= "Maximum world steps per update. Excess whole steps are discarded.",
+					 .offset			= offsetof(gameplay_project_settings_t, max_sim_steps),
+					 .size				= sizeof(u32),
+					 .flags				= reflected_field_flag_clamped,
+					 .min_clamp			= 1.0f,
+					 .max_clamp			= 8.0f,
+					 .clamp_granularity = 1.0f,
+					 .type				= reflected_value_type_e::u32},
+					{.name				= "pause_threshold_ms",
+					 .display_name		= "Pause Threshold (ms)",
+					 .tooltip			= "Ignore frame gaps at or above this duration. Set it above the slowest normal frame time to avoid pausing gameplay.",
+					 .offset			= offsetof(gameplay_project_settings_t, pause_threshold_ms),
+					 .size				= sizeof(u32),
+					 .flags				= reflected_field_flag_clamped,
+					 .min_clamp			= 1.0f,
+					 .max_clamp			= 10000.0f,
+					 .clamp_granularity = 1.0f,
+					 .type				= reflected_value_type_e::u32},
+					{.container_ops = reflection_container_ops_t::vector_ops<string_t>(reflected_value_type_e::string),
+					 .name			= "tags",
+					 .display_name	= "Tags",
+					 .offset		= offsetof(gameplay_project_settings_t, tags),
+					 .size			= sizeof(vector_t<string_t>),
+					 .type			= reflected_value_type_e::container},
+				},
+			.type_id   = type_id_t<gameplay_project_settings_t>::value,
+			.size	   = sizeof(gameplay_project_settings_t),
+			.alignment = alignof(gameplay_project_settings_t),
+		});
+
+		registry.register_type({
 			.name		  = "project_settings_t",
 			.display_name = "Project Settings",
 			.fields =
 				{
+					{
+						.name		  = "gameplay",
+						.display_name = "Gameplay Settings",
+						.sub_type_id  = type_id_t<gameplay_project_settings_t>::value,
+						.offset		  = offsetof(project_settings_t, gameplay),
+						.size		  = sizeof(gameplay_project_settings_t),
+						.type		  = reflected_value_type_e::object,
+					},
 					{.name		   = "physics",
 					 .display_name = "Physics",
 					 .sub_type_id  = type_id_t<physics_project_settings_t>::value,
@@ -293,40 +370,6 @@ namespace brc
 						.size		  = sizeof(rendering_project_settings_t),
 						.type		  = reflected_value_type_e::object,
 					},
-					{.container_ops = reflection_container_ops_t::vector_ops<string_t>(reflected_value_type_e::string),
-					 .name			= "tags",
-					 .display_name	= "Tags",
-					 .offset		= offsetof(project_settings_t, tags),
-					 .size			= sizeof(vector_t<string_t>),
-					 .type			= reflected_value_type_e::container},
-					{.name = "shadows", .display_name = "Shadows", .sub_type_id = type_id_t<engine_shadow_settings_t>::value, .offset = offsetof(project_settings_t, shadows), .size = sizeof(engine_shadow_settings_t), .type = reflected_value_type_e::object},
-					{.name				= "world_tick_rate",
-					 .display_name		= "World Tick Rate",
-					 .offset			= offsetof(project_settings_t, world_tick_rate),
-					 .size				= sizeof(u32),
-					 .flags				= reflected_field_flag_clamped,
-					 .min_clamp			= 15.0f,
-					 .max_clamp			= 240.0f,
-					 .clamp_granularity = 1.0f,
-					 .type				= reflected_value_type_e::u32},
-					{.name				= "world_physics_rate",
-					 .display_name		= "World Physics Rate",
-					 .offset			= offsetof(project_settings_t, world_physics_rate),
-					 .size				= sizeof(u32),
-					 .flags				= reflected_field_flag_clamped,
-					 .min_clamp			= 30.0f,
-					 .max_clamp			= 240.0f,
-					 .clamp_granularity = 1.0f,
-					 .type				= reflected_value_type_e::u32},
-					{.name				= "max_sim_steps",
-					 .display_name		= "Max Sim Steps",
-					 .offset			= offsetof(project_settings_t, max_sim_steps),
-					 .size				= sizeof(u32),
-					 .flags				= reflected_field_flag_clamped,
-					 .min_clamp			= 1.0f,
-					 .max_clamp			= 8.0f,
-					 .clamp_granularity = 1.0f,
-					 .type				= reflected_value_type_e::u32},
 				},
 			.type_id   = type_id_t<project_settings_t>::value,
 			.size	   = sizeof(project_settings_t),

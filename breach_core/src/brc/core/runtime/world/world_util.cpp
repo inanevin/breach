@@ -31,6 +31,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/math/math.hpp"
 #include "core/math/random.hpp"
 #include "core/reflection/reflection_registry.hpp"
+#include "core/runtime/project/project_settings.hpp"
 #include "core/runtime/resources/mesh.hpp"
 #include "core/runtime/resources/resource_manager.hpp"
 #include "core/runtime/resources/texture.hpp"
@@ -39,6 +40,26 @@ in GAME-LINKING-EXCEPTION.md.
 
 namespace brc
 {
+	world_tick_timing_t world_util_t::calculate_tick_timing(const gameplay_project_settings_t& settings, i64 delta_us, i64& accumulator_us)
+	{
+		BRC_ASSERT(settings.world_tick_rate != 0);
+
+		const i64 fixed_us	 = 1000000 / static_cast<i64>(settings.world_tick_rate);
+		const i64 pause_us	 = static_cast<i64>(settings.pause_threshold_ms) * 1000;
+		const i64 elapsed_us = delta_us < pause_us ? delta_us : 0;
+		accumulator_us += elapsed_us;
+
+		const i64 steps = math::min<i64>(accumulator_us / fixed_us, settings.max_sim_steps);
+		accumulator_us %= fixed_us;
+
+		return {
+			.fixed_us			 = fixed_us,
+			.step_seconds		 = 1.0f / static_cast<f32>(settings.world_tick_rate),
+			.frame_delta_seconds = static_cast<f32>(elapsed_us) / 1000000.0f,
+			.steps				 = static_cast<u32>(steps),
+		};
+	}
+
 	void world_util_t::sync_resources(world_t& world, sid_t edited_component)
 	{
 		ZoneScoped;

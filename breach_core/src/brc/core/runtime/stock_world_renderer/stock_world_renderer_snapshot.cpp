@@ -351,7 +351,7 @@ namespace brc
 	{
 		ZoneScoped;
 
-		snapshot.shadows = project_settings.shadows;
+		snapshot.shadows = project_settings.rendering.shadows;
 
 		snapshot.shaders.resize(0);
 		snapshot.materials.resize(0);

@@ -105,9 +105,18 @@ namespace brc
 
 		registry.register_type({
 			.name		  = "editor_world_view_settings_t",
-			.display_name = "World View Settings",
+			.display_name = "Editor Settings",
 			.fields =
 				{
+					{.name				= "editor_ui_scale",
+					 .display_name		= "Editor UI Scale",
+					 .offset			= offsetof(editor_world_view_settings_t, editor_ui_scale),
+					 .size				= sizeof(f32),
+					 .flags				= reflected_field_flag_clamped,
+					 .min_clamp			= 0.1f,
+					 .max_clamp			= 8.0f,
+					 .clamp_granularity = 0.1f,
+					 .type				= reflected_value_type_e::f32},
 					{.name				= "grid_scale",
 					 .display_name		= "Grid Scale",
 					 .offset			= offsetof(editor_world_view_settings_t, grid_scale),

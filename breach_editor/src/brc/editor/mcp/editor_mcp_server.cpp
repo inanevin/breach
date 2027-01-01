@@ -805,7 +805,7 @@ namespace brc
 
 				const u32				  steps		 = std::clamp<u32>(params.value<u32>("steps", 1u), 1u, EDITOR_MCP_MAX_STEP_COUNT);
 				const project_settings_t& settings	 = engine_runtime_t::get().get_project_settings();
-				const f32				  default_dt = settings.world_tick_rate > 0 ? (1.0f / static_cast<f32>(settings.world_tick_rate)) : (1.0f / 60.0f);
+				const f32				  default_dt = settings.gameplay.world_tick_rate > 0 ? (1.0f / static_cast<f32>(settings.gameplay.world_tick_rate)) : (1.0f / 60.0f);
 				const f32				  dt_seconds = std::clamp<f32>(params.value<f32>("dt_seconds", default_dt), 0.0001f, 0.25f);
 
 				for (u32 i = 0; i < steps; ++i)

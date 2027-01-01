@@ -60,6 +60,7 @@ namespace brc
 		static constexpr f32 CAMERA_SPEED_MAX	  = 100.0f;
 
 		editor_framing_guides_settings_t framing_guides		   = {};
+		f32								 editor_ui_scale	   = 1.0f;
 		f32								 grid_scale			   = 1.0f;
 		f32								 snap_translate		   = 0.5f;
 		f32								 snap_rotate		   = 15.0f;

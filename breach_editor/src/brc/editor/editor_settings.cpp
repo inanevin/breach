@@ -82,7 +82,7 @@ namespace brc
 
 	void editor_settings_configurable_t::normalize()
 	{
-		editor_ui_scale									= math::clamp(editor_ui_scale, 0.1f, 8.0f);
+		world_view_settings.editor_ui_scale				= math::clamp(world_view_settings.editor_ui_scale, 0.1f, 8.0f);
 		world_view_settings.grid_scale					= math::clamp(world_view_settings.grid_scale, 0.01f, 100.0f);
 		world_view_settings.snap_translate				= math::clamp(world_view_settings.snap_translate, 0.0f, 100.0f);
 		world_view_settings.snap_rotate					= math::clamp(world_view_settings.snap_rotate, 0.0f, 100.0f);
@@ -171,21 +171,12 @@ namespace brc
 				{
 					{
 						.name		  = "world_view_settings",
-						.display_name = "World View Settings",
+						.display_name = "Editor Settings",
 						.sub_type_id  = type_id_t<editor_world_view_settings_t>::value,
 						.offset		  = offsetof(editor_settings_configurable_t, world_view_settings),
 						.size		  = sizeof(editor_world_view_settings_t),
 						.type		  = reflected_value_type_e::object,
 					},
-					{.name				= "editor_ui_scale",
-					 .display_name		= "Editor UI Scale",
-					 .offset			= offsetof(editor_settings_configurable_t, editor_ui_scale),
-					 .size				= sizeof(f32),
-					 .flags				= reflected_field_flag_clamped,
-					 .min_clamp			= 0.1f,
-					 .max_clamp			= 8.0f,
-					 .clamp_granularity = 0.1f,
-					 .type				= reflected_value_type_e::f32},
 				},
 			.type_id   = type_id_t<editor_settings_configurable_t>::value,
 			.size	   = sizeof(editor_settings_configurable_t),

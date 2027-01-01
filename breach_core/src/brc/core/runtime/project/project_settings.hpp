@@ -32,44 +32,32 @@ in GAME-LINKING-EXCEPTION.md.
 
 namespace brc
 {
-	/// <summary>Hard upper limit on simultaneous realtime shadow views allocated by the engine.</summary>
-#define ENGINE_SHADOW_VIEW_MAX 64
-
-	/// <summary>Project-wide budgets, resolution bounds, and culling distances for realtime local-light shadows.</summary>
-	struct engine_shadow_settings_t
+	/// <summary>Project-wide simulation timing and entity tag definitions.</summary>
+	struct gameplay_project_settings_t
 	{
-		/// <summary>Camera distance (world units) beyond which point, spot, and area light shadows are culled.</summary>
-		f32 shadow_distance = 200.0f;
+		vector_t<string_t> tags = {};
 
-		/// <summary>Distance (world units) over which realtime shadows smoothly fade out.</summary>
-		f32 shadow_fade_distance = 30.0f;
+		/// <summary>Fixed gameplay logic tick rate in Hz (clamped to [15, 240] by <see cref="project_settings_t::normalize"/>).</summary>
+		u32 world_tick_rate = 60;
 
-		/// <summary>VRAM budget in megabytes (1 MB = 1024 x 1024 bytes; each depth texel uses 4 bytes) for visible realtime shadow views.</summary>
-		u32 memory_budget_mb = 64;
+		/// <summary>Fixed physics simulation rate in Hz (clamped to [30, 240] by <see cref="project_settings_t::normalize"/>).</summary>
+		u32 world_physics_rate = 60;
 
-		u16 min_resolution = 256;
-		u16 max_resolution = 2048;
-		u16 max_views	   = 48;
+		/// <summary>Maximum fixed simulation substeps executed per main loop iteration (clamped to [1, 8] by <see cref="project_settings_t::normalize"/>).</summary>
+		u32 max_sim_steps = 4;
 
-		bool operator==(const engine_shadow_settings_t&) const = default;
+		/// <summary>Frame gaps at or above this duration in milliseconds count as pauses and contribute no simulation time.</summary>
+		u32 pause_threshold_ms = 250;
+
+		bool operator==(const gameplay_project_settings_t&) const = default;
 	};
 
-	/// <summary>Reflected project-wide configuration covering simulation tick rates, physics, tags, shadows, and rendering.</summary>
+	/// <summary>Reflected project-wide configuration for gameplay, physics and rendering.</summary>
 	struct BRC_API project_settings_t
 	{
 		physics_project_settings_t	 physics   = {};
-		vector_t<string_t>			 tags	   = {};
-		engine_shadow_settings_t	 shadows   = {};
+		gameplay_project_settings_t	 gameplay  = {};
 		rendering_project_settings_t rendering = {};
-
-		/// <summary>Fixed gameplay logic tick rate in Hz (clamped to [15, 240] by <see cref="normalize"/>).</summary>
-		u32 world_tick_rate = 60;
-
-		/// <summary>Fixed physics simulation rate in Hz (clamped to [30, 240] by <see cref="normalize"/>).</summary>
-		u32 world_physics_rate = 60;
-
-		/// <summary>Maximum fixed simulation substeps executed per rendered frame (clamped to [1, 8] by <see cref="normalize"/>).</summary>
-		u32 max_sim_steps = 4;
 
 		/// <summary>Clamps all fields to valid runtime ranges and normalizes nested physics settings (using <paramref name="previous"/> to preserve layer-matrix edits when provided).</summary>
 		void normalize(const project_settings_t* previous = nullptr);
@@ -81,6 +69,7 @@ namespace brc
 	BRC_DEFINE_TYPE_ID(gi_resolution_e);
 	BRC_DEFINE_TYPE_ID(brixelizer_gi_settings_t);
 	BRC_DEFINE_TYPE_ID(rendering_project_settings_t);
+	BRC_DEFINE_TYPE_ID(gameplay_project_settings_t);
 	BRC_DEFINE_TYPE_ID(project_settings_t);
 
 	/// <summary>[Engine Internal] Static reflection registrar for project settings types.</summary>

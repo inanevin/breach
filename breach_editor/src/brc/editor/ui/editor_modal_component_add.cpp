@@ -117,6 +117,7 @@ namespace brc
 		root_in.size_value		 = {1.0f, COMPONENT_PICKER_HEIGHT};
 		root_in.flow			 = ui::flow_e::column;
 		root_in.child_spacing	 = theme.item_spacing;
+		root_in.child_margins	 = {0.0f, theme.outline_thickness * 2.0f, 0.0f, theme.outline_thickness * 2.0f};
 
 		const ui::widget_id_t search_row = ui.allocate_widget();
 		tree.attach(_root, search_row);
@@ -214,7 +215,7 @@ namespace brc
 		buttons_in.size_value		= {1.0f, theme.action_button_height + theme.outline_thickness * 2.0f};
 		buttons_in.flow				= ui::flow_e::row;
 		buttons_in.child_spacing	= theme.margin_horizontal;
-		buttons_in.child_margins	= {theme.outline_thickness, theme.outline_thickness, theme.outline_thickness, theme.outline_thickness};
+		buttons_in.child_margins	= {theme.outline_thickness, 0.0f, theme.outline_thickness, 0.0f};
 
 		const ui::widget_id_t filler = ui.allocate_widget();
 		tree.attach(buttons, filler);

@@ -30,6 +30,16 @@ in GAME-LINKING-EXCEPTION.md.
 namespace brc
 {
 	class world_t;
+	struct gameplay_project_settings_t;
+
+	/// <summary>[Engine Internal] Fixed world steps and elapsed frame time accepted for the current update.</summary>
+	struct world_tick_timing_t
+	{
+		i64 fixed_us			= 0;
+		f32 step_seconds		= 0.0f;
+		f32 frame_delta_seconds = 0.0f;
+		u32 steps				= 0;
+	};
 
 	/// <summary>
 	/// Static helper queries and per-tick synchronization routines operating on a <see cref="world_t"/>.
@@ -44,6 +54,9 @@ namespace brc
 #pragma endregion
 
 #pragma region impl
+
+		/// <summary>[Engine Internal] Treats long gaps as pauses and retains only the fractional step in <paramref name="accumulator_us"/> after applying the step budget.</summary>
+		static world_tick_timing_t calculate_tick_timing(const gameplay_project_settings_t& settings, i64 delta_us, i64& accumulator_us);
 
 		/// <summary>Acquires missing component resources and releases unused ones on the main thread. Call once after adding, editing or removing resource-bearing components, including entity deletion.</summary>
 		/// <param name="edited_component">When supplied, skip the scan if this component has no resource fields.</param>

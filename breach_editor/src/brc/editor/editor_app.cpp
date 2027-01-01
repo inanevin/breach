@@ -644,9 +644,7 @@ namespace brc
 
 			if (_mode == editor_app_mode_e::normal)
 			{
-				const project_settings_t& settings = engine_runtime_t::get().get_project_settings();
-
-				_world_controller.tick(settings.world_tick_rate, settings.world_physics_rate, settings.max_sim_steps);
+				_world_controller.tick();
 				_mcp_server.tick();
 				editor_plugin_manager_t::get().tick();
 			}

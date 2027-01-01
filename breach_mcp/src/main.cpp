@@ -774,7 +774,7 @@ namespace
 					  {"action", {{"type", "string"}, {"enum", {"status", "start", "stop", "pause", "resume", "step", "set_edit_mode"}}, {"description", "Play session action to execute."}}},
 					  {"edit_mode", {{"type", "boolean"}, {"description", "When action is start or set_edit_mode, selects editor-controlled camera/editing (true) vs game-controlled input (false)."}}},
 					  {"steps", {{"type", "integer"}, {"minimum", 1}, {"maximum", 120}, {"description", "Number of simulation ticks to advance when action is step (default: 1)."}}},
-					  {"dt_seconds", {{"type", "number"}, {"minimum", 0.0001}, {"maximum", 0.25}, {"description", "Delta time per step in seconds when action is step (defaults to 1 / world_tick_rate)."}}},
+					  {"dt_seconds", {{"type", "number"}, {"minimum", 0.0001}, {"maximum", 0.25}, {"description", "Delta time per step in seconds when action is step (defaults to 1 / gameplay.world_tick_rate)."}}},
 				  }},
 				 {"required", {"action"}},
 				 {"additionalProperties", false},
@@ -1454,7 +1454,8 @@ namespace
 				 {"type", "object"},
 				 {"properties",
 				  {
-					  {"settings", {{"type", "object"}, {"description", "Partial or full project_settings_t JSON object to deep-merge (world_tick_rate, world_physics_rate, max_sim_steps, shadows, rendering, physics, tags)."}}},
+					  {"settings",
+					   {{"type", "object"}, {"description", "Partial or full project_settings_t JSON object to deep-merge with gameplay (world_tick_rate, world_physics_rate, max_sim_steps, pause_threshold_ms, tags), rendering (gi, shadows) and physics."}}},
 					  {"add_tags", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Tag names to append if not already present."}}},
 					  {"remove_tags", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Tag names to remove."}}},
 					  {"set_tags", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Replaces the entire project tag list."}}},

@@ -81,12 +81,13 @@ namespace brc
 	{
 		u32 get_entity_tag_bitmask_option_count(void* user_data)
 		{
-			return static_cast<u32>(engine_runtime_t::get().get_project_settings().tags.size());
+			return static_cast<u32>(engine_runtime_t::get().get_project_settings().gameplay.tags.size());
 		}
 
 		bitmask_option_t get_entity_tag_bitmask_option(u32 index, void* user_data)
 		{
-			const string_t& tag = engine_runtime_t::get().get_project_settings().tags[index];
+			const string_t& tag = engine_runtime_t::get().get_project_settings().gameplay.tags[index];
+
 			return {
 				.name  = tag.empty() ? "Unnamed Tag" : tag.c_str(),
 				.value = 1ull << index,
@@ -98,9 +99,10 @@ namespace brc
 			if (value == 0)
 				return "None";
 
-			static thread_local string_t title;
+			static thread_local string_t title = {};
 			title.resize(0);
-			const vector_t<string_t>& tags = engine_runtime_t::get().get_project_settings().tags;
+			const vector_t<string_t>& tags = engine_runtime_t::get().get_project_settings().gameplay.tags;
+
 			for (u32 i = 0; i < tags.size(); ++i)
 			{
 				if ((value & (1ull << i)) == 0)
@@ -108,11 +110,13 @@ namespace brc
 
 				if (!title.empty())
 					title += " | ";
+
 				if (tags[i].empty())
 					title += "Unnamed Tag";
 				else
 					title += tags[i];
 			}
+
 			return title.empty() ? "Unknown" : title.c_str();
 		}
 

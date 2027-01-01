@@ -35,6 +35,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/runtime/engine/engine_threads.hpp>
 #include <brc/core/runtime/project/project_settings.hpp>
 #include <brc/core/runtime/plugin/game_plugin_runtime.hpp>
+#include <brc/core/runtime/world/world_util.hpp>
 #include <brc/core/runtime/world_renderer/world_renderer_view.hpp>
 #include <brc/core/runtime/world_renderer/world_renderer_camera.hpp>
 #include <brc/core/runtime/world_renderer/world_renderer_snapshot_timing.hpp>
@@ -116,41 +117,25 @@ namespace brc
 
 		BRC_ASSERT(_initialized);
 
-		const project_settings_t& settings = engine_runtime_t::get().get_project_settings();
-		const i64				  now	   = time_t::get_cpu_microseconds();
-		const i64				  delta_us = now - _previous_time_us;
-		const i64				  fixed_us = settings.world_tick_rate == 0 ? 0 : 1000000 / static_cast<i64>(settings.world_tick_rate);
-		u32						  steps	   = 0;
+		const gameplay_project_settings_t& settings = engine_runtime_t::get().get_project_settings().gameplay;
+		const i64						   now		= time_t::get_cpu_microseconds();
+		const world_tick_timing_t		   timing	= world_util_t::calculate_tick_timing(settings, now - _previous_time_us, _accumulator_us);
+		_previous_time_us							= now;
 
-		_previous_time_us = now;
-
-		if (fixed_us > 0)
+		for (u32 step = 0; step < timing.steps; ++step)
 		{
-			_accumulator_us += delta_us;
-
-			const f32 dt_seconds = 1.0f / static_cast<f32>(settings.world_tick_rate);
-
-			while (_accumulator_us >= fixed_us && steps < settings.max_sim_steps)
-			{
-				_accumulator_us -= fixed_us;
-
-				_main_world.get_debug_draw().begin_frame();
-				_main_world.tick_logic(dt_seconds);
-				_main_world.update_world_transforms_for_tick();
-				_main_world.tick_physics(dt_seconds);
-				_main_world.update_world_transforms();
-				_main_world.tick_animation_logic(dt_seconds);
-				_main_world.update_world_transforms();
-				update_screen_camera();
-				_main_world.tick_post(dt_seconds);
-
-				++steps;
-			}
+			_main_world.get_debug_draw().begin_frame();
+			_main_world.tick_logic(timing.step_seconds);
+			_main_world.update_world_transforms_for_tick();
+			_main_world.tick_physics(timing.step_seconds);
+			_main_world.update_world_transforms();
+			_main_world.tick_animation_logic(timing.step_seconds);
+			_main_world.update_world_transforms();
+			update_screen_camera();
+			_main_world.tick_post(timing.step_seconds);
 		}
-		else
-			_accumulator_us = 0;
 
-		if (steps == 0)
+		if (timing.steps == 0)
 		{
 			_main_world.update_world_transforms();
 			update_screen_camera();
@@ -158,15 +143,15 @@ namespace brc
 
 		_main_world.update();
 
-		if (steps != 0)
+		if (timing.steps != 0)
 			_main_world.get_debug_draw().draw_missing_resources(_main_world, _main_world.collect_missing_resources());
 
-		if (steps != 0 && _main_world.get_stats_debug_type() != world_stats_debug_type_e::none)
+		if (timing.steps != 0 && _main_world.get_stats_debug_type() != world_stats_debug_type_e::none)
 			_main_world.draw_stats(TO_SIDC("editor/templates/fonts/IBMPlexMono-Regular.ttf"));
 
 		resource_manager_t::get().flush_material_updates();
 
-		produce_snapshot({.last_fixed_step_us = now - _accumulator_us, .fixed_step_us = fixed_us});
+		produce_snapshot({.last_fixed_step_us = now - _accumulator_us, .fixed_step_us = timing.fixed_us});
 	}
 
 	void game_world_controller_t::resize(vec2u16_t render_resolution)

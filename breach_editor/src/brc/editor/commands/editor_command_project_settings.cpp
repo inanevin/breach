@@ -72,7 +72,8 @@ namespace brc
 		editor_settings_t::get().configurable = settings.editor;
 		editor_settings_t::get().configurable.normalize();
 
-		const world_physics_config_t physics_config = project.settings.project_settings.physics.make_runtime_config(project.settings.project_settings.world_physics_rate, project.settings.project_settings.max_sim_steps);
+		const project_settings_t&	 project_settings = project.settings.project_settings;
+		const world_physics_config_t physics_config	  = project_settings.physics.make_runtime_config(project_settings.gameplay.world_physics_rate, project_settings.gameplay.max_sim_steps);
 		editor_world_controller_t::get().update_physics_settings(physics_config.collision_masks, physics_config.active_collision_layers, physics_config.physics_rate, physics_config.max_sub_steps, physics_config.kinematic_sensors_collide_with_non_dynamic);
 	}
 

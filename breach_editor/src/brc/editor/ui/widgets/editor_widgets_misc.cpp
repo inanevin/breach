@@ -483,10 +483,12 @@ namespace brc
 		{
 			const ui::layout_in_t& in = tree.in_const(child);
 
-			if ((in.flags & ui::wf_visible) == 0)
+			if ((in.flags & ui::wf_input) != 0)
 				continue;
 
-			if (in.flow == ui::flow_e::row && (in.flags & ui::wf_input) == 0)
+			const bool visible = (in.flags & ui::wf_visible) != 0;
+
+			if (in.flow == ui::flow_e::row && visible)
 			{
 				const ui::paint_def_t& def = paint.def(child);
 
@@ -496,10 +498,12 @@ namespace brc
 					++visible_row_index;
 				}
 			}
-			else if (in.flow == ui::flow_e::column && (in.flags & ui::wf_input) == 0)
+			else if (in.flow == ui::flow_e::column)
 			{
 				apply_alternating_row_backgrounds(ui, child);
-				visible_row_index = 0;
+
+				if (visible)
+					visible_row_index = 0;
 			}
 		}
 	}

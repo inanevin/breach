@@ -49,7 +49,6 @@ namespace brc
 	struct BRC_EDITOR_API editor_settings_configurable_t
 	{
 		editor_world_view_settings_t world_view_settings = {};
-		f32							 editor_ui_scale	 = 1.0f;
 
 		void normalize();
 

@@ -57,6 +57,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include <brc/core/runtime/world/world.hpp>
 #include <brc/core/runtime/world/world_component_util.hpp>
 #include <brc/core/runtime/world/world_init_config.hpp>
+#include <brc/core/runtime/world/world_util.hpp>
 #include <brc/core/runtime/world_renderer/world_renderer_snapshot_timing.hpp>
 #include <brc/core/vendor/nhlohmann/json.hpp>
 #include <tracy/Tracy.hpp>
@@ -285,7 +286,7 @@ namespace brc
 		return true;
 	}
 
-	void editor_world_controller_t::tick(u32 world_tick_rate, u32 world_physics_rate, u32 max_sim_steps)
+	void editor_world_controller_t::tick()
 	{
 		ZoneScoped;
 
@@ -294,43 +295,26 @@ namespace brc
 		for (editor_world_t* editor_world : _worlds)
 			editor_world->begin_frame();
 
-		const i64 now				  = time_t::get_cpu_microseconds();
-		const i64 delta_us			  = now - _previous_time_us;
-		const f32 frame_delta_seconds = static_cast<f32>(delta_us) / 1000000.0f;
+		const gameplay_project_settings_t& settings = engine_runtime_t::get().get_project_settings().gameplay;
+		const i64						   now		= time_t::get_cpu_microseconds();
+		const world_tick_timing_t		   timing	= world_util_t::calculate_tick_timing(settings, now - _previous_time_us, _accumulator_us);
+		_previous_time_us							= now;
 
-		_previous_time_us = now;
-
-		u32		  steps	   = 0;
-		const i64 fixed_us = world_tick_rate == 0 ? 0 : 1000000 / static_cast<i64>(world_tick_rate);
-
-		if (fixed_us > 0)
+		for (u32 step = 0; step < timing.steps; ++step)
 		{
-			_accumulator_us += delta_us;
-
-			const f32 dt_seconds = 1.0f / static_cast<f32>(world_tick_rate);
-
-			while (_accumulator_us >= fixed_us && steps < max_sim_steps)
+			for (auto it = _worlds.begin_handle(); it != _worlds.end_handle(); ++it)
 			{
-				_accumulator_us -= fixed_us;
+				const editor_world_handle_t handle		 = *it;
+				editor_world_t*				editor_world = _worlds.get(handle);
 
-				for (auto it = _worlds.begin_handle(); it != _worlds.end_handle(); ++it)
-				{
-					const editor_world_handle_t handle		 = *it;
-					editor_world_t*				editor_world = _worlds.get(handle);
-
-					if (handle == _main_world)
-						_play_session.tick_world(*editor_world, dt_seconds);
-					else
-						tick_preview_world(*editor_world, dt_seconds);
-				}
-
-				++steps;
+				if (handle == _main_world)
+					_play_session.tick_world(*editor_world, timing.step_seconds);
+				else
+					tick_preview_world(*editor_world, timing.step_seconds);
 			}
-
-			_play_session.step(dt_seconds);
 		}
-		else
-			_accumulator_us = 0;
+
+		_play_session.step(timing.step_seconds);
 
 		const bool render_main = _main_world_render_enabled.load(std::memory_order_relaxed);
 
@@ -340,16 +324,16 @@ namespace brc
 			editor_world_t* const		editor_world	  = _worlds.get(handle);
 			const bool					main_world_paused = handle == _main_world && _play_session.is_paused();
 
-			if (steps == 0 && !main_world_paused)
+			if (timing.steps == 0 && !main_world_paused)
 			{
 				editor_world->get_world().update_world_transforms();
 				editor_world->update_screen_camera();
 			}
 
-			editor_world->invoke_tick_callback(frame_delta_seconds);
+			editor_world->invoke_tick_callback(timing.frame_delta_seconds);
 
 			if (handle == _main_world)
-				game_plugin_runtime_t::get().editor_tick(editor_world->get_world(), frame_delta_seconds);
+				game_plugin_runtime_t::get().editor_tick(editor_world->get_world(), timing.frame_delta_seconds);
 
 			world_t& world = editor_world->get_world();
 
@@ -367,9 +351,9 @@ namespace brc
 
 		resource_manager_t::get().flush_material_updates();
 
-		const world_renderer_snapshot_timing_t timing{
+		const world_renderer_snapshot_timing_t snapshot_timing{
 			.last_fixed_step_us = now - _accumulator_us,
-			.fixed_step_us		= fixed_us,
+			.fixed_step_us		= timing.fixed_us,
 		};
 
 		for (auto it = _worlds.begin_handle(); it != _worlds.end_handle(); ++it)
@@ -381,7 +365,7 @@ namespace brc
 
 			editor_world_t* const editor_world		= _worlds.get(handle);
 			const bool			  main_world_paused = handle == _main_world && _play_session.is_paused();
-			editor_world->produce_snapshot(main_world_paused ? world_renderer_snapshot_timing_t{} : timing);
+			editor_world->produce_snapshot(main_world_paused ? world_renderer_snapshot_timing_t{} : snapshot_timing);
 		}
 
 		_play_session.process_game_requests();

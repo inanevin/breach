@@ -51,10 +51,33 @@ namespace brc
 		bool operator==(const brixelizer_gi_settings_t& other) const = default;
 	};
 
+	/// <summary>Hard upper limit on simultaneous realtime shadow views allocated by the engine.</summary>
+#define ENGINE_SHADOW_VIEW_MAX 64
+
+	/// <summary>Project-wide budgets, resolution bounds, and culling distances for realtime local-light shadows.</summary>
+	struct engine_shadow_settings_t
+	{
+		/// <summary>Camera distance (world units) beyond which point, spot, and area light shadows are culled.</summary>
+		f32 shadow_distance = 200.0f;
+
+		/// <summary>Distance (world units) over which realtime shadows smoothly fade out.</summary>
+		f32 shadow_fade_distance = 30.0f;
+
+		/// <summary>VRAM budget in megabytes (1 MB = 1024 x 1024 bytes; each depth texel uses 4 bytes) for visible realtime shadow views.</summary>
+		u32 memory_budget_mb = 64;
+
+		u16 min_resolution = 256;
+		u16 max_resolution = 2048;
+		u16 max_views	   = 48;
+
+		bool operator==(const engine_shadow_settings_t&) const = default;
+	};
+
 	/// <summary>Top-level project rendering settings container.</summary>
 	struct rendering_project_settings_t
 	{
-		brixelizer_gi_settings_t gi = {};
+		brixelizer_gi_settings_t gi		 = {};
+		engine_shadow_settings_t shadows = {};
 
 		bool operator==(const rendering_project_settings_t& other) const = default;
 	};

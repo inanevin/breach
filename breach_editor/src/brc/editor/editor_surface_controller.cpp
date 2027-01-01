@@ -355,7 +355,7 @@ namespace brc
 					.index_pool_budget_bytes  = 4 << 20,
 					.draw_capacity			  = 32768,
 				},
-			.user_ui_scale			   = editor_settings_t::get().configurable.editor_ui_scale,
+			.user_ui_scale			   = editor_settings_t::get().configurable.world_view_settings.editor_ui_scale,
 			.dpi_scale				   = surface.runtime->monitor_info.dpi_scale,
 			.max_widgets			   = 48000,
 			.text_pool_budget_bytes	   = 1024 * 1024,
@@ -575,7 +575,7 @@ namespace brc
 	{
 		ZoneScoped;
 
-		const f32 editor_ui_scale = editor_settings_t::get().configurable.editor_ui_scale;
+		const f32 editor_ui_scale = editor_settings_t::get().configurable.world_view_settings.editor_ui_scale;
 		const u16 surface_head	  = _surfaces.head();
 
 		for (u16 i = 0; i < surface_head; ++i)
