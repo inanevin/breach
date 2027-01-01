@@ -174,6 +174,13 @@ namespace brc
 		bool get_camera_ray(vec2f_t relative_position, physics_raycast_t& ray) const;
 		void reset_input();
 		void begin_frame();
+		void update();
+
+		inline void end_frame()
+		{
+			_missing_resources = {};
+		}
+
 		void invoke_tick_callback(f32 delta_time);
 		void draw_debug();
 		void update_world_transforms();
@@ -196,6 +203,12 @@ namespace brc
 		inline const editor_world_sequence_controller_t& get_sequence_controller() const
 		{
 			return _sequence_controller;
+		}
+
+		/// <summary>Borrowed on the main thread between update and end_frame.</summary>
+		inline missing_resource_entities_t get_missing_resources() const
+		{
+			return _missing_resources;
 		}
 
 		inline world_t& get_world()
@@ -359,6 +372,7 @@ namespace brc
 		editor_world_snapshot_data_t _snapshot_slots[world_renderer_t::SNAPSHOT_SLOT_COUNT]	  = {};
 		editor_world_surface_hit_t	 _surface_results[world_renderer_t::SNAPSHOT_SLOT_COUNT]  = {};
 		vector_t<entity_id_t>		 _box_pick_results[world_renderer_t::SNAPSHOT_SLOT_COUNT] = {};
+		missing_resource_entities_t	 _missing_resources										  = {};
 		vector_t<u64>				 _box_pick_seen_bits									  = {};
 		mat4x4_t					 _readback_inv_view_proj[BACK_BUFFER_COUNT]				  = {};
 		vec3f_t						 _readback_view_pos[BACK_BUFFER_COUNT]					  = {};

@@ -22,9 +22,7 @@ in GAME-LINKING-EXCEPTION.md.
 
 #include "core/runtime/world/world_debug_draw.hpp"
 #include "world_debug_render_snapshot.hpp"
-#include "core/runtime/world/ecs.hpp"
 #include "core/runtime/world/engine_components.hpp"
-#include "core/runtime/world/system_components.hpp"
 #include "core/runtime/world/world.hpp"
 
 #include "core/common/hashing.hpp"
@@ -36,15 +34,13 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/memory/memory.hpp"
 #include "core/runtime/resources/font.hpp"
 #include "core/runtime/resources/resource_manager.hpp"
-#include "core/runtime/resources/skeleton.hpp"
 #include "core/runtime/resources/texture.hpp"
 #include "core/runtime/ui/vg/vg_canvas.hpp"
 
 namespace brc
 {
-#define DEBUG_DRAW_MISSING_RESOURCE_TEXT_SIZE_PX		 32.0f
-#define DEBUG_DRAW_MISSING_RESOURCE_TEXT_LINE_SPACING_PX 36.0f
-#define WORLD_DEBUG_DRAW_FONT							 TO_SIDC("editor/templates/fonts/IBMPlexMono-Regular.ttf")
+#define DEBUG_DRAW_MISSING_RESOURCE_TEXT_SIZE_PX 32.0f
+#define WORLD_DEBUG_DRAW_FONT					 TO_SIDC("editor/templates/fonts/IBMPlexMono-Regular.ttf")
 
 	world_debug_draw_t::world_debug_draw_t()  = default;
 	world_debug_draw_t::~world_debug_draw_t() = default;
@@ -638,158 +634,20 @@ namespace brc
 		});
 	}
 
-	void world_debug_draw_t::debug_draw_missing_resources(const world_t& world)
+	void world_debug_draw_t::draw_missing_resources(const world_t& world, missing_resource_entities_t errors)
 	{
-		const resource_manager_t&	 resource_manager			 = resource_manager_t::get();
-		const ecs_component_table_t& alive_table				 = world.get_component_table(type_id_t<component_alive_t>::value);
-		const ecs_component_table_t& transform_table			 = world.get_component_table(type_id_t<component_system_transform_t>::value);
-		const ecs_component_table_t& disabled_table				 = world.get_component_table(type_id_t<component_disabled_t>::value);
-		const ecs_component_table_t& mesh_renderer_table		 = world.get_component_table(type_id_t<component_mesh_renderer_t>::value);
-		const ecs_component_table_t& skinned_mesh_renderer_table = world.get_component_table(type_id_t<component_skinned_mesh_renderer_t>::value);
-		const ecs_component_table_t& sprite_renderer_table		 = world.get_component_table(type_id_t<component_sprite_renderer_t>::value);
-		const ecs_component_table_t& particle_emitter_table		 = world.get_component_table(type_id_t<component_particle_emitter_t>::value);
-
-		const auto draw_missing_resource_texts = [&](const vec3f_t& position, bool missing_mesh, bool missing_texture, bool missing_material, bool missing_skeleton) {
-			const u32 missing_count = static_cast<u32>(missing_mesh) + static_cast<u32>(missing_texture) + static_cast<u32>(missing_material) + static_cast<u32>(missing_skeleton);
-			f32		  text_y		= -(static_cast<f32>(missing_count) - 1.0f) * DEBUG_DRAW_MISSING_RESOURCE_TEXT_LINE_SPACING_PX * 0.5f;
-
-			if (missing_mesh)
-			{
-				draw_text_3d(position, "MISSING MESH", color_t::red, DEBUG_DRAW_MISSING_RESOURCE_TEXT_SIZE_PX, debug_draw_depth_e::always_visible, debug_draw_text_alignment_e::center, {0.0f, text_y});
-				text_y += DEBUG_DRAW_MISSING_RESOURCE_TEXT_LINE_SPACING_PX;
-			}
-
-			if (missing_texture)
-			{
-				draw_text_3d(position, "MISSING TEXTURE", color_t::red, DEBUG_DRAW_MISSING_RESOURCE_TEXT_SIZE_PX, debug_draw_depth_e::always_visible, debug_draw_text_alignment_e::center, {0.0f, text_y});
-				text_y += DEBUG_DRAW_MISSING_RESOURCE_TEXT_LINE_SPACING_PX;
-			}
-
-			if (missing_material)
-			{
-				draw_text_3d(position, "MISSING MATERIAL", color_t::red, DEBUG_DRAW_MISSING_RESOURCE_TEXT_SIZE_PX, debug_draw_depth_e::always_visible, debug_draw_text_alignment_e::center, {0.0f, text_y});
-				text_y += DEBUG_DRAW_MISSING_RESOURCE_TEXT_LINE_SPACING_PX;
-			}
-
-			if (missing_skeleton)
-				draw_text_3d(position, "MISSING SKELETON", color_t::red, DEBUG_DRAW_MISSING_RESOURCE_TEXT_SIZE_PX, debug_draw_depth_e::always_visible, debug_draw_text_alignment_e::center, {0.0f, text_y});
-		};
-
+		for (u32 i = 0; i < errors.words.size; ++i)
 		{
-			const ecs_component_table_ref_t table_refs[] = {
-				alive_table.ref(),
-				transform_table.ref(),
-				mesh_renderer_table.ref(),
-				!disabled_table.ref(),
-			};
+			u64 bits = errors.words[i];
 
-			for (const ecs_query_row_t& row : ecs_t::inner_join({.data = table_refs, .size = std::size(table_refs)}))
+			while (bits != 0)
 			{
-				const component_system_transform_t& transform		 = row.get<component_system_transform_t>(1);
-				const component_mesh_renderer_t&	mesh_renderer	 = row.get<component_mesh_renderer_t>(2);
-				const bool							missing_mesh	 = resource_manager.find_entry(mesh_renderer.mesh) == nullptr;
-				bool								missing_material = mesh_renderer.materials.empty();
+				const entity_id_t entity = i * ECS_L1_SPAN + static_cast<u32>(std::countr_zero(bits));
+				bits &= bits - 1;
 
-				for (const resource_handle_t material : mesh_renderer.materials)
-				{
-					if (resource_manager.find_entry(material) != nullptr)
-						continue;
-
-					missing_material = true;
-					break;
-				}
-
-				if (missing_mesh || missing_material)
-					draw_missing_resource_texts(transform.abs_pos, missing_mesh, false, missing_material, false);
-			}
-		}
-
-		{
-			const ecs_component_table_ref_t table_refs[] = {
-				alive_table.ref(),
-				transform_table.ref(),
-				sprite_renderer_table.ref(),
-				!disabled_table.ref(),
-			};
-
-			for (const ecs_query_row_t& row : ecs_t::inner_join({.data = table_refs, .size = std::size(table_refs)}))
-			{
-				const component_system_transform_t& transform		 = row.get<component_system_transform_t>(1);
-				const component_sprite_renderer_t&	sprite_renderer	 = row.get<component_sprite_renderer_t>(2);
-				const bool							missing_texture	 = resource_manager.find_entry(sprite_renderer.texture) == nullptr;
-				const bool							missing_material = resource_manager.find_entry(sprite_renderer.material) == nullptr;
-
-				if (missing_texture || missing_material)
-					draw_missing_resource_texts(transform.abs_pos, false, missing_texture, missing_material, false);
-			}
-		}
-
-		{
-			const ecs_component_table_ref_t table_refs[] = {
-				alive_table.ref(),
-				transform_table.ref(),
-				particle_emitter_table.ref(),
-				!disabled_table.ref(),
-			};
-
-			for (const ecs_query_row_t& row : ecs_t::inner_join({.data = table_refs, .size = std::size(table_refs)}))
-			{
-				const component_system_transform_t& transform		 = row.get<component_system_transform_t>(1);
-				const component_particle_emitter_t& emitter			 = row.get<component_particle_emitter_t>(2);
-				const bool							missing_texture	 = resource_manager.find_entry(emitter.texture) == nullptr;
-				const bool							missing_material = resource_manager.find_entry(emitter.material) == nullptr;
-
-				if (missing_texture || missing_material)
-					draw_missing_resource_texts(transform.abs_pos, false, missing_texture, missing_material, false);
-			}
-		}
-
-		{
-			const auto& bindings  = world.get_component_table<component_system_skinned_mesh_renderer_t>();
-			const auto& poses	  = world.get_component_table<component_system_skeleton_t>();
-			const auto& skeletons = world.get_component_table<component_skeleton_t>();
-
-			const ecs_component_table_ref_t table_refs[] = {
-				alive_table.ref(),
-				transform_table.ref(),
-				skinned_mesh_renderer_table.ref(),
-				!disabled_table.ref(),
-			};
-
-			for (const ecs_query_row_t& row : ecs_t::inner_join({.data = table_refs, .size = std::size(table_refs)}))
-			{
-				const component_system_transform_t&		 transform			   = row.get<component_system_transform_t>(1);
-				const component_skinned_mesh_renderer_t& skinned_mesh_renderer = row.get<component_skinned_mesh_renderer_t>(2);
-				const bool								 missing_mesh		   = resource_manager.find_entry(skinned_mesh_renderer.mesh) == nullptr;
-				const auto*								 binding			   = bindings.find_as_const<component_system_skinned_mesh_renderer_t>(row.id);
-				bool									 missing_skeleton	   = binding == nullptr || binding->skeleton_entity == NULL_ENTITY_ID || !poses.has(binding->skeleton_entity);
-				bool									 missing_material	   = skinned_mesh_renderer.materials.empty();
-
-				if (missing_skeleton)
-				{
-					for (entity_id_t owner = row.id; owner != NULL_ENTITY_ID; owner = world.get_entity_parent(owner))
-					{
-						const auto* skeleton = skeletons.find_as_const<component_skeleton_t>(owner);
-
-						if (skeleton == nullptr)
-							continue;
-
-						missing_skeleton = resource_manager.find_runtime<skeleton_runtime_t>(skeleton->skeleton) == nullptr;
-						break;
-					}
-				}
-
-				for (const resource_handle_t material : skinned_mesh_renderer.materials)
-				{
-					if (resource_manager.find_entry(material) != nullptr)
-						continue;
-
-					missing_material = true;
-					break;
-				}
-
-				if (missing_mesh || missing_material || missing_skeleton)
-					draw_missing_resource_texts(transform.abs_pos, missing_mesh, false, missing_material, missing_skeleton);
+				char label[sizeof(component_name_t::text) + sizeof("err:!!") - 1] = {};
+				std::snprintf(label, sizeof(label), "err:!%s!", world.get_entity_name(entity));
+				draw_text_3d(world.get_entity_pos_last_abs(entity), label, color_t::red, DEBUG_DRAW_MISSING_RESOURCE_TEXT_SIZE_PX);
 			}
 		}
 	}

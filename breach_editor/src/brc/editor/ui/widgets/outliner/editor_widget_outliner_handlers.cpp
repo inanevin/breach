@@ -265,14 +265,19 @@ namespace brc
 
 	void editor_widget_outliner_t::on_entity_tree_tick(ui::ui_context_t&, ui::widget_id_t, f32, void* user_data)
 	{
-		editor_widget_outliner_t& panel	  = *static_cast<editor_widget_outliner_t*>(user_data);
-		bool					  refresh = panel._entity_generation != editor_command_system_t::get().get_entity_generation();
+		editor_widget_outliner_t& panel = *static_cast<editor_widget_outliner_t*>(user_data);
 
-		if (!panel._edit_world.is_null())
-			refresh |= panel._visibility_generation != editor_world_controller_t::get().get_editor_world(panel._edit_world)->get_input_controller().get_visibility_generation();
+		if (panel._edit_world.is_null())
+			return;
 
-		if (refresh)
+		const editor_world_t* editor_world		 = editor_world_controller_t::get().get_editor_world(panel._edit_world);
+		const bool			  entities_changed	 = panel._entity_generation != editor_command_system_t::get().get_entity_generation();
+		const bool			  visibility_changed = panel._visibility_generation != editor_world->get_input_controller().get_visibility_generation();
+
+		if (entities_changed || visibility_changed)
 			panel.refresh_entities();
+		else
+			panel.refresh_resource_errors(editor_world->get_missing_resources());
 	}
 
 	void editor_widget_outliner_t::on_entity_icon_clicked(ui::input_router_t& router, ui::widget_id_t id, const vec2f_t& pos, ui::mouse_button_e btn, void* user_data)

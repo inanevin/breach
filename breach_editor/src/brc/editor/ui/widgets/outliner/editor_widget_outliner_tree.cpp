@@ -39,11 +39,26 @@ in GAME-LINKING-EXCEPTION.md.
 
 namespace brc
 {
+	namespace
+	{
+		const vec4f_t& entity_label_color(const editor_theme_t& theme, const editor_outliner_row_t& row)
+		{
+			if (row.disabled)
+				return theme.color_text_disabled;
+
+			if (row.has_resource_error)
+				return theme.color_accent_err;
+
+			return row.has_prefab_reference ? theme.color_accent2 : theme.color_text0;
+		}
+	}
+
 	void editor_widget_outliner_t::refresh_entities()
 	{
 		vector_t<editor_outliner_row_t>& rows = _outliner_rows;
 
 		_visible_entity_count = 0;
+		_has_resource_errors  = false;
 
 		if (_edit_world.is_null())
 		{
@@ -65,8 +80,9 @@ namespace brc
 		collect_entities(editor_world->get_world(), editor_world->get_edit_context());
 		prune_selection();
 
-		const bool search_active = !_search_str_lower.empty();
-		u16		   hidden_depth	 = UINT16_MAX;
+		const missing_resource_entities_t errors		= editor_world->get_missing_resources();
+		const bool						  search_active = !_search_str_lower.empty();
+		u16								  hidden_depth	= UINT16_MAX;
 
 		editor_world_edit_context_t&			metadata	   = editor_world->get_edit_context();
 		const vector_t<editor_outliner_item_t>& items		   = _outliner_items;
@@ -173,10 +189,10 @@ namespace brc
 				editor_outliner_item_t flat_item = item;
 				flat_item.depth					 = 0;
 				flat_item.has_children			 = false;
-				update_outliner_row(row, flat_item, false);
+				update_outliner_row(row, flat_item, false, errors.contains(item.entity));
 			}
 			else
-				update_outliner_row(row, item, is_folded);
+				update_outliner_row(row, item, is_folded, errors.contains(item.entity));
 
 			if (is_folded)
 				hidden_depth = item.depth;
@@ -196,9 +212,9 @@ namespace brc
 			return;
 		}
 
-		world_t&	world = editor_world_controller_t::get().get_editor_world(_edit_world)->get_world();
-		const char* name  = world.get_entity_name(entity);
-		const char* text  = name != nullptr ? name : "Entity";
+		editor_world_t* const editor_world = editor_world_controller_t::get().get_editor_world(_edit_world);
+		const char*			  name		   = editor_world->get_world().get_entity_name(entity);
+		const char*			  text		   = name != nullptr ? name : "Entity";
 
 		editor_outliner_item_t* desc = nullptr;
 
@@ -222,7 +238,7 @@ namespace brc
 
 		const bool is_folded = desc->has_children && !is_entity_expanded(entity);
 
-		update_outliner_row(_outliner_rows[row_index], *desc, is_folded);
+		update_outliner_row(_outliner_rows[row_index], *desc, is_folded, editor_world->get_missing_resources().contains(entity));
 	}
 
 	editor_outliner_row_t& editor_widget_outliner_t::get_or_create_outliner_row(size_t index)
@@ -405,20 +421,23 @@ namespace brc
 		return rows.back();
 	}
 
-	void editor_widget_outliner_t::update_outliner_row(editor_outliner_row_t& row, const editor_outliner_item_t& item, bool is_folded)
+	void editor_widget_outliner_t::update_outliner_row(editor_outliner_row_t& row, const editor_outliner_item_t& item, bool is_folded, bool has_resource_error)
 	{
 		ui::layout_tree_t&	  tree	= _ui->get_tree();
 		ui::paint_layer_t&	  paint = _ui->get_paint();
 		const editor_theme_t& theme = editor_theme_t::get();
 
-		row.color		  = item.color;
-		row.entity		  = item.entity;
-		row.folder_handle = item.folder_handle;
-		row.depth		  = item.depth;
-		row.type		  = item.type;
-		row.has_children  = item.has_children;
-		row.disabled	  = item.disabled;
-		row.locked		  = item.locked;
+		row.color				 = item.color;
+		row.entity				 = item.entity;
+		row.folder_handle		 = item.folder_handle;
+		row.depth				 = item.depth;
+		row.type				 = item.type;
+		row.has_children		 = item.has_children;
+		row.disabled			 = item.disabled;
+		row.locked				 = item.locked;
+		row.has_prefab_reference = item.has_prefab_reference;
+		row.has_resource_error	 = has_resource_error;
+		_has_resource_errors |= has_resource_error;
 
 		set_outliner_row_visible(row, true);
 		update_outliner_row_background(row);
@@ -432,10 +451,9 @@ namespace brc
 		else
 			fold_icon_in.flags &= ~ui::wf_input;
 
-		const vec4f_t folder_color		= item.disabled ? theme.color_text_disabled : item.color.to_vector();
-		const vec4f_t entity_text_color = item.disabled ? theme.color_text_disabled : (item.has_prefab_reference ? theme.color_accent2 : theme.color_text0);
-		const vec4f_t label_color		= item.type == editor_outliner_item_type_e::folder ? folder_color : entity_text_color;
-		const vec4f_t fold_icon_color	= item.disabled ? theme.color_text_disabled : (item.type == editor_outliner_item_type_e::entity && item.has_prefab_reference ? theme.color_accent2 : theme.color_text1);
+		const vec4f_t folder_color	  = item.disabled ? theme.color_text_disabled : item.color.to_vector();
+		const vec4f_t label_color	  = item.type == editor_outliner_item_type_e::folder ? folder_color : entity_label_color(theme, row);
+		const vec4f_t fold_icon_color = item.disabled ? theme.color_text_disabled : (item.type == editor_outliner_item_type_e::entity && item.has_prefab_reference ? theme.color_accent2 : theme.color_text1);
 
 		editor_misc_widgets_t::set_tree_fold_icon(*_ui, row.fold_icon_text, item.has_children, !is_folded, fold_icon_color);
 
@@ -468,6 +486,33 @@ namespace brc
 		row.lock_button->set_toggled(item.locked);
 		row.disable_button->set_disabled(!item.mutation_allowed);
 		row.disable_button->set_toggled(item.disabled);
+	}
+
+	void editor_widget_outliner_t::refresh_resource_errors(missing_resource_entities_t errors)
+	{
+		if (!_has_resource_errors && errors.words.size == 0)
+			return;
+
+		const editor_theme_t& theme = editor_theme_t::get();
+		ui::paint_layer_t&	  paint = _ui->get_paint();
+		_has_resource_errors		= false;
+
+		for (u32 i = 0; i < _visible_entity_count; ++i)
+		{
+			editor_outliner_row_t& row	   = _outliner_rows[i];
+			const bool			   missing = errors.contains(row.entity);
+			_has_resource_errors |= missing;
+
+			if (row.has_resource_error == missing)
+				continue;
+
+			row.has_resource_error			= missing;
+			const vec4f_t& color			= entity_label_color(theme, row);
+			paint.def(row.label).text.color = color;
+
+			if (row.has_prefab_reference)
+				paint.def(row.type_icon_text).text.color = color;
+		}
 	}
 
 	void editor_widget_outliner_t::draw_outliner_folder_row(ui::paint_layer_t& paint, ui::widget_id_t id, ui::vg_canvas_t& canvas, void* user_data)

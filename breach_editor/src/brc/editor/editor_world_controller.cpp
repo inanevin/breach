@@ -356,12 +356,12 @@ namespace brc
 			if (!main_world_paused)
 				editor_world->sync_blockouts();
 
-			world.update();
+			editor_world->update();
 
 			if (handle != _main_world || render_main)
 			{
 				editor_world->draw_debug();
-				world.get_debug_draw().debug_draw_missing_resources(world);
+				world.get_debug_draw().draw_missing_resources(world, editor_world->get_missing_resources());
 			}
 		}
 
@@ -385,6 +385,12 @@ namespace brc
 		}
 
 		_play_session.process_game_requests();
+	}
+
+	void editor_world_controller_t::end_frame()
+	{
+		for (editor_world_t* editor_world : _worlds)
+			editor_world->end_frame();
 	}
 
 	void editor_world_controller_t::tick_preview_world(editor_world_t& editor_world, f32 dt_seconds)

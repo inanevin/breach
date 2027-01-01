@@ -690,6 +690,9 @@ namespace brc
 
 			surfaces.tick_surfaces(dt);
 
+			if (_mode == editor_app_mode_e::normal)
+				_world_controller.end_frame();
+
 			if (surfaces.is_empty())
 			{
 				tick = false;

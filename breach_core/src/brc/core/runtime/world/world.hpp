@@ -64,6 +64,18 @@ namespace brc
 		detailed,
 	};
 
+	/// <summary>[Engine Internal] Frame-local set of entities with missing resources, indexed by entity slot.</summary>
+	struct missing_resource_entities_t
+	{
+		span_t<const u64> words = {};
+
+		inline bool contains(entity_id_t id) const
+		{
+			const u32 index = id / ECS_L1_SPAN;
+			return index < words.size && (words[index] & (1ull << (id % ECS_L1_SPAN))) != 0;
+		}
+	};
+
 	/// <summary>Initial parent and local transform overrides passed when instantiating a prefab into a <see cref="world_t"/>.</summary>
 	struct prefab_spawn_params_t
 	{
@@ -225,6 +237,9 @@ namespace brc
 #pragma endregion
 
 #pragma region resource
+
+		/// <summary>[Engine Internal] Collects enabled renderers and emitters with missing resources. The result expires at the calling thread's next frame allocator reset.</summary>
+		missing_resource_entities_t collect_missing_resources() const;
 
 		/// <summary>Resources acquired for component fields at the last synchronization.</summary>
 		inline const hash_map_t<resource_handle_t, resource_type_e>& get_used_resources() const

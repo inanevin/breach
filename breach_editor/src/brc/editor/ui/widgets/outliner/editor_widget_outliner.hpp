@@ -53,6 +53,7 @@ namespace brc
 	class ecs_component_table_t;
 	struct editor_command_listener_tag_t;
 	struct editor_command_t;
+	struct missing_resource_entities_t;
 	enum class editor_primitive_type_e : u8;
 
 	enum class editor_outliner_item_type_e : u8
@@ -80,24 +81,26 @@ namespace brc
 
 	struct editor_outliner_row_t
 	{
-		ui::widget_id_t				 root			= NULL_WIDGET;
-		ui::widget_id_t				 fold_icon		= NULL_WIDGET;
-		ui::widget_id_t				 fold_icon_text = NULL_WIDGET;
-		ui::widget_id_t				 type_icon		= NULL_WIDGET;
-		ui::widget_id_t				 type_icon_text = NULL_WIDGET;
-		ui::widget_id_t				 label			= NULL_WIDGET;
-		ui::widget_id_t				 actions		= NULL_WIDGET;
-		editor_icon_button_t*		 lock_button	= nullptr;
-		editor_icon_button_t*		 disable_button = nullptr;
-		color_t						 color			= {};
-		entity_id_t					 entity			= NULL_ENTITY_ID;
-		editor_world_folder_handle_t folder_handle	= {};
-		u16							 depth			= 0;
-		editor_outliner_item_type_e	 type			= editor_outliner_item_type_e::entity;
-		bool						 has_children	= false;
-		bool						 disabled		= false;
-		bool						 locked			= false;
-		bool						 is_alt			= false;
+		ui::widget_id_t				 root				  = NULL_WIDGET;
+		ui::widget_id_t				 fold_icon			  = NULL_WIDGET;
+		ui::widget_id_t				 fold_icon_text		  = NULL_WIDGET;
+		ui::widget_id_t				 type_icon			  = NULL_WIDGET;
+		ui::widget_id_t				 type_icon_text		  = NULL_WIDGET;
+		ui::widget_id_t				 label				  = NULL_WIDGET;
+		ui::widget_id_t				 actions			  = NULL_WIDGET;
+		editor_icon_button_t*		 lock_button		  = nullptr;
+		editor_icon_button_t*		 disable_button		  = nullptr;
+		color_t						 color				  = {};
+		entity_id_t					 entity				  = NULL_ENTITY_ID;
+		editor_world_folder_handle_t folder_handle		  = {};
+		u16							 depth				  = 0;
+		editor_outliner_item_type_e	 type				  = editor_outliner_item_type_e::entity;
+		bool						 has_children		  = false;
+		bool						 disabled			  = false;
+		bool						 locked				  = false;
+		bool						 is_alt				  = false;
+		bool						 has_prefab_reference = false;
+		bool						 has_resource_error	  = false;
 	};
 
 	class BRC_EDITOR_API editor_widget_outliner_t final
@@ -144,7 +147,8 @@ namespace brc
 		void				   append_folder_items(const world_t& world, const editor_world_edit_context_t& context, const outliner_component_tables_t& tables, editor_world_folder_handle_t handle, u16 depth);
 		void				   append_entity_items(const world_t& world, const editor_world_edit_context_t& context, const outliner_component_tables_t& tables, entity_id_t id, u16 depth);
 		editor_outliner_row_t& get_or_create_outliner_row(size_t index);
-		void				   update_outliner_row(editor_outliner_row_t& row, const editor_outliner_item_t& item, bool is_folded);
+		void				   update_outliner_row(editor_outliner_row_t& row, const editor_outliner_item_t& item, bool is_folded, bool has_resource_error);
+		void				   refresh_resource_errors(missing_resource_entities_t errors);
 		void				   update_outliner_row_background(const editor_outliner_row_t& row);
 		void				   set_outliner_row_visible(const editor_outliner_row_t& row, bool visible);
 		void				   refresh_footer();
@@ -269,5 +273,6 @@ namespace brc
 		editor_outliner_item_type_e						  _selection_anchor_type	  = editor_outliner_item_type_e::entity;
 		bool											  _focused					  = false;
 		bool											  _updating_selection		  = false;
+		bool											  _has_resource_errors		  = false;
 	};
 }

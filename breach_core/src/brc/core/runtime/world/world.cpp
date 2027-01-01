@@ -30,6 +30,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/input/input_mappings.hpp"
 #include "core/math/math.hpp"
 #include "core/math/color.hpp"
+#include "core/memory/frame_allocator.hpp"
 #include "core/memory/memory.hpp"
 #include "core/platform/common_window.hpp"
 #include "core/platform/time.hpp"
@@ -40,6 +41,7 @@ in GAME-LINKING-EXCEPTION.md.
 #include "core/runtime/world_renderer/world_renderer_camera.hpp"
 #include "core/reflection/reflection_registry.hpp"
 #include "core/runtime/resources/resource_manager.hpp"
+#include "core/runtime/resources/skeleton.hpp"
 #include "core/runtime/plugin/game_plugin_runtime.hpp"
 #include "core/runtime/world/ecs.hpp"
 #include "core/runtime/world/engine_components.hpp"
@@ -148,6 +150,88 @@ namespace brc
 
 		_world_name			  = NULL_SID;
 		_requested_level_load = NULL_SID;
+	}
+
+	missing_resource_entities_t world_t::collect_missing_resources() const
+	{
+		const resource_manager_t& resources = resource_manager_t::get();
+		span_t<u64>				  words		= {};
+
+		const auto collect = [&](const ecs_component_table_t& table, const auto& is_missing) {
+			const ecs_component_table_ref_t refs[] = {
+				_engine_components.alive_table->ref(),
+				_system_components.transform_table->ref(),
+				table.ref(),
+				!_engine_components.disabled_table->ref(),
+			};
+
+			for (const ecs_query_row_t& row : ecs_t::inner_join({.data = refs, .size = std::size(refs)}))
+			{
+				if (!is_missing(row))
+					continue;
+
+				if (words.data == nullptr)
+				{
+					words.size = (_entity_head + ECS_L1_SPAN - 1) / ECS_L1_SPAN;
+					words.data = frame_allocator_t<u64>{}.allocate(words.size);
+					BRC_MEMSET(words.data, 0, words.size * sizeof(u64));
+				}
+
+				words[row.id / ECS_L1_SPAN] |= 1ull << (row.id % ECS_L1_SPAN);
+			}
+		};
+
+		const auto missing_mesh_or_material = [&](const auto& renderer) {
+			if (resources.find_entry(renderer.mesh) == nullptr || renderer.materials.empty())
+				return true;
+
+			for (const resource_handle_t material : renderer.materials)
+			{
+				if (resources.find_entry(material) == nullptr)
+					return true;
+			}
+
+			return false;
+		};
+
+		collect(get_component_table<component_mesh_renderer_t>(), [&](const ecs_query_row_t& row) { return missing_mesh_or_material(row.get<component_mesh_renderer_t>(2)); });
+
+		collect(get_component_table<component_sprite_renderer_t>(), [&](const ecs_query_row_t& row) {
+			const auto& sprite = row.get<component_sprite_renderer_t>(2);
+			return resources.find_entry(sprite.texture) == nullptr || resources.find_entry(sprite.material) == nullptr;
+		});
+
+		collect(get_component_table<component_particle_emitter_t>(), [&](const ecs_query_row_t& row) {
+			const auto& emitter = row.get<component_particle_emitter_t>(2);
+			return resources.find_entry(emitter.texture) == nullptr || resources.find_entry(emitter.material) == nullptr;
+		});
+
+		const auto& bindings  = get_component_table<component_system_skinned_mesh_renderer_t>();
+		const auto& poses	  = get_component_table<component_system_skeleton_t>();
+		const auto& skeletons = get_component_table<component_skeleton_t>();
+
+		collect(get_component_table<component_skinned_mesh_renderer_t>(), [&](const ecs_query_row_t& row) {
+			if (missing_mesh_or_material(row.get<component_skinned_mesh_renderer_t>(2)))
+				return true;
+
+			const auto* binding = bindings.find_as_const<component_system_skinned_mesh_renderer_t>(row.id);
+			const bool	bound	= binding != nullptr && binding->skeleton_entity != NULL_ENTITY_ID;
+
+			if (bound && poses.has(binding->skeleton_entity))
+				return false;
+
+			for (entity_id_t owner = row.id; owner != NULL_ENTITY_ID; owner = get_entity_parent(owner))
+			{
+				const auto* skeleton = skeletons.find_as_const<component_skeleton_t>(owner);
+
+				if (skeleton != nullptr)
+					return resources.find_runtime<skeleton_runtime_t>(skeleton->skeleton) == nullptr;
+			}
+
+			return true;
+		});
+
+		return {.words = {.data = words.data, .size = words.size}};
 	}
 
 	void world_t::draw_stats(resource_handle_t font)

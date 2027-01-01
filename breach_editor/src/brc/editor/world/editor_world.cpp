@@ -1224,6 +1224,12 @@ namespace brc
 		_world.get_debug_draw().begin_frame();
 	}
 
+	void editor_world_t::update()
+	{
+		_world.update();
+		_missing_resources = _world.collect_missing_resources();
+	}
+
 	void editor_world_t::invoke_tick_callback(f32 delta_time)
 	{
 		if (_tick_callback != nullptr)

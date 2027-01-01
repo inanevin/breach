@@ -46,6 +46,7 @@ namespace brc
 	class mat4x3_t;
 	class world_t;
 	struct aabb_t;
+	struct missing_resource_entities_t;
 	struct world_debug_render_snapshot_t;
 
 	/// <summary>
@@ -170,8 +171,8 @@ namespace brc
 		void draw_texture_3d(
 			const vec3f_t& position, resource_handle_t texture, const vec2f_t& size_px, const color_t& color, debug_draw_depth_e depth = debug_draw_depth_e::always_visible, const vec2f_t& screen_offset = vec2f_t::zero, bool is_linear_sample = true);
 
-		/// <summary>[Engine Internal] Draws 3D warning labels at entities referencing missing meshes, textures, materials, or skeletons.</summary>
-		void debug_draw_missing_resources(const world_t& world);
+		/// <summary>[Engine Internal] Draws one world-space error label per entity in the current frame's resource scan.</summary>
+		void draw_missing_resources(const world_t& world, missing_resource_entities_t errors);
 
 		/// <summary>[Engine Internal] Exports queued debug primitives into <paramref name="snapshot"/> for the render thread.</summary>
 		void write_render_snapshot(world_debug_render_snapshot_t& snapshot);

@@ -146,7 +146,7 @@ namespace brc
 		_main_world.update();
 
 		if (steps != 0)
-			_main_world.get_debug_draw().debug_draw_missing_resources(_main_world);
+			_main_world.get_debug_draw().draw_missing_resources(_main_world, _main_world.collect_missing_resources());
 
 		if (steps != 0 && _main_world.get_stats_debug_type() != world_stats_debug_type_e::none)
 			_main_world.draw_stats(TO_SIDC("editor/templates/fonts/IBMPlexMono-Regular.ttf"));
